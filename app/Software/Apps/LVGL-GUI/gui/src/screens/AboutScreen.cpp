@@ -66,9 +66,21 @@ constexpr const char* const kHintText[2] = {"L1 support", "L1 about"};
 // It spans y 58..181. At its widest row the glass is 177 px against the symbol's 123,
 // so it clears by 27 px a side; the caption below it is the narrowest line on the page
 // and the one the script measures.
-constexpr int32_t kSupportTitleX = 20, kSupportTitleY = 28, kSupportTitleW = 200;
+//
+// The heading is at the SAME y as page 1's (34), so turning the page does not shift the
+// stack: the vision review measured 28 against 34 as a visible jump, and a page turn
+// should change the content, not the layout. The caption sits 3 px under the symbol rather
+// than midway to the hint, so it reads as the QR's label and not as a second hint line -
+// the review's second finding, and the same 6 px of movement fixes it.
+constexpr int32_t kSupportTitleX = 20, kSupportTitleY = 34, kSupportTitleW = 200;
 constexpr int32_t kQrX = 58, kQrY = 58;
-constexpr int32_t kCaptionX = 20, kCaptionY = 186, kCaptionW = 200;
+constexpr int32_t kCaptionX = 20, kCaptionY = 184, kCaptionW = 200;
+//
+// Page 1 carries a green rule under its heading and page 2 does not, which the review
+// flagged as two heading styles. Left as it is, deliberately: the rule separates page 1's
+// heading from the credit block, while page 2's block is one object that already reads as
+// one - and a rule here would either sit on the symbol (it starts 6 px under the heading) or
+// push the symbol down until it had to shrink, trading error-correction margin for a line.
 
 // The owner's words for it: "support Freiheitsrechte". The caption says the cause, the
 // QR carries the URL, and neither repeats the other.
