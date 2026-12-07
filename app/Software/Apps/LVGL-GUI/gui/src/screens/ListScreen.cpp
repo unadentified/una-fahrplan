@@ -52,18 +52,17 @@ void ListScreen::build()
     Draw::applyScreen(mRoot);
     mFit.init(mRoot, &poppins_medium_18);
 
+    // The wheel is built into a host of its own, created HERE and before the arcs, so
+    // that a wheel built later - which a page of a different length needs - cannot put
+    // its objects on top of them. See mWheelHost.
+    mWheelHost = Draw::container(mRoot, 0, 0, 240, 240);
+
     // Placeholder until the first page arrives, so the wheel is never built from a
     // zero-length item array (which would leave nothing on screen and no way to tell
     // loading from broken).
     mItems[0] = { SDK::LVGL::WheelMenu::Item::Style::Simple, "Loading..." };
     mItemCount = 1;
-
-    const SDK::LVGL::WheelMenu::Fonts fonts = {
-        &poppins_semibold_30, &poppins_medium_18, &poppins_italic_18
-    };
-    mMenu = std::make_unique<SDK::LVGL::WheelMenu>(mRoot, mItems, mItemCount, fonts);
-    // Not circular: the ends must be visible, because that is where the page flip is.
-    mMenu->setCircular(false);
+    ensureMenu();
 
     // L1/L2 are the wheel's own scroll, and the widget draws the bezel indicator for
     // them, so their arcs stay dark. R1 amber = act (jump to what is on now),
@@ -77,9 +76,47 @@ void ListScreen::build()
                                LV_TEXT_ALIGN_CENTER, Color::RED);
 }
 
+const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
+{
+    static const SDK::LVGL::WheelMenu::Fonts kFonts = {
+        &poppins_semibold_30, &poppins_medium_18, &poppins_italic_18
+    };
+    return kFonts;
+}
+
+void ListScreen::ensureMenu()
+{
+    // WheelMenu's item count is fixed at construction: it has no count setter, slide()
+    // returns early while the count is 1, and render() clears the slots past either end.
+    // The count therefore cannot be corrected after the fact - a page of a different
+    // length needs a NEW widget.
+    //
+    // That was the whole defect: the screen built the wheel once, around the single
+    // "Loading..." placeholder, and every page afterwards was drawn into a widget that
+    // still believed it held one item, so it could never slide.
+    //
+    // Rebuilding rather than constructing with the page size and leaving the unused
+    // slots empty: the wheel must not be able to slide onto a slot with no talk in it,
+    // and the bezel indicator derives its handle length from the count it is given.
+    if (mMenu != nullptr && mMenuCount == mItemCount) {
+        return;
+    }
+
+    mMenu.reset();  // stops a running slide, and unhooks the delete callback
+    // The destructor deliberately leaves the widget's objects to the parent, so the host
+    // is emptied by hand - otherwise the next wheel would draw over the last one.
+    lv_obj_clean(mWheelHost);
+
+    mMenuCount = mItemCount;
+    mMenu = std::make_unique<SDK::LVGL::WheelMenu>(mWheelHost, mItems, mItemCount, fonts());
+    // Not circular: the ends must be visible, because that is where the page flip is.
+    mMenu->setCircular(false);
+}
+
 void ListScreen::onShow()
 {
     if (!mHavePage) {
+        mWantIndex = 0;
         mModel.requestList(0);
     }
     rebuild();
@@ -99,9 +136,12 @@ void ListScreen::onKey(uint8_t code)
         case Btn::L2:
             mMenu->next();
             // Scrolling onto the last item of a full page means there is more below:
-            // ask for the next page rather than letting the wheel stop dead.
+            // ask for the next page rather than letting the wheel stop dead. The new
+            // page's first item is the one after the last of this one, so it is also
+            // where the wheel should land (mWantIndex = 0, its resting value).
             if (mItemCount == kMaxItems && mMenu->selected() == mItemCount - 1
                 && mFirst + mItemCount < mTotal) {
+                mWantIndex = 0;
                 requestAround(mFirst + mItemCount);
             }
             break;
@@ -112,7 +152,17 @@ void ListScreen::onKey(uint8_t code)
             if (mModel.haveSnapshot() && mModel.snapshot().current >= 0) {
                 const uint8_t rf = mModel.snapshot().roomFilter;
                 if (rf == fahrplan::Message::kAllRooms) {
-                    requestAround(static_cast<uint16_t>(mModel.snapshot().current));
+                    const uint16_t cur = static_cast<uint16_t>(mModel.snapshot().current);
+                    if (mHavePage && cur >= mFirst && cur < mFirst + mItemCount) {
+                        // Already on this page: land on it here rather than asking the
+                        // service for a page we are holding.
+                        mMenu->select(static_cast<uint16_t>(cur - mFirst));
+                    } else {
+                        // Pages are page-aligned, so the index inside the page this talk
+                        // will arrive on is its offset within the page size.
+                        mWantIndex = static_cast<int16_t>(cur % kMaxItems);
+                        requestAround(cur);
+                    }
                 }
             }
             break;
@@ -132,7 +182,8 @@ void ListScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // Talk count changes with the room filter, so a page fetched before a filter
     // change is no longer the page we think we have. Drop it and ask again.
     if (snap.roomFilter != mModel.listPage().roomFilter && mHavePage) {
-        mHavePage = false;
+        mHavePage  = false;
+        mWantIndex = 0;
         mModel.requestList(0);
         return;
     }
@@ -194,11 +245,17 @@ void ListScreen::onListPage(const ListPage& page)
 
     mItemCount = n;
     mHavePage  = true;
-    rebuild();
+    ensureMenu();
 
-    // Rebuild hands the wheel a new item count, so restoring the position is
-    // deliberate: a page flip that jumps back to the top would lose the user's place.
-    mMenu->refresh();
+    // A page is a new set of items, so the index the wheel was left on means nothing
+    // here: land on the item the caller asked for - the first of the page, or the talk
+    // that is on now after an R1 jump. (A snapshot arriving mid-page goes through
+    // rebuild() instead, which deliberately keeps the wearer's position.)
+    if (mWantIndex >= static_cast<int16_t>(mItemCount)) {
+        mWantIndex = 0;
+    }
+    mMenu->select(static_cast<uint16_t>(mWantIndex));
+    mWantIndex = 0;
 }
 
 void ListScreen::onStatus(const fahrplan::Message::Status& st)
@@ -214,9 +271,10 @@ void ListScreen::onStatus(const fahrplan::Message::Status& st)
 void ListScreen::rebuild()
 {
     // The wheel keeps a pointer to mItems and re-renders its slots from it, so a
-    // changed table needs refresh() rather than a rebuild - and the widget's own
-    // count is fixed at construction, hence the placeholder always occupying slot 0.
+    // changed table needs refresh() rather than a rebuild - unless the page length
+    // changed, which is the one thing the widget cannot be told after construction.
     if (mMenu) {
+        ensureMenu();
         mMenu->refresh();
     }
 }

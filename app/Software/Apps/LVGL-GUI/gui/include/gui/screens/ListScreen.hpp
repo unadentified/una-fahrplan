@@ -50,6 +50,12 @@ private:
     void rebuild();
     /// Ask the service for the page containing this filtered index.
     void requestAround(uint16_t filteredIndex);
+    /// Build the wheel for the current item count, and rebuild it when that count
+    /// changes: WheelMenu's count is fixed at construction, so a page of a different
+    /// length cannot be handed to the widget that is already there.
+    void ensureMenu();
+    /// The faces the wheel draws with (file scope would be a static-init order risk).
+    static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
     // One WheelMenu slot per item on the page. Two extra slots hold the "loading"
     // and "nothing here" entries, which are pages of one item rather than special
@@ -65,6 +71,14 @@ private:
     // garbage every run, which is exactly what made it look like it worked.
     char mWhens[kMaxItems][16] {};
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
+    // The wheel is built into a host created in build(), BEFORE the button arcs and
+    // the status line. LVGL draws a parent's children in creation order, so a wheel
+    // built later - which is what a changed page length needs - would otherwise be
+    // drawn over both of them. The host is transparent, has no padding and sits at
+    // (0, 0), so the wheel's absolute geometry is unchanged.
+    lv_obj_t* mWheelHost = nullptr;
+    uint16_t  mMenuCount = 0;  ///< item count the live menu was constructed with
+    int16_t   mWantIndex = 0;  ///< item to land on when the next page arrives
     SDK::LVGL::Buttons* mButtons = nullptr;
     lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle
     gui::TextFit mFit;                 ///< measures titles in the real font
