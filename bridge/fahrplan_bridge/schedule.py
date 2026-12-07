@@ -194,8 +194,13 @@ def parse_schedule(document: str | bytes | Dict[str, Any]) -> Schedule:
                         code=_text(t, "code"),
                         title=_text(t, "title"),
                         room=_text(t, "room") or room_name,
-                        # A talk's own 'date' is sometimes ""; the day is the truth.
-                        day=_text(t, "date") or date,
+                        # A talk's own 'date' is sometimes "" and, when present, carries
+                        # the full wall-clock stamp ("2024-12-27T10:30:00+01:00").
+                        # Talk.day is contractually YYYY-MM-DD: the emitter resolves the
+                        # instant from day + start, so an unstripped stamp reads as an
+                        # unreadable start and EVERY talk is silently dropped - a
+                        # header-only file that looks like an empty conference.
+                        day=(_text(t, "date") or date)[:10],
                         start=_text(t, "start"),
                         duration=_text(t, "duration"),
                         type=_text(t, "type"),
