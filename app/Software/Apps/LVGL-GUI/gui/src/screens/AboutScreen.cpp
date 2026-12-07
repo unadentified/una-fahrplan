@@ -45,7 +45,34 @@ constexpr int32_t kCreditX = 20, kCreditY = 166, kCreditW = 200, kArtY = 182;
 // y=204 rather than 200, which is the vision review's finding: at 200 it sat 6 px under
 // the credits - closer than the 11-14 px that separates the other blocks - so it read as
 // a third credit line. It still clears the glass by 8 px, which the script confirms.
-constexpr int32_t kHintX = 90, kHintY = 204, kHintW = 60, kHintH = 18;
+//
+// It is the ONE label both pages share: page 2's wording is longer ("L1 support" against
+// "R2 back"), so the box is sized for the longer of the two rather than the box having to
+// change with the page. The box is only a clip window - the text is centred in it - so
+// widening it moves nothing.
+constexpr int32_t kHintX = 70, kHintY = 204, kHintW = 100, kHintH = 18;
+
+// The hint names the other page, in page order: [0] is shown on the credits page,
+// [1] on the support page.
+constexpr const char* const kHintText[2] = {"L1 support", "L1 about"};
+
+// --- Page 2: the support QR -------------------------------------------------
+//
+// The symbol is 123 px: a version-4 QR at error correction M (33x33 modules) plus the
+// four-module quiet zone, at 3 px per module. Nothing here scales it - LVGL draws the
+// mask 1:1 - so the module grid is exact, which is the one thing a scanner needs and a
+// resampled mask would destroy (assets/support/README.md).
+//
+// It spans y 58..181. At its widest row the glass is 177 px against the symbol's 123,
+// so it clears by 27 px a side; the caption below it is the narrowest line on the page
+// and the one the script measures.
+constexpr int32_t kSupportTitleX = 20, kSupportTitleY = 28, kSupportTitleW = 200;
+constexpr int32_t kQrX = 58, kQrY = 58;
+constexpr int32_t kCaptionX = 20, kCaptionY = 186, kCaptionW = 200;
+
+// The owner's words for it: "support Freiheitsrechte". The caption says the cause, the
+// QR carries the URL, and neither repeats the other.
+constexpr const char* const kCaptionText = "Freiheitsrechte";
 
 // Said once, here, so the version line cannot drift from the build it describes.
 const char* const kNameText = "FAHRPLAN";
@@ -101,11 +128,25 @@ void AboutScreen::build()
     mArt = Draw::label(mRoot, &hack_italic_14, "Art: 40C3 (CC0)", kCreditX, kArtY,
                        kCreditW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
-    // One action, so one lit arc. The other three are inert here and their arcs stay
-    // dark, exactly as on the boot screen: a lit arc promises a button that does
-    // something.
-    mHintR2 = Draw::label(mRoot, &hack_italic_14, "R2 back", kHintX, kHintY, kHintW,
-                          LV_TEXT_ALIGN_CENTER, Palette::kText);
+    // Text set by showPage(): both pages share this one label.
+    mHint = Draw::label(mRoot, &hack_italic_14, kHintText[0], kHintX, kHintY, kHintW,
+                        LV_TEXT_ALIGN_CENTER, Palette::kText);
+
+    // --- Page 2: the support QR ---
+    //
+    // The heading is green like the app's own name on page 1, for the same reason: it
+    // is what this page is about. The QR is tinted white, which is what turns the mask
+    // into a scannable symbol - white where the mask is opaque, the screen's black
+    // where it is not (assets/support/README.md).
+    mSupportTitle = Draw::label(mRoot, &jersey10_24, "SUPPORT", kSupportTitleX,
+                                kSupportTitleY, kSupportTitleW, LV_TEXT_ALIGN_CENTER,
+                                Palette::kHighlight);
+
+    mQr = Draw::imageTinted(mRoot, &img_support_qr, kQrX, kQrY, Palette::kText);
+
+    mSupportCaption = Draw::label(mRoot, &hack_italic_14, kCaptionText, kCaptionX,
+                                  kCaptionY, kCaptionW, LV_TEXT_ALIGN_CENTER,
+                                  Palette::kTextDim);
 
     lv_obj_set_height(mTitle, 24);
     lv_obj_set_height(mName, 24);
@@ -114,22 +155,61 @@ void AboutScreen::build()
     lv_obj_set_height(mDescNext, 18);
     lv_obj_set_height(mCredit, 16);
     lv_obj_set_height(mArt, 16);
-    lv_obj_set_height(mHintR2, kHintH);
+    lv_obj_set_height(mHint, kHintH);
+    lv_obj_set_height(mSupportTitle, 24);
+    lv_obj_set_height(mSupportCaption, 16);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+
+    showPage(0);
+}
+
+void AboutScreen::showPage(int page)
+{
+    mPage = page;
+    const bool support = (page == 1);
+
+    // Page 1 - the credits. Hidden rather than rebuilt: a second page that recreated its
+    // widgets would leak the first page's on every turn.
+    Draw::setHidden(mTitle, support);
+    Draw::setHidden(mDivider, support);
+    Draw::setHidden(mName, support);
+    Draw::setHidden(mVersion, support);
+    Draw::setHidden(mDesc, support);
+    Draw::setHidden(mDescNext, support);
+    Draw::setHidden(mCredit, support);
+    Draw::setHidden(mArt, support);
+
+    // Page 2 - the support QR.
+    Draw::setHidden(mSupportTitle, !support);
+    Draw::setHidden(mQr, !support);
+    Draw::setHidden(mSupportCaption, !support);
+
+    lv_label_set_text(mHint, kHintText[support ? 1 : 0]);
+
+    // Two actions now, so two lit arcs: L1 turns the page (amber, this app's colour for
+    // "does something here"), R2 goes back to Settings (white). The other two stay dark,
+    // as everywhere: a lit arc promises a button that does something.
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::WHITE);
 }
 
 void AboutScreen::onShow()
 {
-    // Static screen: nothing to refresh. It carries no preference, so it never asks the
-    // service for one, and a snapshot arriving while it is up changes nothing here.
+    // Back to the credits page every time: the wearer came here from Settings to read
+    // about the app, and a page turned on a previous visit would be a surprise.
+    showPage(0);
 }
 
 void AboutScreen::onKey(uint8_t code)
 {
     switch (code) {
+        case Btn::L1:
+            // The page turn. L1 is the only button that is free here and L2 is not: L2
+            // opened this screen from Settings, so it means "that row" on the way out.
+            showPage(mPage == 0 ? 1 : 0);
+            break;
+
         case Btn::R2:
             ScreenManager::instance().goTo(ScreenId::Settings);
             break;
