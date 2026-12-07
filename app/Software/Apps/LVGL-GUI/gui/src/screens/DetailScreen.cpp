@@ -58,13 +58,27 @@ void DetailScreen::build()
     // body size, hierarchy against the meta line rested on colour alone.
     mTitleLabel = Draw::label(mRoot, &jersey10_24, "", kTextX, 74, kTextW,
                               LV_TEXT_ALIGN_CENTER, Palette::kText);
-    lv_label_set_long_mode(mTitleLabel, LV_LABEL_LONG_WRAP);
+    // WRAP with dots, the same mode the Home heading uses: a title longer than the three
+    // lines this band holds now ends in "...". It used to be cut silently at 40 characters,
+    // so "Wie wir die Demokratie vor dem Algorithmus retten" read "...vor dem Algorithm" -
+    // which looks like a complete title rather than a shortened one. Home already marked
+    // the same talk; the detail did not.
+    lv_label_set_long_mode(mTitleLabel, LV_LABEL_LONG_MODE_DOTS);
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 158, kTextW,
                              LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
+
+    // The talk's track, at the bottom. Green is this app's track colour on every screen -
+    // the filter header on the list, the committed value in the picker - so a wearer who
+    // has seen a filter sees the same mark here. It sits below the meta line rather than
+    // beside it because the title can reach three lines (to about y145), and beside the
+    // time because at y=60 the circle leaves only ~180 px - not enough for both the time
+    // and a track name, and cutting the track name is the worst of the three options.
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 186, kTextW,
+                              LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
     // R2 is the only lit button here: it is the way out, and leaving the other three dark
     // says the other three do nothing on this screen.
@@ -132,6 +146,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         lv_label_set_text(mWhenLabel, "");
         lv_label_set_text(mTitleLabel, "Talk not found");
         lv_label_set_text(mRoomLabel, "");
+        lv_label_set_text(mTrackLabel, "");
         return;
     }
 
@@ -150,4 +165,9 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         std::snprintf(mRoomBuf, sizeof mRoomBuf, "%u min", static_cast<unsigned>(d.durMin));
     }
     lv_label_set_text(mRoomLabel, mRoomBuf);
+
+    // The track, when the feed named one. Empty rather than a placeholder: a programme
+    // with no tracks, or a bridge older than the field, should show nothing here rather
+    // than an empty-looking label where a value is expected.
+    lv_label_set_text(mTrackLabel, d.track[0] != '\0' ? d.track : "");
 }

@@ -12,6 +12,29 @@ namespace {
 // Copies at most `cap - 1` bytes and always terminates. Titles arrive from a feed we do
 // not control, so every copy into a fixed field has to be bounded - a long title is
 // expected, not exceptional.
+/// Truncate to a field, MARKED when it had to cut: the tail becomes "...".
+///
+/// A silent cut is the display lying about what it holds. The detail screen printed
+/// "Wie wir die Demokratie vor dem Algorithm" for a title that continues "...Algorithmus
+/// retten", and "Algorithm" reads as a complete word - so nothing told the wearer that
+/// text was missing, and the same talk appeared with a different cut on Home, in the list
+/// and here. Home already marked it (its label uses the dot mode); the messages carried a
+/// bare cut to everything else.
+///
+/// `cap` is the buffer size including the terminator, matching copyTrunc.
+void copyTruncMarked(char* dst, std::size_t cap, const char* src)
+{
+    if (cap == 0) {
+        return;
+    }
+    std::snprintf(dst, cap, "%s", src);   // bounded, and always terminated
+    if (src != nullptr && cap > 4 && std::strlen(src) > cap - 1) {
+        dst[cap - 4] = '.';
+        dst[cap - 3] = '.';
+        dst[cap - 2] = '.';
+    }
+}
+
 void copyTrunc(char* dst, std::size_t cap, const char* src) {
     if (cap == 0) return;
     if (src == nullptr) {
@@ -91,12 +114,12 @@ void buildSnapshot(const Schedule& s,
 
     if (n.current >= 0 && n.current < s.talkCount()) {
         const Talk& t = s.talk(n.current);
-        copyTrunc(out.currentTitle, kTitleChars, t.title);
+        copyTruncMarked(out.currentTitle, kTitleChars, t.title);
         copyTrunc(out.currentRoom, kRoomChars, s.roomName(t.roomIdx));
     }
     if (n.next >= 0 && n.next < s.talkCount()) {
         const Talk& t = s.talk(n.next);
-        copyTrunc(out.nextTitle, kTitleChars, t.title);
+        copyTruncMarked(out.nextTitle, kTitleChars, t.title);
         copyTrunc(out.nextRoom, kRoomChars, s.roomName(t.roomIdx));
     }
 }
@@ -140,7 +163,7 @@ void buildListPage(const Schedule& s,
             // room", and 255 already means "all rooms" in this field's vocabulary.
             it.roomIdx    = static_cast<uint8_t>(t.roomIdx < 0 ? 0 : t.roomIdx);
             it.flags      = 0;
-            copyTrunc(it.title, kItemTitleChars, t.title);
+            copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
             // The GUI cannot derive it from the epoch - formatting a local time needs
             // the tz database the watch does not have - so it has to travel.
@@ -171,6 +194,7 @@ bool buildDetail(const Schedule& s,
     out.flags    = 0;
     out.title[0] = '\0';
     out.room[0]  = '\0';
+    out.track[0] = '\0';
 
     const int filter = toFilterIndex(roomFilter);
     const int track  = toTrackIndex(trackFilter);
@@ -181,10 +205,16 @@ bool buildDetail(const Schedule& s,
         if (!passesFilter(t, filter, track)) continue;
 
         if (matched == index) {
-            copyTrunc(out.title, kTitleChars, t.title);
+            copyTruncMarked(out.title, kTitleChars, t.title);
             if (t.roomIdx >= 0) {
                 copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
                 out.roomIdx = static_cast<uint8_t>(t.roomIdx);
+            }
+            // The track, which the feed carried and this screen never showed. A talk with
+            // no track (an older bridge, or a programme that has none) leaves it empty and
+            // the screen omits the field rather than printing a stray separator.
+            if (t.trackIdx >= 0) {
+                copyTrunc(out.track, sizeof out.track, s.trackName(t.trackIdx));
             }
             out.durMin = t.durationMin;
             // Same reason the page carries it: formatting a local time needs the tz
