@@ -78,8 +78,12 @@ void ListScreen::build()
 
 const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
 {
+    // The third font is the Tip line - the time under a talk title. It is 14, not 18:
+    // at 18 the time was the same size as the title it hangs beneath, so the two read as
+    // competing lines rather than a heading and its detail. A hint should be smaller
+    // than the thing it qualifies.
     static const SDK::LVGL::WheelMenu::Fonts kFonts = {
-        &poppins_semibold_30, &poppins_medium_18, &poppins_italic_18
+        &poppins_semibold_30, &poppins_medium_18, &poppins_italic_14
     };
     return kFonts;
 }
