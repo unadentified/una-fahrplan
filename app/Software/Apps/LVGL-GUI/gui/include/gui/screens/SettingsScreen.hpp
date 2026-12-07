@@ -50,7 +50,9 @@ private:
     lv_obj_t* mValueBox  = nullptr;
     lv_obj_t* mValueText = nullptr;
     lv_obj_t* mExplain   = nullptr;
-    lv_obj_t* mHint      = nullptr;
+    // Two labels: each button's name in that button's arc colour. See kHintR1X.
+    lv_obj_t* mHintR1    = nullptr;
+    lv_obj_t* mHintR2    = nullptr;
 
     SDK::LVGL::Buttons* mButtons = nullptr;
 };

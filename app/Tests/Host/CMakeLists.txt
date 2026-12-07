@@ -13,6 +13,17 @@ list(APPEND TEST_INCLUDE_DIRS
 
 set(LIBS_SOURCES ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Sources)
 
+# The preferences: a text file, parsed and written. The format itself is SDK-free;
+# the store around it uses the SDK's IFileSystem, so it links the SDK headers and
+# the SDK's own FakeFileSystem, as the schedule store's tests do.
+add_executable(uisettings_test uisettings_test.cpp
+    ${LIBS_SOURCES}/UiSettings.cpp
+    ${LIBS_SOURCES}/UiSettingsStore.cpp)
+target_include_directories(uisettings_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+    $ENV{UNA_SDK}/Libs/Header
+    $ENV{UNA_SDK}/Tests/Host/support)
+
 add_executable(schedule_test schedule_test.cpp ${LIBS_SOURCES}/Schedule.cpp)
 target_include_directories(schedule_test PRIVATE ${TEST_INCLUDE_DIRS})
 

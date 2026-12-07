@@ -19,6 +19,8 @@
 
 #include "Messages.hpp"
 #include "ScheduleStore.hpp"
+#include "UiSettings.hpp"
+#include "UiSettingsStore.hpp"
 
 class Service {
 public:
@@ -45,6 +47,16 @@ private:
     void pushDetail(uint16_t index);
     void pushStatus();
 
+    /// Reads the app's own preferences. Called when the GUI starts, i.e. before the
+    /// first snapshot goes out, so the boot screen never has to guess.
+    void loadUiSettings();
+
+    /// Marks the snapshot with what the preferences change about it. Applied to BOTH
+    /// the message and the comparison copy: the dedupe in pushSnapshot compares
+    /// flags, so a toggle that did not reach the copy would be swallowed as
+    /// "nothing changed" - the one bug this screen would be hardest to notice.
+    void applyUiFlags(fahrplan::Message::Snapshot& s) const;
+
     int64_t nowEpoch();
 
     SDK::Kernel& mKernel;
@@ -55,6 +67,11 @@ private:
 
     SDK::Timer mTick;
     fahrplan::ScheduleStore mStore;
+
+    // The wearer's own preferences, and the file they live in. The service owns
+    // both because it is the process that has the file system.
+    fahrplan::UiSettingsStore mUiStore;
+    fahrplan::UiSettings mUi;
 
     // The subset of a snapshot that decides whether the screen must change. Kept as a
     // plain value type deliberately: SDK::MessageBase contains atomics, so it is
