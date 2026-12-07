@@ -7,6 +7,7 @@
 #include "gui/screens/FilterScreen.hpp"
 
 #include <cstdio>
+#include <cstring>   // std::strlen, in fitName
 
 #include "SDK/GUI/Button.hpp"
 #include "SDK/GUI/LVGL/Draw.hpp"
@@ -32,6 +33,39 @@ constexpr int32_t kHintX = 30, kHintY = 194, kHintW = 180, kHintH = 18;
 constexpr uint16_t kAllRow = 0;
 
 const char* kAllText     = "All tracks";
+
+/// Fit a track name to ONE line inside the glass, ellipsising the tail.
+///
+/// One line, not a wrap. The wheel's label is 240 px wide and Draw::label sets
+/// LV_LABEL_LONG_CLIP, so an over-long name is otherwise cut at BOTH ends - "Ethics,
+/// Society & Politics" rendered as "thics, Society & Politi", which reads as a bug.
+///
+/// A wrap was tried first and is wrong HERE: an unselected row centres its text in the
+/// 66 px slot, so a second line lands on the hint below the wheel - the render showed
+/// "Politics" sitting across "L1/L2 scroll R1 pick". ListScreen can wrap because its hint
+/// lives inside the row itself; the picker's has nowhere else to go, so the name is cut
+/// cleanly instead. (The row below the lens centres its text at about y=186, where the
+/// circle leaves only ~171 px - 17 characters at 16 px Hack's 9.6 px advance - so 20 was
+/// still wide enough to reach both bezels.)
+void fitName(char* dst, std::size_t cap, const char* src, int chars = 17)
+{
+    dst[0] = '\0';
+    if (src == nullptr || cap == 0) {
+        return;
+    }
+    const std::size_t len = std::strlen(src);
+    if (len <= static_cast<std::size_t>(chars) || chars < 5) {
+        std::snprintf(dst, cap, "%s", src);
+        return;
+    }
+    // Keep the ellipsis ASCII: the fonts carry 0x20..0x7E only, so a real "…" is a
+    // missing glyph on the panel.
+    std::size_t keep = static_cast<std::size_t>(chars) - 3;
+    while (keep > 0 && src[keep] == ' ') {   // do not leave a space before the dots
+        --keep;
+    }
+    std::snprintf(dst, cap, "%.*s...", static_cast<int>(keep), src);
+}
 const char* kLoadingText = "Loading tracks";
 
 /// Appended to the row that is the ACTIVE filter, to tell it apart from the cursor.
@@ -136,9 +170,14 @@ void FilterScreen::rebuild()
             if (row >= kMaxRows) {
                 break;
             }
+            // The mark is appended to the fitted name, so the name gets two characters less
+            // when it is the active row - otherwise " *" would push the line back out past
+            // the glass and be clipped itself.
+            const bool isActive = (active == static_cast<uint8_t>(i));
+            char       name[64];
+            fitName(name, sizeof name, mModel.trackName(i), isActive ? 15 : 17);
             std::snprintf(mTexts[row], sizeof mTexts[row], "%s%s",
-                          mModel.trackName(i),
-                          (active == static_cast<uint8_t>(i)) ? kActiveMark : "");
+                          name, isActive ? kActiveMark : "");
             mItems[row].text = mTexts[row];
         }
     }
