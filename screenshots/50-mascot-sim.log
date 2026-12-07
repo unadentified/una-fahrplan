@@ -1,0 +1,42 @@
+  94466102 -I- FahrplanSvc::Service::58            : service constructed
+[sim] automated run: headless, script /scratch/fp-mascot-a.txt, output in /scratch/mascot-outA/
+  94466134 -I- LvglHost::init::81                  : Headless: no window.
+  94466135 -I- FahrplanSvc::run::96                : service running
+  94466137 -I- Inst.Sensor.Layer::init::48         : 
+---------------------------------------------------------
+|   For Simulation Wrist detect use 5 Key in keyboard. |
+---------------------------------------------------------
+  94466137 -I- LvglPort::init::131                 : LVGL 9.5.0 ready, 240x240, stripe 30 rows
+  94466140 -I- ScreenManager::switchNow::87        : LVGL pool: 5736/78816 B used, peak 7%, frag 44%
+  94466141 -I- Model::onStart::146                 : started
+  94466141 -I- Model::onResume::159                : resumed
+  94466141 -I- FahrplanSvc::onStartGUI::174        : gui started
+  94466141 -I- FahrplanSvc::load::218              : loaded 4 talks (gui start)
+[sim] t=0 line 1: battery 82
+[sim] t=150 line 2: screenshot 01-t150
+[sim] screenshot /scratch/mascot-outA/01-t150.png
+[sim] t=450 line 3: screenshot 02-t450
+[sim] screenshot /scratch/mascot-outA/02-t450.png
+[sim] t=1150 line 4: screenshot 03-t1150
+[sim] screenshot /scratch/mascot-outA/03-t1150.png
+  94468089 -I- ScreenManager::switchNow::87        : LVGL pool: 7960/78456 B used, peak 14%, frag 42%
+[sim] t=2050 line 5: screenshot 04-t2050
+[sim] screenshot /scratch/mascot-outA/04-t2050.png
+[sim] t=2500 line 6: click L1
+  94468890 -I- ScreenManager::switchNow::87        : LVGL pool: 7488/78472 B used, peak 16%, frag 43%
+[sim] t=3000 line 7: screenshot 05-settings-on
+[sim] screenshot /scratch/mascot-outA/05-settings-on.png
+[sim] t=3400 line 8: click R1
+  94469771 -I- FahrplanSvc::run::151               : mascots off
+[sim] t=4300 line 9: screenshot 06-settings-off
+[sim] screenshot /scratch/mascot-outA/06-settings-off.png
+[sim] t=4600 line 10: exit
+  94470832 -I- Model::onSuspend::166               : suspended
+  94470832 -I- Model::onStop::171                  : stopped
+[sim] LVGL pool: peak 12656 B against the watch's 40960 B (LV_MEM_SIZE). This is a 64-bit build, so the peak overstates the watch's; a 32-bit build measures the watch's.
+  94470832 -D- Mock.System::exit::66               : status = 0
+  94470932 -I- FahrplanSvc::onStopGUI::188         : gui stopped
+  94470932 -I- FahrplanSvc::run::105               : stopping
+  94470932 -I- main::main::98                      : Simulator finished
+  94470932 -W- App.DualAppComm::clearGuiQueue::192 : Clear GUI Message 0x03030000, PID 0x00000002.
+  94470932 -I- App.DualAppComm::clearAllQueues::217: Queues cleared

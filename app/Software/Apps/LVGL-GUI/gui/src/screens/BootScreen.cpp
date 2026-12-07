@@ -33,12 +33,16 @@ constexpr uint32_t kServiceDeadlineMs = 700;
 // deadlines above independent of the frame rate.
 constexpr uint32_t kTickMs = 50;
 
-// Laid out inside the 216 px circle: at the mascot's top row (y=30) the circle still
-// allows 119 px of width, so 104 px of mascot clears it by 8 px a side. Every row
+// Laid out inside the 216 px circle: at the mascot's top row (y=35) the circle still
+// allows 133 px of width, so 104 px of mascot clears it by 14 px a side. Every row
 // below that has more room than the one above it, so nothing else can clip.
-constexpr int32_t kMascotX = 68, kMascotY = 30;
-constexpr int32_t kWordX = 20, kWordY = 142, kWordW = 200;
-constexpr int32_t kBadgeX = 70, kBadgeY = 186, kBadgeW = 100;
+//
+// The stack sits at 35 and not at 30, and that is the vision review's finding rather
+// than a guess: at 30 the gap above the mascot measured 18 px against 30 px below the
+// badge, which reads as a stack that has slid upwards. Five pixels is the whole fix.
+constexpr int32_t kMascotX = 68, kMascotY = 35;
+constexpr int32_t kWordX = 20, kWordY = 147, kWordW = 200;
+constexpr int32_t kBadgeX = 70, kBadgeY = 191, kBadgeW = 100;
 
 }  // namespace
 
@@ -78,9 +82,12 @@ void BootScreen::build()
     Draw::setHidden(mWordmark, true);
     Draw::setHidden(mBadge, true);
 
-    // Any button leaves, but only R1 is lit: amber is "go on", which is what a press
-    // here does. Lighting all four would say the screen has four actions when it has
-    // one.
+    // Any button leaves, but only R1 is lit, and that is a decision the vision review
+    // argued against - it wanted all four lit, since all four skip. It is deliberately
+    // not: the arcs are the app's vocabulary for WHICH ACTION a button has (amber to
+    // act, white to go back, per the SDK's Buttons), and this screen has exactly one
+    // action, which is to go on. Four lit arcs would say there are four things to
+    // decide between here. R1 amber says "this press starts the app", which is true.
     mButtons = new SDK::LVGL::Buttons(mRoot);
     mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE);

@@ -17,3 +17,6 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# stray host-test build dirs
+app/Tests/Host/build*/

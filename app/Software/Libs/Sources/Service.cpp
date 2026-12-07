@@ -138,6 +138,21 @@ void Service::run()
                     pushDetail(static_cast<fahrplan::Message::RequestDetail*>(msg)->index);
                     break;
 
+                case fahrplan::Message::SET_MASCOTS: {
+                    const bool on = static_cast<fahrplan::Message::SetMascots*>(msg)->on != 0;
+                    mUi.setMascots(on);
+                    // Write it, then report it. The push is what tells the screen the
+                    // toggle took; the write is what makes it survive the app being
+                    // closed, and a failure there is logged rather than shown - the
+                    // setting still works for this session.
+                    if (!mUiStore.save(mKernel.fs, mUi)) {
+                        LOG_WARNING("could not save the preferences\n");
+                    }
+                    LOG_INFO("mascots %s\n", on ? "on" : "off");
+                    pushSnapshot(true);
+                    break;
+                }
+
                 default:
                     break;
             }
@@ -158,6 +173,10 @@ void Service::onStartGUI()
 {
     LOG_INFO("gui started\n");
     mGUIStarted = true;
+    // Before the first snapshot: the GUI's boot screen decides whether to show the
+    // mascots from that snapshot alone, and a setting that arrives late would show
+    // them to someone who turned them off.
+    loadUiSettings();
     load("gui start");
     pushSnapshot(true);
     pushStatus();
@@ -169,6 +188,24 @@ void Service::onStopGUI()
     LOG_INFO("gui stopped\n");
     mGUIStarted = false;
     mTick.setActive(false);
+}
+
+void Service::loadUiSettings()
+{
+    if (!mUiStore.load(mKernel.fs, mUi)) {
+        // A file that exists but cannot be read: keep the defaults rather than
+        // refusing to start over a preference.
+        LOG_WARNING("preferences unreadable; using defaults\n");
+    }
+}
+
+void Service::applyUiFlags(fahrplan::Message::Snapshot& s) const
+{
+    if (!mUi.mascots()) {
+        s.flags |= fahrplan::Message::FLAG_MASCOTS_OFF;
+    } else {
+        s.flags = static_cast<uint8_t>(s.flags & ~fahrplan::Message::FLAG_MASCOTS_OFF);
+    }
 }
 
 void Service::load(const char* why)
@@ -196,6 +233,7 @@ void Service::pushSnapshot(bool force)
         // minute for the length of the conference.
         buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                       mStore.inputTruncated(), mStale, mRev + 1, mScratch);
+        applyUiFlags(mScratch);
         if (sameVisible(mPushed, visibleOf(mScratch))) {
             return;
         }
@@ -210,6 +248,7 @@ void Service::pushSnapshot(bool force)
     ++mRev;
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                   mStore.inputTruncated(), mStale, mRev, *msg);
+    applyUiFlags(*msg);
 
     // Remember what the GUI is now showing BEFORE releasing: `msg` is dead after the
     // release call, and reading its fields then is a use-after-free.

@@ -1,0 +1,36 @@
+Second review of the same three frames, after the fixes you asked for. UNA Watch app
+("Fahrplan" for 40C3), 240x240 px round display: only a 216 px diameter circle is
+visible. Panel is ABGR2222 (two bits per channel, 64 colours; channels can only be
+0x00/0x55/0xAA/0xFF). Four side buttons, drawn as bezel arcs at the panel edge - the
+only thing allowed outside the circle.
+
+Image (1480x540), three frames, each 2x nearest-neighbour:
+  A (left)   = app-start splash, held 1.8 s then the app hands over to its now/next
+               screen; any button skips it immediately. Mascot ("bip", the official 40C3
+               Citizen, tinted #55AA55) 104x104 at (68,35); wordmark "FAHRPLAN" in
+               Jersey 10 at 40 px; badge "40C3" in Hack Bold 16, both centred.
+  B (middle) = settings screen, mascots ON: title SETTINGS, green divider, row "MASCOTS"
+               with a green pill "ON", italic line "Citizens at app start", and the hint
+               now split into two labels - "R1 toggle" in amber, "R2 back" in white - so
+               each name carries its arc's colour.
+  C (right)  = same screen, mascots OFF: pill mid grey, reads "OFF".
+
+CHANGES SINCE YOUR LAST REVIEW (this is what to check):
+  1. The stack moved down 5 px (mascot y 30 -> 35), so the gap above the mascot is now
+     23 px against 25 px below the badge (was 18 vs 30).
+  2. The hint is two labels instead of one, colour-coded to the arcs.
+  3. NOT done: lighting all four arcs on the splash. R1 stays amber alone - the arcs are
+     this app's vocabulary for WHICH ACTION a button has (amber act, white back), and a
+     splash has one action. Tell me if you disagree in one sentence.
+  4. NOT done: thickening the mascot's face. Dilating the mask nearly doubles its ink
+     (2260 -> 4395 px) and closes the hatch gaps, so the figure stops being the guide's
+     fine hatch. The art is official CC0 and is rendered as drawn, at 104 px.
+
+MEASURED, by script: A: mascot ink 2414 px solid #55AA55 (7.0:1); only 55 px of
+#005500 (the 16 px badge's antialiasing). B/C: pill 60x26 at (146,96); ON #55AA55 with
+black text (7.0:1), OFF #AAAAAA with black text (7.4:1).
+
+Answer in bullets, at most 200 words, based on pixels: (1) Is the splash's vertical
+balance fixed? (2) Does the colour-coded hint read correctly, and is it clear of the
+bezel arcs? (3) Any remaining finding, severity-ranked, with one concrete fix - or say
+explicitly that there is nothing left.
