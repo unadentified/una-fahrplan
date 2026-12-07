@@ -42,6 +42,12 @@ LV_FONT_DECLARE(poppins_medium_18); // remaining from the pre-40C3 look
 // comes from Palette rather than from the image. See assets/mascots/README.md.
 LV_IMAGE_DECLARE(img_mascot_bip);
 
+// The About screen's support link: the same A8-mask arrangement as the mascot
+// (alpha only, tinted at draw time), because a QR is two colours by definition -
+// white where the mask is opaque, the screen's black showing through where it is
+// not. The payload is the owner's URL; see assets/support/README.md.
+LV_IMAGE_DECLARE(img_support_qr);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif
