@@ -59,29 +59,46 @@ enum SnapshotFlags : uint8_t {
 
 // How many titles a list page carries. Fixed by the pool ceiling, not by preference.
 //
-// 3, not 5, and that is a deliberate trade of ROWS for CHARACTERS. The arithmetic:
-// a page is 216 bytes, each item costs (8 + cap + 2) rounded to 4, and the page header
-// is ~42. At 5 items the cap can only be 22 characters - and a congress talk title runs
-// to about 38, so every row truncates. At 3 items the cap can be the FULL kTitleChars
-// (40), which fits a whole title on two wrapped lines of the 66px row.
+// 3, not 5, and that is a deliberate trade of ROWS for CHARACTERS. The arithmetic: an
+// item costs (8 + title + 2) rounded to 4, the page header is ~44, so at 5 items a title
+// could only be 22 characters - and a congress talk title runs to about 38. At 3 items
+// the cap can be the FULL kTitleChars (40), which fits a whole title on two wrapped lines
+// of the 66px row.
 //
 // So: 3 rows that each show a readable title, instead of 5 that each cut it in half.
 // Garmin's own guidance for round watches is to keep text short "or have it flow across
 // multiple pages" - this is that, and the list scrolls to the rest.
+//
+// PROVENANCE OF THE 216-BYTE CEILING - because 216 is the APP's number, not the kernel's.
+//
+// The kernel's message pools go up to 256 bytes, per the SDK itself:
+//   Examples/Apps/ClockfacePeak/Software/Libs/Header/Commands.hpp:210
+//     "The kernel's message pools top out at 256 bytes", with static_asserts at 256.
+//   Examples/Apps/ClockfaceConsole/Software/Libs/Header/Commands.hpp:129 says the same.
+//   Docs/Examples/Alarm-Architecture.md:452 places a 134-byte message in "Pool 3 (256)".
+// Measured on the host, sizeof(ListPage) as it stands is 208 bytes (64-bit; ~200 in the
+// watch's 32-bit layout, which is the "200 of 216" this comment used to cite unverified).
+//
+// So the cap is CONSERVATIVE by about 40 bytes against the documented ceiling, and 4 items
+// at the full 40 characters would come to ~252 - inside 256. Whether to take that is
+// UNVERIFIED in both directions, and the simulator cannot settle it: its allocator is a
+// plain new[] with no pool at all (SDK Docs/Simulator.md:585 - "The simulator's message
+// pool has no size limit, so a message too large for the watch's pools still arrives in
+// the simulator"). Raising the cap on simulator evidence alone would be shipping an
+// unverified claim on a device nobody here can test, so it stays at 216 until someone can
+// check it on hardware. The 312 below is the 64-bit figure for 5 items.
 constexpr uint8_t kListPageItems = 3;
 constexpr uint8_t kTitleChars    = 40;
 constexpr uint8_t kRoomChars     = 20;
-// 24 -> 22: the page has to fit the pool ceiling and the display time costs 2 bytes
-// per item (see kItemWhenChars). This is the cheap end of the trade: the list screen
-// A page item carries only enough of a title to RECOGNISE a talk. This is bounded by
-// the message pool, not by taste: ListPage is capped at 216 bytes by the static_assert
-// below, and five items at kTitleChars (40) overflow it (312 > 216). The full title
-// reaches the screen that can show it through a separate single-talk message - see
-// Message::Detail - because one 40-char title fits where five do not.
-// The FULL title, matching kTitleChars. Bounded by the pool: with kListPageItems at 3
-// a 40-char title fits the page (200 of 216 bytes); at 5 it did not (312), which is why
-// this was 22. If you raise kListPageItems, this must come down again - the two are one
-// decision, and the static_assert below is what will tell you.
+// A page item carries only enough of a title to RECOGNISE a talk. Bounded by the pool
+// ceiling described above, not by taste: five items at kTitleChars (40) overflow it
+// (312 > 216). The full title reaches the screen that can show it through a separate
+// single-talk message - see Message::Detail - because one 40-char title fits where five
+// do not.
+// The FULL title, matching kTitleChars. With kListPageItems at 3 a 40-char title fits the
+// page; at 5 it did not, which is why this was once 22. If you raise kListPageItems, this
+// must come down again - the two are one decision, and the static_assert below is what
+// will tell you.
 constexpr uint8_t kItemTitleChars = 40;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
