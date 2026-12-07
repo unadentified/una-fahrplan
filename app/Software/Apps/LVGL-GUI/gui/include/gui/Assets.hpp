@@ -1,10 +1,11 @@
 /**
  ******************************************************************************
  * @file    Assets.hpp
- * @brief   Declarations of the generated fonts under assets/.
+ * @brief   Declarations of the generated fonts and images under assets/.
  *
  * The definitions are generated from assets/assets.json by
- * Utilities/Scripts/lvgl_assets/lvgl_assets.py.
+ * Utilities/Scripts/lvgl_assets/lvgl_assets.py (fonts) and by LVGL's own
+ * LVGLImage.py (images) - see assets/mascots/README.md for the latter.
  *
  * The faces are the OFFICIAL 40C3 ones, per the congress style guide
  * (events.ccc.de/congress/2026/infos/styleguide, CC0 1.0):
@@ -35,6 +36,11 @@ LV_FONT_DECLARE(hack_regular_16);  // body
 LV_FONT_DECLARE(hack_bold_16);     // body, emphasised
 LV_FONT_DECLARE(hack_italic_14);   // a hint line: the time under a title
 LV_FONT_DECLARE(poppins_medium_18); // remaining from the pre-40C3 look
+
+// The guide's "Citizens": the boot screen's mascot. Stored as an A8 mask
+// (alpha only) and tinted at draw time - bip is one colour, so the colour
+// comes from Palette rather than from the image. See assets/mascots/README.md.
+LV_IMAGE_DECLARE(img_mascot_bip);
 
 #ifdef __cplusplus
 } // extern "C"
