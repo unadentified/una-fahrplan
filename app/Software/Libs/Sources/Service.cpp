@@ -1,93 +1,255 @@
-
-#include "SDK/Messages/SensorLayerMessages.hpp"
+// The Fahrplan service process.
+//
+// Reads the schedule file, owns the clock, and pushes finished answers to the GUI. The
+// logic that decides *what* to say lives in ScheduleStore / SnapshotBuilder and is host
+// tested; this file is the wiring, the timer, and the message ownership.
+//
+// MESSAGE OWNERSHIP is the one thing here that is easy to get silently wrong:
+// allocateMessage gives a reference count of 1, and sendMessage queues the message and
+// takes its own reference. The sender must therefore release its own immediately after
+// sending, or the pool drains one entry per push - which on a watch means the app
+// quietly stops sending after N updates with nothing in the logs to say why. Pattern
+// verified against the SDK's apps and openGym rather than assumed.
+//
+// There is a second, subtler rule in pushSnapshot: never touch the message after
+// releaseMessage. Reading it then is a use-after-free that looks like it works.
 
 #include "Service.hpp"
 
-#define LOG_MODULE_PRX      "Service"
-#define LOG_MODULE_LEVEL    LOG_LEVEL_DEBUG
+#include "SDK/Messages/MessageTypes.hpp"
+#include "SnapshotBuilder.hpp"
+
+#include <cstdio>
+
+// These must come BEFORE the logger header: they configure the logging macros at
+// include time, so defining them afterwards is a no-op at best and a redefinition
+// warning at worst. (Learned from the compiler, not from the docs.)
+#define LOG_MODULE_PRX   "FahrplanSvc"
+#define LOG_MODULE_LEVEL LOG_LEVEL_INFO
 #include "SDK/UnaLogger/Logger.h"
 
+namespace {
+constexpr uint32_t kTickMs = 5000;  // responsiveness vs. cross-process traffic
+constexpr uint32_t kWaitMs = 250;   // getMessage timeout: also the loop's heartbeat
+constexpr uint32_t kStatusRev = 1;
+}  // namespace
+
 Service::Service(SDK::Kernel& kernel)
-    : mKernel(SDK::KernelProviderService::GetInstance().getKernel())
+    : mKernel(kernel)
+    , mTime(kernel.sys)
+    , mTick(kTickMs)
+    , mStore()
+    , mScratch()
+    , mPushed{}
+    , mRev(0)
+    , mLastResult(fahrplan::LoadResult::MissingFile)
+    , mHaveSchedule(false)
+    , mStale(false)
     , mGUIStarted(false)
-{}
+    , mRoomFilter(fahrplan::Message::kAllRooms)
+    , mLastStatusPushed(0xFF)
+    , mStatusPushed(false)
+{
+    // Monotonic UTC: an RTC correction cannot make "now" jump backwards into a talk
+    // that has already ended.
+    mTime.init();
+    mTick.setActive(false);
+
+    LOG_INFO("service constructed\n");
+}
+
+int64_t Service::nowEpoch()
+{
+    return static_cast<int64_t>(mTime.getExpectedUTC());
+}
+
+Service::Visible Service::visibleOf(const fahrplan::Message::Snapshot& s)
+{
+    Visible v{};
+    v.current      = s.current;
+    v.next         = s.next;
+    v.remainingMin = s.remainingMin;
+    v.talkCount    = s.talkCount;
+    v.startsInMin  = s.startsInMin;
+    v.flags        = s.flags;
+    v.progressPct  = s.progressPct;
+    v.runningNow   = s.runningNow;
+    v.roomFilter   = s.roomFilter;
+    return v;
+}
+
+bool Service::sameVisible(const Visible& a, const Visible& b)
+{
+    return a.current == b.current
+        && a.next == b.next
+        && a.remainingMin == b.remainingMin
+        && a.talkCount == b.talkCount
+        && a.startsInMin == b.startsInMin
+        && a.flags == b.flags
+        && a.progressPct == b.progressPct
+        && a.runningNow == b.runningNow
+        && a.roomFilter == b.roomFilter;
+}
 
 void Service::run()
 {
-    LOG_INFO("thread started\n");
+    LOG_INFO("service running\n");
 
-    while (true) {
-        SDK::MessageBase *msg;
-        if (mKernel.comm.getMessage(msg, 1000)) {
-            // Command handling
+    for (;;) {
+        SDK::MessageBase* msg = nullptr;
+        if (mKernel.comm.getMessage(msg, kWaitMs)) {
             switch (msg->getType()) {
-                // Kernel messages
                 case SDK::MessageType::COMMAND_APP_STOP:
-                    LOG_INFO("Force exit from the application\n");
-                    // mSensorHR.disconnect();  // Commented out: Disconnect HR sensor
-                    // We must release message because this is the last event.
+                    // Release before returning: this is the last event we will see.
                     mKernel.comm.releaseMessage(msg);
+                    LOG_INFO("stopping\n");
                     return;
 
                 case SDK::MessageType::COMMAND_APP_NOTIF_GUI_RUN:
-                    LOG_INFO("GUI is now running\n");
                     onStartGUI();
                     break;
 
                 case SDK::MessageType::COMMAND_APP_NOTIF_GUI_STOP:
-                    LOG_INFO("GUI has stopped\n");
                     onStopGUI();
+                    break;
+
+                case fahrplan::Message::REQUEST_STATE:
+                    pushSnapshot(true);
+                    pushStatus();
+                    break;
+
+                case fahrplan::Message::RELOAD:
+                    load("gui requested reload");
+                    pushSnapshot(true);
+                    pushStatus();
+                    break;
+
+                case fahrplan::Message::SET_ROOM:
+                    mRoomFilter = static_cast<fahrplan::Message::SetRoom*>(msg)->room;
+                    LOG_INFO("room filter now %u\n", static_cast<unsigned>(mRoomFilter));
+                    pushSnapshot(true);
+                    break;
+
+                case fahrplan::Message::REQUEST_LIST:
+                    pushListPage(static_cast<fahrplan::Message::RequestList*>(msg)->first);
                     break;
 
                 default:
                     break;
             }
 
-            // Release message after processing
             mKernel.comm.releaseMessage(msg);
         }
-    }
 
-    LOG_INFO("thread stopped\n");
+        // Checked regardless of whether a message arrived: the wait above is a timeout,
+        // not a sleep, so this loops about four times a second and the timer still fires
+        // on schedule.
+        if (mGUIStarted && mTick.tick()) {
+            pushSnapshot(false);
+        }
+    }
 }
 
 void Service::onStartGUI()
 {
-    LOG_INFO("GUI started\n");
+    LOG_INFO("gui started\n");
     mGUIStarted = true;
+    load("gui start");
+    pushSnapshot(true);
+    pushStatus();
+    mTick.start();
 }
 
 void Service::onStopGUI()
 {
-    LOG_INFO("GUI stopped\n");
+    LOG_INFO("gui stopped\n");
     mGUIStarted = false;
+    mTick.setActive(false);
 }
 
-uint32_t Service::ParseVersion(const char* str)
+void Service::load(const char* why)
 {
-    if (str == nullptr) {
-        return 0;
+    mLastResult = mStore.load(mKernel.fs);
+
+    if (mLastResult == fahrplan::LoadResult::Ok) {
+        mHaveSchedule = true;
+        mStale = false;
+        LOG_INFO("loaded %d talks (%s)\n", mStore.schedule().talkCount(), why);
+        return;
     }
 
-    typedef union {
-        struct {
-            uint8_t patch;
-            uint8_t minor;
-            uint8_t major;
-        };
-        uint32_t u32;
-    } FirmwareVersion_t;
+    // Deliberately keep whatever was already loaded. Being one sync behind beats a blank
+    // screen, and the GUI shows the stale flag rather than an empty programme.
+    mStale = mHaveSchedule;
+    LOG_WARNING("load failed: %s (%s)\n", mStore.lastError(), why);
+}
 
-    FirmwareVersion_t v{};
-
-    int major, minor, patch;
-
-    if (sscanf(str, "%d.%d.%d", &major, &minor, &patch) == 3) {
-        v.major = static_cast<uint8_t>(major);
-        v.minor = static_cast<uint8_t>(minor);
-        v.patch = static_cast<uint8_t>(patch);
-        return v.u32;
+void Service::pushSnapshot(bool force)
+{
+    if (!force) {
+        // Build into scratch purely to compare. Skipping an identical push matters: at a
+        // 5s tick this would otherwise be twelve pointless cross-process messages a
+        // minute for the length of the conference.
+        buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
+                      mStore.inputTruncated(), mStale, mRev + 1, mScratch);
+        if (sameVisible(mPushed, visibleOf(mScratch))) {
+            return;
+        }
     }
 
-    return 0;
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Snapshot>();
+    if (msg == nullptr) {
+        LOG_WARNING("message pool exhausted; snapshot not sent\n");
+        return;
+    }
+
+    ++mRev;
+    buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
+                  mStore.inputTruncated(), mStale, mRev, *msg);
+
+    // Remember what the GUI is now showing BEFORE releasing: `msg` is dead after the
+    // release call, and reading its fields then is a use-after-free.
+    mPushed = visibleOf(*msg);
+
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+}
+
+void Service::pushListPage(uint16_t first)
+{
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::ListPage>();
+    if (msg == nullptr) {
+        LOG_WARNING("message pool exhausted; list page not sent\n");
+        return;
+    }
+
+    buildListPage(mStore.schedule(), mRoomFilter, first, mRev, *msg);
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+}
+
+void Service::pushStatus()
+{
+    const uint8_t code = static_cast<uint8_t>(mLastResult);
+
+    // Only on change: a failing sync would otherwise re-send the same error every tick.
+    if (mStatusPushed && code == mLastStatusPushed) {
+        return;
+    }
+
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Status>();
+    if (msg == nullptr) {
+        return;
+    }
+
+    msg->rev    = kStatusRev;
+    msg->result = code;
+    msg->flags  = mStale ? 1 : 0;
+    std::snprintf(msg->text, sizeof msg->text, "%s", mStore.lastError());
+
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+
+    mLastStatusPushed = code;
+    mStatusPushed = true;
 }
