@@ -134,11 +134,17 @@ void HomeScreen::build()
     lv_label_set_long_mode(mNextLabel,   LV_LABEL_LONG_MODE_DOTS);
     lv_label_set_long_mode(mStatusLabel, LV_LABEL_LONG_MODE_DOTS);
 
-    // R1 amber = act (open the list), R2 white = back (from here, that is exit), L1
-    // amber = act as well, and its act is the settings screen. L2 is still inert, so
-    // its arc stays dark: a lit arc promises a button that does something.
+    // All four arcs are lit now, and each one is named by its own arc colour rather than
+    // by a legend: R1 amber = act (the whole programme), L1 amber = act (the app's own
+    // preferences), L2 amber = act (the wearer's own day, a SECOND VIEW of the same
+    // list), R2 white = back, which from here is exit.
+    //
+    // L2 was the last dark arc on this screen, and it is the right home for the second
+    // view: the wearer's day is not a setting (it is a thing to look at), and it is not
+    // something to reach through the list, because the point of it is to be the view you
+    // start from. A lit arc promises a button that does something - now all four do.
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::AMBER,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     redraw();
@@ -160,7 +166,19 @@ void HomeScreen::onKey(uint8_t code)
 {
     switch (code) {
         case Btn::R1:
-            // R1 is "act" on every screen. Here, act means open the list.
+            // R1 is "act" on every screen. Here, act means the whole programme - and it
+            // says so to the service rather than relying on whatever the list was left
+            // in, so the button names its destination however the wearer arrived here.
+            mModel.setListMode(fahrplan::Message::kListModeAll);
+            mModel.requestList(0);
+            ScreenManager::instance().goTo(ScreenId::List);
+            break;
+        case Btn::L2:
+            // The second view: the same list, walking only the talks the wearer saved.
+            // Same screen and same page size, because "my day" is a choice about WHICH
+            // talks, not a different kind of screen - and a wearer who has learned the
+            // list has learned this.
+            mModel.setListMode(fahrplan::Message::kListModeSaved);
             mModel.requestList(0);
             ScreenManager::instance().goTo(ScreenId::List);
             break;

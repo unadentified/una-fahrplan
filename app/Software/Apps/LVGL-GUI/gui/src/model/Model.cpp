@@ -157,6 +157,17 @@ void Model::setTrack(uint8_t track)
     SDK::send_msg<fahrplan::Message::SetTrack>(mKernel, track);
 }
 
+void Model::setSaved(uint16_t talkIdx, bool on)
+{
+    SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, talkIdx, static_cast<uint8_t>(on ? 1 : 0));
+}
+
+void Model::setListMode(uint8_t mode)
+{
+    mListMode = mode;
+    SDK::send_msg<fahrplan::Message::SetListMode>(mKernel, mode);
+}
+
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));
