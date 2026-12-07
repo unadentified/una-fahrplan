@@ -381,3 +381,29 @@ TEST(snapshotTrack, both_axes_combine)
     EXPECT_EQ(page.count, 1);
     EXPECT_TRUE(strcmp(page.items[0].title, "Opening Keynote") == 0);
 }
+
+// The page has to STATE its filter, not only apply it.
+//
+// This is the assertion the others could not make. Every count above was already right
+// while the field itself stayed at the message's default, so the GUI read kAllTracks for
+// every page and the list could not name the track it was showing. It compiled, and the
+// rest of this file passed. Pin the field down so it cannot rot again.
+TEST(snapshotTrack, the_page_reports_the_filter_it_was_built_with)
+{
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    ListPage filtered;
+    buildListPage(s, fahrplan::Message::kAllRooms, 0, 0, 1, filtered);
+    EXPECT_EQ(filtered.trackFilter, 0);
+
+    ListPage everything;
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, everything);
+    EXPECT_EQ(everything.trackFilter, fahrplan::Message::kAllTracks);
+
+    // The room axis travels the same way, so a caller comparing one field against the
+    // other - the list's stale-page guard does exactly that - is comparing like with like.
+    ListPage oneRoom;
+    buildListPage(s, 1, fahrplan::Message::kAllTracks, 0, 1, oneRoom);
+    EXPECT_EQ(oneRoom.roomFilter, 1);
+}

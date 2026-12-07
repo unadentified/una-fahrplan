@@ -111,6 +111,13 @@ void buildListPage(const Schedule& s,
 
     out.rev        = rev;
     out.roomFilter = roomFilter;
+    // The filter this page was built with, reported back so the page can describe itself.
+    // Leaving it unset left the field at the message's default (kAllTracks) while the
+    // CONTENT was correctly filtered - so the list could not tell which track it was
+    // showing, and anything reading this field (the stale-page guard, the hint that names
+    // the active filter) got "all tracks" every time. A builder that filters by a field
+    // has to state it as well as use it.
+    out.trackFilter = trackFilter;
     out.first      = first;
     out.count      = 0;
     out.total      = 0;

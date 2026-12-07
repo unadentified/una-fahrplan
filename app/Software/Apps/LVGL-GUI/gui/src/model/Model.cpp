@@ -36,6 +36,12 @@ void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Message::Sna
     dst.startsInMin    = src.startsInMin;
     dst.remainingMin   = src.remainingMin;
     dst.roomFilter     = src.roomFilter;
+    // trackFilter has to be NAMED here as well. This copy is field by field, so a field
+    // added to the message is silently dropped until it is listed - and it was: the GUI
+    // read kAllTracks for ever, which made the picker's active marker, the stale-page
+    // guard and the list's hint all agree that nothing was filtered while the service was
+    // filtering. See the note on the items loop below: wholesale assignment is the cure.
+    dst.trackFilter    = src.trackFilter;
     dst.flags          = src.flags;
     dst.progressPct    = src.progressPct;
     dst.runningNow     = src.runningNow;
@@ -63,6 +69,7 @@ void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::Lis
     dst.first      = src.first;
     dst.total      = src.total;
     dst.roomFilter = src.roomFilter;
+    dst.trackFilter = src.trackFilter;  // see copySnapshot: a field-by-field copy rots
     dst.count      = src.count;
     // Item is a plain aggregate - no base class, no atomics - so it can be assigned
     // wholesale. The field-by-field version this replaces silently dropped the display
