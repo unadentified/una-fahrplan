@@ -26,6 +26,20 @@ int toFilterIndex(uint8_t roomFilter) {
     return (roomFilter == fahrplan::Message::kAllRooms) ? -1 : static_cast<int>(roomFilter);
 }
 
+int toTrackIndex(uint8_t trackFilter) {
+    return (trackFilter == fahrplan::Message::kAllTracks) ? -1 : static_cast<int>(trackFilter);
+}
+
+// The one place "does this talk pass the filter" is decided. -1 on either axis means
+// "any". The three builders share it so a talk admitted by the list is admitted by the
+// detail: buildDetail indexes the FILTERED sequence, and if the two disagreed a row
+// would open the wrong talk.
+bool passesFilter(const fahrplan::Talk& t, int room, int track) {
+    if (room  >= 0 && t.roomIdx  != room)  return false;
+    if (track >= 0 && t.trackIdx != track) return false;
+    return true;
+}
+
 }  // namespace
 
 void buildSnapshot(const Schedule& s,
@@ -34,7 +48,8 @@ void buildSnapshot(const Schedule& s,
                    bool inputTruncated,
                    bool stale,
                    uint32_t rev,
-                   fahrplan::Message::Snapshot& out) {
+                   fahrplan::Message::Snapshot& out,
+                   uint8_t trackFilter) {
     using namespace fahrplan::Message;
 
     // Reset everything the caller may have set, so a reused message object cannot leak
@@ -56,7 +71,9 @@ void buildSnapshot(const Schedule& s,
     out.nextRoom[0]     = '\0';
 
     const int filter = toFilterIndex(roomFilter);
-    const NowNext n = computeNowNext(s, nowEpoch, filter);
+    const int track  = toTrackIndex(trackFilter);
+    out.trackFilter  = trackFilter;
+    const NowNext n = computeNowNext(s, nowEpoch, filter, track);
 
     if (n.empty)          out.flags |= FLAG_EMPTY;
     if (n.nothingNow)     out.flags |= FLAG_NOTHING_NOW;
@@ -86,6 +103,7 @@ void buildSnapshot(const Schedule& s,
 
 void buildListPage(const Schedule& s,
                    uint8_t roomFilter,
+                   uint8_t trackFilter,
                    uint16_t first,
                    uint32_t rev,
                    fahrplan::Message::ListPage& out) {
@@ -98,13 +116,14 @@ void buildListPage(const Schedule& s,
     out.total      = 0;
 
     const int filter = toFilterIndex(roomFilter);
+    const int track  = toTrackIndex(trackFilter);
 
     uint16_t matched = 0;  // position within the FILTERED sequence
     uint8_t  filled  = 0;  // items written into this page
 
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (filter >= 0 && t.roomIdx != filter) continue;
+        if (!passesFilter(t, filter, track)) continue;
 
         if (matched >= first && filled < kListPageItems) {
             ListPage::Item& it = out.items[filled];
@@ -131,6 +150,7 @@ void buildListPage(const Schedule& s,
 
 bool buildDetail(const Schedule& s,
                  uint8_t roomFilter,
+                 uint8_t trackFilter,
                  uint16_t index,
                  uint32_t rev,
                  fahrplan::Message::Detail& out) {
@@ -146,11 +166,12 @@ bool buildDetail(const Schedule& s,
     out.room[0]  = '\0';
 
     const int filter = toFilterIndex(roomFilter);
+    const int track  = toTrackIndex(trackFilter);
 
     uint16_t matched = 0;  // position within the FILTERED sequence, as buildListPage counts
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (filter >= 0 && t.roomIdx != filter) continue;
+        if (!passesFilter(t, filter, track)) continue;
 
         if (matched == index) {
             copyTrunc(out.title, kTitleChars, t.title);
