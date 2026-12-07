@@ -28,6 +28,7 @@ constexpr SDK::MessageType::Type REQUEST_LIST  = 0x00000003;  // ask for one pag
 constexpr SDK::MessageType::Type RELOAD        = 0x00000004;  // re-read the file from disk
 constexpr SDK::MessageType::Type REQUEST_DETAIL = 0x00000005;  // ask for one talk in full
 constexpr SDK::MessageType::Type SET_MASCOTS    = 0x00000006;  // the boot-screen mascots on/off
+constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one track
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -39,6 +40,9 @@ constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full titl
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
 // unambiguous: a room index is never negative, and -1 as a uint8_t is 255 anyway.
 constexpr uint8_t kAllRooms = 255;
+// The track sentinel. Its own constant rather than reusing kAllRooms: the two filters
+// are independent, and one name for both invites a caller to set the wrong one.
+constexpr uint8_t kAllTracks = 255;
 
 enum SnapshotFlags : uint8_t {
     FLAG_NOTHING_NOW      = 1 << 0,
@@ -95,6 +99,13 @@ struct SetRoom : public SDK::MessageBase {
 };
 static_assert(sizeof(SetRoom) <= 216, "SetRoom exceeds the message pool");
 
+struct SetTrack : public SDK::MessageBase {
+    uint8_t track;  // kAllTracks for no filter
+    SetTrack() : SDK::MessageBase(SET_TRACK), track(kAllTracks) {}
+    explicit SetTrack(uint8_t t) : SDK::MessageBase(SET_TRACK), track(t) {}
+};
+static_assert(sizeof(SetTrack) <= 216, "SetTrack exceeds the message pool");
+
 struct RequestList : public SDK::MessageBase {
     uint16_t first;  // index of the first talk to include
     RequestList() : SDK::MessageBase(REQUEST_LIST), first(0) {}
@@ -119,6 +130,7 @@ struct Snapshot : public SDK::MessageBase {
     uint16_t startsInMin;
     int16_t remainingMin;
     uint8_t roomFilter;
+    uint8_t trackFilter;
     uint8_t flags;
     uint8_t progressPct;
     uint8_t runningNow;
@@ -131,7 +143,8 @@ struct Snapshot : public SDK::MessageBase {
     Snapshot()
         : SDK::MessageBase(SNAPSHOT)
         , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
-        , remainingMin(0), roomFilter(kAllRooms), flags(0), progressPct(0), runningNow(0)
+        , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), flags(0)
+        , progressPct(0), runningNow(0)
     {
         currentTitle[0] = '\0';
         currentRoom[0]  = '\0';
@@ -158,11 +171,12 @@ struct ListPage : public SDK::MessageBase {
     uint16_t first;   // index of items[0] within the filtered schedule
     uint16_t total;   // how many talks the filter matches in total
     uint8_t  roomFilter;
+    uint8_t  trackFilter;
     uint8_t  count;   // items actually filled
     Item items[kListPageItems];
 
     ListPage() : SDK::MessageBase(LIST_PAGE), rev(0), first(0), total(0),
-                 roomFilter(kAllRooms), count(0) {}
+                 roomFilter(kAllRooms), trackFilter(kAllTracks), count(0) {}
 };
 static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
 

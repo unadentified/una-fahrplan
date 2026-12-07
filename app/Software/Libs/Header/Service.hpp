@@ -101,6 +101,7 @@ private:
     bool mStale;         // showing an older load because the latest one failed
     bool mGUIStarted;
     uint8_t mRoomFilter;
+    uint8_t mTrackFilter;
 
     // Last status pushed, so an unchanged error is not re-sent every tick.
     uint8_t mLastStatusPushed;

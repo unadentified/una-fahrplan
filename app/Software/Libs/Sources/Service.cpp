@@ -47,6 +47,7 @@ Service::Service(SDK::Kernel& kernel)
     , mStale(false)
     , mGUIStarted(false)
     , mRoomFilter(fahrplan::Message::kAllRooms)
+    , mTrackFilter(fahrplan::Message::kAllTracks)
     , mLastStatusPushed(0xFF)
     , mStatusPushed(false)
 {
@@ -127,6 +128,12 @@ void Service::run()
                 case fahrplan::Message::SET_ROOM:
                     mRoomFilter = static_cast<fahrplan::Message::SetRoom*>(msg)->room;
                     LOG_INFO("room filter now %u\n", static_cast<unsigned>(mRoomFilter));
+                    pushSnapshot(true);
+                    break;
+
+                case fahrplan::Message::SET_TRACK:
+                    mTrackFilter = static_cast<fahrplan::Message::SetTrack*>(msg)->track;
+                    LOG_INFO("track filter now %u\n", static_cast<unsigned>(mTrackFilter));
                     pushSnapshot(true);
                     break;
 
@@ -232,7 +239,7 @@ void Service::pushSnapshot(bool force)
         // 5s tick this would otherwise be twelve pointless cross-process messages a
         // minute for the length of the conference.
         buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
-                      mStore.inputTruncated(), mStale, mRev + 1, mScratch);
+                      mStore.inputTruncated(), mStale, mRev + 1, mScratch, mTrackFilter);
         applyUiFlags(mScratch);
         if (sameVisible(mPushed, visibleOf(mScratch))) {
             return;
@@ -247,7 +254,7 @@ void Service::pushSnapshot(bool force)
 
     ++mRev;
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
-                  mStore.inputTruncated(), mStale, mRev, *msg);
+                  mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter);
     applyUiFlags(*msg);
 
     // Remember what the GUI is now showing BEFORE releasing: `msg` is dead after the
@@ -266,7 +273,7 @@ void Service::pushListPage(uint16_t first)
         return;
     }
 
-    buildListPage(mStore.schedule(), mRoomFilter, first, mRev, *msg);
+    buildListPage(mStore.schedule(), mRoomFilter, mTrackFilter, first, mRev, *msg);
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
 }
@@ -282,7 +289,7 @@ void Service::pushDetail(uint16_t index)
     // The builder returns false past the end of the filtered schedule, and leaves the
     // message empty. Sending that is deliberate: the screen asked about a row it was
     // showing, and an empty answer tells it so, where silence would leave it waiting.
-    if (!buildDetail(mStore.schedule(), mRoomFilter, index, mRev, *msg)) {
+    if (!buildDetail(mStore.schedule(), mRoomFilter, mTrackFilter, index, mRev, *msg)) {
         LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
     }
 
