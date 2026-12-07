@@ -1,0 +1,40 @@
+  86615168 -I- FahrplanSvc::Service::58            : service constructed
+[sim] automated run: headless, script /scratch/fp-scroll.txt, output in /scratch/fp-out6/
+  86615169 -I- LvglHost::init::81                  : Headless: no window.
+  86615169 -I- FahrplanSvc::run::96                : service running
+  86615169 -I- Inst.Sensor.Layer::init::48         : 
+---------------------------------------------------------
+|   For Simulation Wrist detect use 5 Key in keyboard. |
+---------------------------------------------------------
+  86615169 -I- LvglPort::init::131                 : LVGL 9.5.0 ready, 240x240, stripe 30 rows
+  86615170 -I- ScreenManager::switchNow::84        : LVGL pool: 7936/78504 B used, peak 10%, frag 42%
+  86615170 -I- FahrplanSvc::onStartGUI::155        : gui started
+  86615170 -I- Model::onStart::124                 : started
+  86615170 -I- Model::onResume::137                : resumed
+  86615170 -I- FahrplanSvc::load::177              : loaded 4 talks (gui start)
+[sim] t=0 line 1: battery 82
+[sim] t=500 line 2: screenshot 00-home
+[sim] screenshot /scratch/fp-out6/00-home.png
+[sim] t=800 line 3: click R1
+  86616195 -I- ScreenManager::switchNow::84        : LVGL pool: 17736/76888 B used, peak 29%, frag 31%
+[sim] t=2300 line 4: screenshot 01-list-top
+[sim] screenshot /scratch/fp-out6/01-list-top.png
+[sim] t=2700 line 5: click L2
+[sim] t=3600 line 6: screenshot 02-list-one-down
+[sim] screenshot /scratch/fp-out6/02-list-one-down.png
+[sim] t=4000 line 7: click L2
+[sim] t=4900 line 8: screenshot 03-list-two-down
+[sim] screenshot /scratch/fp-out6/03-list-two-down.png
+[sim] t=5300 line 9: click L2
+[sim] t=6200 line 10: screenshot 04-list-three-down
+[sim] screenshot /scratch/fp-out6/04-list-three-down.png
+[sim] t=6500 line 11: exit
+  86621750 -I- Model::onSuspend::144               : suspended
+  86621750 -I- Model::onStop::149                  : stopped
+[sim] LVGL pool: peak 23040 B against the watch's 40960 B (LV_MEM_SIZE). This is a 64-bit build, so the peak overstates the watch's; a 32-bit build measures the watch's.
+  86621750 -D- Mock.System::exit::66               : status = 0
+  86621850 -I- FahrplanSvc::onStopGUI::165         : gui stopped
+  86621850 -I- FahrplanSvc::run::105               : stopping
+  86622220 -I- main::main::98                      : Simulator finished
+  86622220 -W- App.DualAppComm::clearGuiQueue::192 : Clear GUI Message 0x03030000, PID 0x00000002.
+  86622222 -I- App.DualAppComm::clearAllQueues::217: Queues cleared

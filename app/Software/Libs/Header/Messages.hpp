@@ -26,11 +26,13 @@ constexpr SDK::MessageType::Type REQUEST_STATE = 0x00000001;  // ask for a fresh
 constexpr SDK::MessageType::Type SET_ROOM      = 0x00000002;  // filter to one room
 constexpr SDK::MessageType::Type REQUEST_LIST  = 0x00000003;  // ask for one page of upcoming talks
 constexpr SDK::MessageType::Type RELOAD        = 0x00000004;  // re-read the file from disk
+constexpr SDK::MessageType::Type REQUEST_DETAIL = 0x00000005;  // ask for one talk in full
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
 constexpr SDK::MessageType::Type LIST_PAGE = 0x00000011;
 constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for the error line
+constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full title
 
 // --- Enums ---
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
@@ -53,8 +55,11 @@ constexpr uint8_t kTitleChars    = 40;
 constexpr uint8_t kRoomChars     = 20;
 // 24 -> 22: the page has to fit the pool ceiling and the display time costs 2 bytes
 // per item (see kItemWhenChars). This is the cheap end of the trade: the list screen
-// already truncates a title by MEASURED pixel width (ListScreen's kItemBudget), and at
-// 205 px the character cap was never what limited a title on screen.
+// A page item carries only enough of a title to RECOGNISE a talk. This is bounded by
+// the message pool, not by taste: ListPage is capped at 216 bytes by the static_assert
+// below, and five items at kTitleChars (40) overflow it (312 > 216). The full title
+// reaches the screen that can show it through a separate single-talk message - see
+// Message::Detail - because one 40-char title fits where five do not.
 constexpr uint8_t kItemTitleChars = 22;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
@@ -145,6 +150,40 @@ struct ListPage : public SDK::MessageBase {
                  roomFilter(kAllRooms), count(0) {}
 };
 static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
+
+// One talk in full, for the detail screen.
+//
+// This exists because the page above CANNOT carry a full title: five 40-char titles
+// overflow the 216-byte pool (312 > 216), which is why kItemTitleChars is 22. So the
+// screen that shows exactly ONE talk asks for it and receives what the page had to
+// drop - the whole title, and the room's NAME rather than the page's room index.
+struct Detail : public SDK::MessageBase {
+    uint32_t rev;
+    uint16_t index;    // filtered index this describes, so a stale reply is recognisable
+    uint16_t durMin;
+    uint16_t whenMin;
+    uint8_t  roomIdx;
+    uint8_t  flags;
+    char     title[kTitleChars];   // the FULL title
+    char     room[kRoomChars];     // the room's name, not its index
+
+    Detail()
+        : SDK::MessageBase(DETAIL), rev(0), index(0), durMin(0), whenMin(kWhenNone),
+          roomIdx(0), flags(0)
+    {
+        title[0] = '\0';
+        room[0]  = '\0';
+    }
+};
+static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");
+
+// GUI -> Service: describe one talk of the filtered schedule, by its filtered index.
+struct RequestDetail : public SDK::MessageBase {
+    uint16_t index;
+
+    explicit RequestDetail(uint16_t i) : SDK::MessageBase(REQUEST_DETAIL), index(i) {}
+};
+static_assert(sizeof(RequestDetail) <= 216, "RequestDetail exceeds the message pool");
 
 // A one-line status for the error strip: what happened to the last load.
 struct Status : public SDK::MessageBase {

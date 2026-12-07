@@ -1,0 +1,65 @@
+/**
+ ******************************************************************************
+ * @file    DetailScreen.hpp
+ * @brief   One talk, in full: the title no list row can hold.
+ *
+ * The list row has about 205 px of text budget at 30 px type, which fits roughly
+ * fourteen characters - enough to RECOGNISE a talk, never enough to read one. So the
+ * row truncates by design (ListScreen's kItemBudget) and this screen is where a title
+ * is actually read.
+ *
+ * It does NOT read the page the list holds, because the page cannot carry what it
+ * needs: five 40-char titles overflow the 216-byte message pool (312 > 216), which is
+ * why kItemTitleChars is only 22. Instead it asks the service for ONE talk, which fits
+ * comfortably, and gets the full title and the room's NAME - neither of which the list
+ * page has room for.
+ ******************************************************************************
+ */
+
+#ifndef DETAIL_SCREEN_HPP
+#define DETAIL_SCREEN_HPP
+
+#include <cstddef>
+#include <cstdint>
+
+#include "gui/screens/Screen.hpp"
+#include "gui/model/ModelListener.hpp"
+
+#include "SDK/GUI/LVGL/Buttons.hpp"
+
+class DetailScreen : public Screen
+{
+public:
+    explicit DetailScreen(Model& model);
+    ~DetailScreen() override;
+
+    DetailScreen(const DetailScreen&)            = delete;
+    DetailScreen& operator=(const DetailScreen&) = delete;
+
+    void onShow() override;
+    void onHide() override;
+    void onKey(uint8_t code) override;
+
+    void onDetail(const fahrplan::Message::Detail& d) override;
+
+protected:
+    void build() override;
+
+private:
+    /// "13:36" from minutes since local midnight; empty when the bridge sent none.
+    static void formatWhen(char* out, std::size_t n, uint16_t whenMin);
+
+    lv_obj_t* mWhenLabel  = nullptr;  ///< the time, small, at the top
+    lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
+    lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
+    SDK::LVGL::Buttons* mButtons = nullptr;
+
+    /// The filtered index this screen asked about, so an answer to a different question
+    /// (the wearer backed out and opened another row) can be ignored.
+    uint16_t mRequested = 0;
+
+    char mWhenBuf[8] {};
+    char mRoomBuf[48] {};
+};
+
+#endif // DETAIL_SCREEN_HPP
