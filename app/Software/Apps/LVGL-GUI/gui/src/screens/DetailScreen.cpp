@@ -317,11 +317,14 @@ void DetailScreen::showSaved()
     std::snprintf(mSavedBuf, sizeof mSavedBuf, "%s", on ? "SAVED" : "NOT SAVED");
     lv_label_set_text(mSavedLabel, mSavedBuf);
 
-    // Teal for "on" and the receding surface for "off", the same two states Home's pill
-    // uses, and the same two colours: a pill that is always the same colour stops saying
-    // anything.
+    // Teal for "on" and the receding surface for "off" - the same two fills Home's NOW
+    // pill and room badge use, because a pill that is always the same colour stops saying
+    // anything. Black type on the light fill, white on the dark one, which is Home's rule
+    // too: it is the one pairing that stays legible on this panel both ways round
+    // (7.3:1 and 6.0:1). The dim grey used for secondary text would be 2.8:1 on the dark
+    // fill, and on a state pill the WORD is the state - it is not the place to be quiet.
     lv_obj_set_style_bg_color(mSavedBox, Draw::rgb(on ? Palette::kNow : Palette::kSurface),
                              LV_PART_MAIN);
-    lv_obj_set_style_text_color(mSavedLabel, Draw::rgb(on ? Palette::kDark : Palette::kTextDim),
+    lv_obj_set_style_text_color(mSavedLabel, Draw::rgb(on ? Palette::kDark : Palette::kText),
                                 LV_PART_MAIN);
 }
