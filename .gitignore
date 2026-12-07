@@ -1,0 +1,19 @@
+# Build outputs
+build/
+app/Tests/Host/build/
+app/Software/Apps/LVGL-GUI/simulator/build/
+Output/
+
+# Simulator artefacts
+.sim-out/
+.sim-fs/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

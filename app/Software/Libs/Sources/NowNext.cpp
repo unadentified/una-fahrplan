@@ -1,0 +1,108 @@
+#include "NowNext.hpp"
+
+#include <cstdio>
+
+namespace fahrplan {
+namespace {
+
+// Rounded-up whole minutes, so "30 seconds away" reads as "in 1 min" rather than
+// "in 0 min". The negative case rounds away from zero for the same reason.
+int ceilMinutes(int64_t seconds) {
+    if (seconds >= 0) return static_cast<int>((seconds + 59) / 60);
+    return -static_cast<int>((-seconds + 59) / 60);
+}
+
+}  // namespace
+
+NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilter) {
+    NowNext out;
+
+    if (schedule.talkCount() == 0) {
+        out.empty = true;
+        return out;
+    }
+
+    const Conference& conf = schedule.conference();
+    if (conf.present) {
+        out.beforeConference = nowEpoch < conf.startEpoch;
+        out.conferenceOver = nowEpoch >= conf.endEpoch;
+    }
+
+    // --- what is on right now -------------------------------------------------
+    //
+    // Parallel talks are expected, not an error: with no filter we keep the one that
+    // started most recently (the freshest) and count the rest, so a caller can say
+    // "3 on now" instead of silently picking a room on the user's behalf.
+    for (int i = 0; i < schedule.talkCount(); ++i) {
+        const Talk& t = schedule.talk(i);
+        if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
+        if (!t.coversEpoch(nowEpoch)) continue;
+        ++out.runningNow;
+        if (out.current < 0 || t.startEpoch > schedule.talk(out.current).startEpoch) {
+            out.current = i;
+        }
+    }
+
+    if (out.current >= 0) {
+        const Talk& t = schedule.talk(out.current);
+        const int64_t span = t.endEpoch() - t.startEpoch;
+        const int64_t done = nowEpoch - t.startEpoch;
+        out.progressPct = (span <= 0) ? 100 : static_cast<int>((done * 100) / span);
+        if (out.progressPct < 0) out.progressPct = 0;
+        if (out.progressPct > 100) out.progressPct = 100;
+        out.remainingMin = ceilMinutes(t.endEpoch() - nowEpoch);
+    } else {
+        out.nothingNow = true;
+    }
+
+    // --- what is next ---------------------------------------------------------
+    //
+    // Strictly after `now`, so the talk you are sitting in is never also "next".
+    // Earliest start wins; ties break on file order, which the bridge wrote in start
+    // order, so the result is stable.
+    for (int i = 0; i < schedule.talkCount(); ++i) {
+        const Talk& t = schedule.talk(i);
+        if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
+        if (t.startEpoch <= nowEpoch) continue;
+        if (out.next < 0 || t.startEpoch < schedule.talk(out.next).startEpoch) out.next = i;
+    }
+
+    if (out.next >= 0) {
+        out.startsInMin = ceilMinutes(schedule.talk(out.next).startEpoch - nowEpoch);
+    }
+
+    return out;
+}
+
+int firstUnfinished(const Schedule& schedule, int64_t nowEpoch, int roomFilter) {
+    int best = -1;
+    for (int i = 0; i < schedule.talkCount(); ++i) {
+        const Talk& t = schedule.talk(i);
+        if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
+        if (t.endEpoch() <= nowEpoch) continue;  // already finished
+        if (best < 0 || t.startEpoch < schedule.talk(best).startEpoch) best = i;
+    }
+    return best;
+}
+
+void formatUntil(int minutes, char* out, int cap) {
+    if (out == nullptr || cap <= 0) return;
+
+    if (minutes <= 0) {
+        std::snprintf(out, static_cast<size_t>(cap), "now");
+        return;
+    }
+    if (minutes < 60) {
+        std::snprintf(out, static_cast<size_t>(cap), "in %d min", minutes);
+        return;
+    }
+    const int hours = minutes / 60;
+    const int rest = minutes % 60;
+    if (rest == 0) {
+        std::snprintf(out, static_cast<size_t>(cap), "in %d h", hours);
+    } else {
+        std::snprintf(out, static_cast<size_t>(cap), "in %d h %d min", hours, rest);
+    }
+}
+
+}  // namespace fahrplan
