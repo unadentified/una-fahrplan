@@ -52,7 +52,11 @@ void DetailScreen::build()
 
     // The title, centred and wrapped. LONG_WRAP is the whole point of this screen: the
     // list row has ~205 px at 30 px type and could only ever show one truncated line.
-    mTitleLabel = Draw::label(mRoot, &hack_regular_16, "", kTextX, 80, kTextW,
+    // Jersey 10, the same face as the Home heading - the review's F2/F5: a talk title
+    // should look the same wherever it appears, and one face used on one screen is
+    // decoration rather than a system. It also gives the title the weight it needs: at
+    // body size, hierarchy against the meta line rested on colour alone.
+    mTitleLabel = Draw::label(mRoot, &jersey10_24, "", kTextX, 74, kTextW,
                               LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mTitleLabel, LV_LABEL_LONG_WRAP);
 

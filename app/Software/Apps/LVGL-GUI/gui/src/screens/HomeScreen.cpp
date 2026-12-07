@@ -83,7 +83,13 @@ void HomeScreen::build()
     lv_obj_set_height(mTitleLabel, kTitleH);
 
     mBarTrack = Draw::box(mRoot, kBarX, kBarY, kBarW, kBarH, Palette::kSurface, 4);
-    mBarFill  = Draw::box(mRoot, kBarX, kBarY, kBarMinFill, kBarH, Palette::kNow, 4);
+    // The fill is the 40C3 PRIMARY GREEN, not the teal it used to be. Two reasons, and
+    // the vision reviewer gave both: an app on the 40C3 guide should contain the guide's
+    // colour zero at all (it did not - no #55AA55 pixel appeared anywhere), and teal was
+    // doing two jobs on this screen, saying "live" in the pill and "elapsed" here. After
+    // the change teal means only "now", and this screen becomes the guide's Tricolore:
+    // green bar, neutral white type, teal pill.
+    mBarFill  = Draw::box(mRoot, kBarX, kBarY, kBarMinFill, kBarH, Palette::kHighlight, 4);
 
     mTimeLabel = Draw::label(mRoot, &hack_regular_16, "", kTimeX, kTimeY, kTimeW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);

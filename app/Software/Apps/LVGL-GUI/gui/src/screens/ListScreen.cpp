@@ -115,6 +115,13 @@ void ListScreen::ensureMenu()
 
     mMenuCount = mItemCount;
     mMenu = std::make_unique<SDK::LVGL::WheelMenu>(mWheelHost, mItems, mItemCount, fonts());
+
+    // The selection lens, in the 40C3 teal rather than the SDK's default TEAL_DARK.
+    // The deterministic checker caught this one and it is a real defect, not taste:
+    // TEAL_DARK renders as #005555, which is 2.43:1 against the black background -
+    // below the 3:1 floor - so the selected row barely separated from the panel. 40C3
+    // teal (#00AAAA) is 7.33:1, and the white title on it is 8.64:1.
+    mMenu->setBackground(Palette::kNow);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
 }
