@@ -445,7 +445,11 @@ void ListScreen::showTrackFilter()
     // what the list is actually showing, whichever message lands last.
     const uint8_t filter = mModel.trackFilter();
     if (filter == fahrplan::Message::kAllTracks) {
-        lv_label_set_text(mTrackLabel, "");
+        // "All tracks" rather than an empty line. The header's job is to say what the list is
+        // filtered to, and "everything" is a state too - an empty band reads as "this screen
+        // has no such concept". It also matches the picker, whose committed value reads the
+        // same when nothing is chosen.
+        lv_label_set_text(mTrackLabel, "All tracks");
         return;
     }
 
