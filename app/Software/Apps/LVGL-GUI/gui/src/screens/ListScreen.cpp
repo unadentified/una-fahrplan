@@ -39,6 +39,12 @@ namespace {
 constexpr int32_t kTitleBudget = 200;
 constexpr int32_t kCharPx = 10;   // rounded up from 9.6: better to break a little early
 
+/// How much of a tip line is visible. The tip is centred in the wheel's 240 px label, but
+/// the selection band only leaves about 205-216 px inside the circle at that height, and
+/// Hack Italic 14 advances roughly 8.4 px per character - so ~24 characters before the
+/// ends of the line slide under the bezel.
+constexpr int kTipChars = 24;
+
 void wrapTitle(char* dst, std::size_t cap, const char* src)
 {
     if (src == nullptr) { if (cap) dst[0] = '\0'; return; }
@@ -281,9 +287,16 @@ void ListScreen::onKey(uint8_t code)
 
 void ListScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 {
-    // Talk count changes with the room filter, so a page fetched before a filter
-    // change is no longer the page we think we have. Drop it and ask again.
-    if (snap.roomFilter != mModel.listPage().roomFilter && mHavePage) {
+    // Talk count changes with EITHER filter, so a page fetched before a filter change is
+    // no longer the page we think we have. Drop it and ask again.
+    //
+    // Both axes have to be tested. This guard originally watched the room filter alone,
+    // and the track filter moves the count in exactly the same way - so picking a track
+    // left the wheel showing the previous track's talks, and the selected row's tip (see
+    // onListPage) kept naming the track the wearer had just moved away from. It compiled
+    // and the suite passed either way, which is why it took a render to see.
+    if (mHavePage && (snap.roomFilter != mModel.listPage().roomFilter ||
+                      snap.trackFilter != mModel.listPage().trackFilter)) {
         mHavePage  = false;
         mWantIndex = 0;
         mModel.requestList(0);
@@ -301,6 +314,20 @@ void ListScreen::onListPage(const ListPage& page)
     if (n > kMaxItems) {
         n = kMaxItems;  // the message cannot carry more, but do not trust it blindly
     }
+
+    // The active filter, resolved once. The selected row's tip names it (kTipChars): this
+    // is the ONLY place on this screen a filter can be shown, because the wheel's rows are
+    // 66 px with no gap and three of them fill the circle (kWheelY 87, kItemH 66), so a
+    // separate indicator would have to cover a row. The tip is already the secondary line
+    // on the row the wearer is looking at, which makes it the honest home for it.
+    // The filter THIS page was built with, taken from the page rather than from the
+    // snapshot. The two travel as separate messages and the page can be filled before the
+    // snapshot that describes the same change has been handled - which is exactly what
+    // happened: the tip stayed bare while the page was already correctly filtered. A page
+    // is the authority on what it contains, so ask it.
+    const uint8_t trackFilter = page.trackFilter;
+    const bool    filtered    = (trackFilter != fahrplan::Message::kAllTracks);
+    const char*   trackName   = filtered ? mModel.trackName(trackFilter) : nullptr;
 
     for (uint16_t i = 0; i < n; ++i) {
         const ListPage::Item& it = page.items[i];
@@ -340,14 +367,35 @@ void ListScreen::onListPage(const ListPage& page)
         wrapTitle(mTexts[i], sizeof mTexts[i], it.title);
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
-        mItems[i].tip        = when;
+        mItems[i].itemTip    = when;  // unselected rows keep the bare time
         mItems[i].centerFont = &hack_regular_16;  // see kListTitleChars above
+
+        // Only the SELECTED row carries the filter. Repeating it on every row would be
+        // noise, and the wheel reads itemTip for the rows either side of the lens.
+        const int room = kTipChars - static_cast<int>(std::strlen(when)) - 3;
+        if (trackName != nullptr && trackName[0] != '\0' && room > 3) {
+            std::snprintf(mTips[i], sizeof mTips[i], "%s - %.*s", when, room, trackName);
+            mItems[i].tip = mTips[i];
+        } else {
+            mItems[i].tip = when;
+        }
     }
 
     if (n == 0) {
-        mItems[0].style = SDK::LVGL::WheelMenu::Item::Style::Simple;
-        mItems[0].text  = (mTotal == 0) ? "Nothing yet" : "End of list";
-        mItems[0].tip   = nullptr;
+        mItems[0].style   = SDK::LVGL::WheelMenu::Item::Style::Simple;
+        mItems[0].tip     = nullptr;
+        mItems[0].itemTip = nullptr;
+        if (mTotal == 0 && trackName != nullptr) {
+            // A filter that matches nothing is NOT "no data". The schedule loaded and the
+            // filter excluded all of it, so "Nothing yet" would send the wearer looking
+            // for a sync fault instead of changing the filter. Name the filter - in the
+            // body face, because the 40 px heading face overruns 240 px at this length.
+            std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
+            mItems[0].text       = mTexts[0];
+            mItems[0].centerFont = &hack_regular_16;
+        } else {
+            mItems[0].text = (mTotal == 0) ? "Nothing yet" : "End of list";
+        }
         n = 1;
     }
 

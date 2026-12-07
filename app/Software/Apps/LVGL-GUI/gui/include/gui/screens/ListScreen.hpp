@@ -69,6 +69,10 @@ private:
     // and the hint rendered as whatever the freed bytes happened to hold - the same
     // garbage every run, which is exactly what made it look like it worked.
     char mWhens[kMaxItems][16] {};
+    // The tip the SELECTED row draws. Separate from mWhens because the wheel reads
+    // `itemTip` for an unselected row and `tip` for the selected one - so two strings are
+    // needed to say different things, and only the selected row names the active filter.
+    char mTips[kMaxItems][32] {};
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
     // The wheel is built into a host created in build(), BEFORE the button arcs and
     // the status line. LVGL draws a parent's children in creation order, so a wheel
