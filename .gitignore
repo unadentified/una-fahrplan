@@ -13,6 +13,11 @@ __pycache__/
 *.pyc
 .venv/
 
+# Simulator and test logs. The screenshots themselves are committed deliberately - they
+# are the evidence a render was looked at - but the .log beside each one is the raw
+# driver output, regenerated on every run.
+*.log
+
 # Editors / OS
 .vscode/
 .idea/
