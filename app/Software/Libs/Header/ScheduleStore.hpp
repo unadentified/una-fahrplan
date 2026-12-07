@@ -40,6 +40,17 @@ public:
     // silently half-read programme is how you miss the talk you wanted.
     bool inputTruncated() const { return mInputTruncated; }
 
+    // The speaker list for one talk, exactly as the bridge sent it, or an empty string
+    // when it sent none. Returns true only when something was written.
+    //
+    // SCANNED, NOT STORED. A 40-character name string on each of 400 talks is 16 KB of
+    // RAM on a device whose entire parsed programme is 42 KB - kept so that one talk at
+    // a time can show who is speaking. The text is already on the flash, so this reads
+    // it when it is wanted: the cost is one pass over an ~19 KB file when the wearer
+    // opens a talk, and the RAM cost is nothing.
+    bool speakersFor(SDK::Interface::IFileSystem& fs, int idx, char* out, std::size_t cap,
+                     const char* path = ScheduleStore::path());
+
     const char* lastError() const { return mLastError; }
 
 private:
