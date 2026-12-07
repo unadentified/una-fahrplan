@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 30 px
  * Bpp: 2
- * Opts: --font Docs/Tutorials/ScrollMenu/Software/Apps/TouchGFX-GUI/assets/fonts/Poppins-SemiBold.ttf --size 30 --bpp 2 --format lvgl --no-compress -r 0x20-0x7E -o Docs/Tutorials/ScrollMenu/Software/Apps/LVGL-GUI/assets/fonts/poppins_semibold_30.c
+ * Opts: --font ../work/app/Software/Apps/LVGL-GUI/assets/Poppins-SemiBold.ttf --size 30 --bpp 2 --format lvgl --no-compress -r 0x20-0x7E -o ../work/app/Software/Apps/LVGL-GUI/assets/fonts/poppins_semibold_30.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
