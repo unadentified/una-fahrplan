@@ -1,28 +1,89 @@
-#ifndef __SERVICE_HPP__
-#define __SERVICE_HPP__
+// The service process: owns the schedule, owns the clock, pushes answers to the GUI.
+//
+// Why this is a separate process at all is worth stating, because it looks like
+// overhead: the GUI process redraws a 240x240 panel and must never block on a file
+// read or a date calculation. The service can block on both. Splitting them means a
+// slow or failed load cannot produce a dropped frame, and it means the interesting
+// logic lives where host tests can reach it - the store, the parser and the snapshot
+// builder are all SDK-free for exactly that reason. This class is the thin wiring
+// around them.
 
-#include "SDK/Kernel/KernelProviderService.hpp"
-#include "SDK/Interfaces/ISensorDataListener.hpp"
-#include "SDK/SensorLayer/SensorConnection.hpp"
-#include "SDK/SensorLayer/SensorDataBatch.hpp"
+#pragma once
 
-class Service
-{
+#include "SDK/Interfaces/IFileSystem.hpp"
+#include "SDK/Interfaces/ISystem.hpp"
+#include "SDK/Kernel/Kernel.hpp"
+#include "SDK/Messages/MessageBase.hpp"
+#include "SDK/Metrics/MonotonicTime.hpp"
+#include "SDK/Timer/Timer.hpp"
+
+#include "Messages.hpp"
+#include "ScheduleStore.hpp"
+
+class Service {
 public:
-    Service(SDK::Kernel& kernel);
+    explicit Service(SDK::Kernel& kernel);
+    ~Service() = default;
 
-    virtual ~Service() = default;
-
+    // Runs until COMMAND_APP_STOP. Does not return otherwise.
     void run();
 
 private:
-    SDK::Kernel&             mKernel;
-    bool                     mGUIStarted;
-
     void onStartGUI();
     void onStopGUI();
 
-    static uint32_t ParseVersion(const char* str);
-};
+    // Reads the schedule and pushes the result. Safe to call repeatedly.
+    void load(const char* why);
 
-#endif
+    // Recomputes now/next and pushes a snapshot - but only when the visible answer has
+    // changed, otherwise a 5s tick would push an identical message twelve times a
+    // minute for the length of the conference.
+    void pushSnapshot(bool force);
+
+    void pushListPage(uint16_t first);
+    void pushStatus();
+
+    int64_t nowEpoch();
+
+    SDK::Kernel& mKernel;
+
+    // Monotonic, so an RTC correction cannot make "now" jump backwards into the middle
+    // of a talk that already ended.
+    SDK::Metric::MonotonicTime<SDK::Interface::ISystem> mTime;
+
+    SDK::Timer mTick;
+    fahrplan::ScheduleStore mStore;
+
+    // The subset of a snapshot that decides whether the screen must change. Kept as a
+    // plain value type deliberately: SDK::MessageBase contains atomics, so it is
+    // neither copyable nor trivially copyable, and comparing or memcpy-ing whole
+    // messages is not available. Copying one is a compile error, which is the right
+    // outcome - it stops anyone quietly doing it wrong.
+    struct Visible {
+        int16_t  current;
+        int16_t  next;
+        int16_t  remainingMin;
+        uint16_t talkCount;
+        uint16_t startsInMin;
+        uint8_t  flags;
+        uint8_t  progressPct;
+        uint8_t  runningNow;
+        uint8_t  roomFilter;
+    };
+
+    static Visible visibleOf(const fahrplan::Message::Snapshot& s);
+    static bool sameVisible(const Visible& a, const Visible& b);
+
+    fahrplan::Message::Snapshot mScratch;  // builder target, for comparison only
+    Visible mPushed;                       // what the GUI is currently showing
+    uint32_t mRev;
+    fahrplan::LoadResult mLastResult;
+    bool mHaveSchedule;  // a load has succeeded at least once
+    bool mStale;         // showing an older load because the latest one failed
+    bool mGUIStarted;
+    uint8_t mRoomFilter;
+
+    // Last status pushed, so an unchanged error is not re-sent every tick.
+    uint8_t mLastStatusPushed;
+    bool mStatusPushed;
+};
