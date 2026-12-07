@@ -1,0 +1,127 @@
+#include "SnapshotBuilder.hpp"
+
+#include <cstdio>
+#include <cstring>
+
+#include "NowNext.hpp"
+
+namespace fahrplan {
+
+namespace {
+
+// Copies at most `cap - 1` bytes and always terminates. Titles arrive from a feed we do
+// not control, so every copy into a fixed field has to be bounded - a long title is
+// expected, not exceptional.
+void copyTrunc(char* dst, std::size_t cap, const char* src) {
+    if (cap == 0) return;
+    if (src == nullptr) {
+        dst[0] = '\0';
+        return;
+    }
+    std::strncpy(dst, src, cap - 1);
+    dst[cap - 1] = '\0';
+}
+
+int toFilterIndex(uint8_t roomFilter) {
+    return (roomFilter == fahrplan::Message::kAllRooms) ? -1 : static_cast<int>(roomFilter);
+}
+
+}  // namespace
+
+void buildSnapshot(const Schedule& s,
+                   int64_t nowEpoch,
+                   uint8_t roomFilter,
+                   bool inputTruncated,
+                   bool stale,
+                   uint32_t rev,
+                   fahrplan::Message::Snapshot& out) {
+    using namespace fahrplan::Message;
+
+    // Reset everything the caller may have set, so a reused message object cannot leak
+    // stale text into a new snapshot.
+    out.rev            = rev;
+    out.generatedEpoch = static_cast<uint32_t>(nowEpoch);
+    out.roomFilter     = roomFilter;
+    out.current        = -1;
+    out.next           = -1;
+    out.talkCount      = static_cast<uint16_t>(s.talkCount() > 0xFFFF ? 0xFFFF : s.talkCount());
+    out.startsInMin    = 0;
+    out.remainingMin   = 0;
+    out.flags          = 0;
+    out.progressPct    = 0;
+    out.runningNow     = 0;
+    out.currentTitle[0] = '\0';
+    out.currentRoom[0]  = '\0';
+    out.nextTitle[0]    = '\0';
+    out.nextRoom[0]     = '\0';
+
+    const int filter = toFilterIndex(roomFilter);
+    const NowNext n = computeNowNext(s, nowEpoch, filter);
+
+    if (n.empty)          out.flags |= FLAG_EMPTY;
+    if (n.nothingNow)     out.flags |= FLAG_NOTHING_NOW;
+    if (n.beforeConference) out.flags |= FLAG_BEFORE_CONF;
+    if (n.conferenceOver) out.flags |= FLAG_CONF_OVER;
+    if (inputTruncated)   out.flags |= FLAG_INPUT_TRUNCATED;
+    if (stale)            out.flags |= FLAG_STALE;
+
+    out.current      = static_cast<int16_t>(n.current);
+    out.next         = static_cast<int16_t>(n.next);
+    out.progressPct  = n.progressPct;
+    out.remainingMin = static_cast<int16_t>(n.remainingMin);
+    out.startsInMin  = static_cast<uint16_t>(n.startsInMin);
+    out.runningNow   = n.runningNow;
+
+    if (n.current >= 0 && n.current < s.talkCount()) {
+        const Talk& t = s.talk(n.current);
+        copyTrunc(out.currentTitle, kTitleChars, t.title);
+        copyTrunc(out.currentRoom, kRoomChars, s.roomName(t.roomIdx));
+    }
+    if (n.next >= 0 && n.next < s.talkCount()) {
+        const Talk& t = s.talk(n.next);
+        copyTrunc(out.nextTitle, kTitleChars, t.title);
+        copyTrunc(out.nextRoom, kRoomChars, s.roomName(t.roomIdx));
+    }
+}
+
+void buildListPage(const Schedule& s,
+                   uint8_t roomFilter,
+                   uint16_t first,
+                   uint32_t rev,
+                   fahrplan::Message::ListPage& out) {
+    using namespace fahrplan::Message;
+
+    out.rev        = rev;
+    out.roomFilter = roomFilter;
+    out.first      = first;
+    out.count      = 0;
+    out.total      = 0;
+
+    const int filter = toFilterIndex(roomFilter);
+
+    uint16_t matched = 0;  // position within the FILTERED sequence
+    uint8_t  filled  = 0;  // items written into this page
+
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const Talk& t = s.talk(i);
+        if (filter >= 0 && t.roomIdx != filter) continue;
+
+        if (matched >= first && filled < kListPageItems) {
+            ListPage::Item& it = out.items[filled];
+            it.startEpoch = static_cast<uint32_t>(t.startEpoch);
+            it.durMin     = t.durationMin;
+            // -1 becomes 0 rather than 255: a talk with no room should render as "no
+            // room", and 255 already means "all rooms" in this field's vocabulary.
+            it.roomIdx    = static_cast<uint8_t>(t.roomIdx < 0 ? 0 : t.roomIdx);
+            it.flags      = 0;
+            copyTrunc(it.title, kItemTitleChars, t.title);
+            ++filled;
+        }
+        ++matched;
+    }
+
+    out.total = matched;  // total matches, not page size - the GUI needs it to size the scrollbar
+    out.count = filled;
+}
+
+}  // namespace fahrplan

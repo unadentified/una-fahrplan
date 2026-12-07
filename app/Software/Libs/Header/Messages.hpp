@@ -1,0 +1,152 @@
+// The app's own message contract between the GUI process and the service process.
+//
+// The GUI never reads the schedule file and never does date maths: the service owns
+// both and pushes a finished answer. That split is what keeps the GUI process simple
+// enough to redraw at 60fps on a 240x240 panel, and it means the interesting logic
+// lives in one place that host tests can reach.
+//
+// All messages ride the kernel's pool, hence the size ceiling. The static_asserts
+// below are not decoration - they are what turns "the message silently failed to
+// allocate on the device" into a compile error.
+
+#pragma once
+
+#include <cstdint>
+
+#include "SDK/Messages/MessageBase.hpp"
+#include "SDK/Messages/MessageTypes.hpp"
+
+#pragma pack(push, 4)
+
+namespace fahrplan {
+namespace Message {
+
+// --- GUI -> Service ---
+constexpr SDK::MessageType::Type REQUEST_STATE = 0x00000001;  // ask for a fresh snapshot
+constexpr SDK::MessageType::Type SET_ROOM      = 0x00000002;  // filter to one room
+constexpr SDK::MessageType::Type REQUEST_LIST  = 0x00000003;  // ask for one page of upcoming talks
+constexpr SDK::MessageType::Type RELOAD        = 0x00000004;  // re-read the file from disk
+
+// --- Service -> GUI ---
+constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
+constexpr SDK::MessageType::Type LIST_PAGE = 0x00000011;
+constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for the error line
+
+// --- Enums ---
+// 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
+// unambiguous: a room index is never negative, and -1 as a uint8_t is 255 anyway.
+constexpr uint8_t kAllRooms = 255;
+
+enum SnapshotFlags : uint8_t {
+    FLAG_NOTHING_NOW      = 1 << 0,
+    FLAG_BEFORE_CONF      = 1 << 1,
+    FLAG_CONF_OVER        = 1 << 2,
+    FLAG_EMPTY            = 1 << 3,
+    FLAG_INPUT_TRUNCATED  = 1 << 4,
+    FLAG_STALE            = 1 << 5,  // showing a previous load after a failed one
+};
+
+// How many titles a list page carries. Fixed by the pool ceiling, not by preference:
+// see the static_assert.
+constexpr uint8_t kListPageItems = 5;
+constexpr uint8_t kTitleChars    = 40;
+constexpr uint8_t kRoomChars     = 20;
+constexpr uint8_t kItemTitleChars = 24;
+
+struct RequestState : public SDK::MessageBase {
+    RequestState() : SDK::MessageBase(REQUEST_STATE) {}
+};
+static_assert(sizeof(RequestState) <= 216, "RequestState exceeds the message pool");
+
+struct SetRoom : public SDK::MessageBase {
+    uint8_t room;  // kAllRooms for no filter
+    SetRoom() : SDK::MessageBase(SET_ROOM), room(kAllRooms) {}
+    explicit SetRoom(uint8_t r) : SDK::MessageBase(SET_ROOM), room(r) {}
+};
+static_assert(sizeof(SetRoom) <= 216, "SetRoom exceeds the message pool");
+
+struct RequestList : public SDK::MessageBase {
+    uint16_t first;  // index of the first talk to include
+    RequestList() : SDK::MessageBase(REQUEST_LIST), first(0) {}
+    explicit RequestList(uint16_t f) : SDK::MessageBase(REQUEST_LIST), first(f) {}
+};
+static_assert(sizeof(RequestList) <= 216, "RequestList exceeds the message pool");
+
+struct Reload : public SDK::MessageBase {
+    Reload() : SDK::MessageBase(RELOAD) {}
+};
+static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
+
+// The whole "what is happening" answer, pre-computed. Everything the main screen
+// draws is in here, so drawing never has to consult a clock or the schedule.
+struct Snapshot : public SDK::MessageBase {
+    uint32_t rev;             // bumps on every new snapshot; the GUI redraws on change
+    uint32_t generatedEpoch;  // when the service computed this, so the GUI can age it
+
+    int16_t current;   // talk index, or -1
+    int16_t next;      // talk index, or -1
+    uint16_t talkCount;
+    uint16_t startsInMin;
+    int16_t remainingMin;
+    uint8_t roomFilter;
+    uint8_t flags;
+    uint8_t progressPct;
+    uint8_t runningNow;
+
+    char currentTitle[kTitleChars];
+    char currentRoom[kRoomChars];
+    char nextTitle[kTitleChars];
+    char nextRoom[kRoomChars];
+
+    Snapshot()
+        : SDK::MessageBase(SNAPSHOT)
+        , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
+        , remainingMin(0), roomFilter(kAllRooms), flags(0), progressPct(0), runningNow(0)
+    {
+        currentTitle[0] = '\0';
+        currentRoom[0]  = '\0';
+        nextTitle[0]    = '\0';
+        nextRoom[0]     = '\0';
+    }
+};
+static_assert(sizeof(Snapshot) <= 216, "Snapshot exceeds the message pool");
+
+// The list screen's data, one page at a time: the pool is far too small to carry the
+// whole programme, and paging also means the GUI only ever allocates for what is on
+// screen.
+struct ListPage : public SDK::MessageBase {
+    struct Item {
+        uint32_t startEpoch;
+        uint16_t durMin;
+        uint8_t  roomIdx;
+        uint8_t  flags;
+        char     title[kItemTitleChars];
+    };
+
+    uint32_t rev;
+    uint16_t first;   // index of items[0] within the filtered schedule
+    uint16_t total;   // how many talks the filter matches in total
+    uint8_t  roomFilter;
+    uint8_t  count;   // items actually filled
+    Item items[kListPageItems];
+
+    ListPage() : SDK::MessageBase(LIST_PAGE), rev(0), first(0), total(0),
+                 roomFilter(kAllRooms), count(0) {}
+};
+static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
+
+// A one-line status for the error strip: what happened to the last load.
+struct Status : public SDK::MessageBase {
+    uint32_t rev;
+    uint8_t  result;  // fahrplan::LoadResult
+    uint8_t  flags;
+    char     text[64];
+
+    Status() : SDK::MessageBase(STATUS), rev(0), result(0), flags(0) { text[0] = '\0'; }
+};
+static_assert(sizeof(Status) <= 216, "Status exceeds the message pool");
+
+}  // namespace Message
+}  // namespace fahrplan
+
+#pragma pack(pop)
