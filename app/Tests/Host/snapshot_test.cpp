@@ -12,6 +12,7 @@
 
 #include "Messages.hpp"
 #include "SnapshotBuilder.hpp"
+#include "UiSettings.hpp"
 
 using namespace fahrplan;
 using fahrplan::Message::Snapshot;
@@ -37,6 +38,10 @@ Schedule load(const char* doc = kDoc) {
     s.parse(doc, std::strlen(doc));
     return s;
 }
+
+// An empty saved set, for the tests that are about something else. A function rather
+// than one shared object so the saved-set tests cannot leak a mark into them.
+UiSettings noSaved() { return UiSettings(); }
 
 }  // namespace
 
@@ -160,7 +165,7 @@ TEST(listpage, first_page_reports_the_total_not_just_what_fits) {
     // make every programme look like it fits on one screen.
     Schedule s = load();
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
     // 3, not 4: a page holds kListPageItems, which is 3 so that each item can carry a
     // WHOLE title (40 chars) inside the 216-byte message pool. The two constants are one
     // decision - see the comment on kListPageItems. `total` is unaffected: it reports
@@ -182,7 +187,7 @@ TEST(listpage, the_display_time_travels_to_the_gui) {
         "WHEN 0 11:30\n";
     Schedule s = load(doc);
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
     EXPECT_EQ(page.count, 2);
     EXPECT_EQ(page.items[0].whenMin, 11u * 60 + 30);
     EXPECT_EQ(page.items[1].whenMin, fahrplan::Message::kWhenNone);  // none sent
@@ -193,7 +198,7 @@ TEST(listpage, filtering_renumbers_the_sequence) {
     // would if it indexed the raw schedule.
     Schedule s = load();
     ListPage page;
-    buildListPage(s, 0, fahrplan::Message::kAllTracks, 1, 1, page);  // Saal 1, starting at the second matching talk
+    buildListPage(s, noSaved(), 0, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 1, 1, page);  // Saal 1, starting at the second matching talk
     EXPECT_EQ(page.total, 3);         // A, C, D are in room 0; B is not
     EXPECT_EQ(page.count, 2);
     EXPECT_STR_EQ(page.items[0].title, "After The Break");
@@ -203,7 +208,7 @@ TEST(listpage, filtering_renumbers_the_sequence) {
 TEST(listpage, a_page_past_the_end_is_empty_not_garbage) {
     Schedule s = load();
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 100, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 100, 1, page);
     EXPECT_EQ(page.count, 0);
     EXPECT_EQ(page.total, 4);
 }
@@ -215,7 +220,7 @@ TEST(listpage, long_and_missing_fields_are_handled) {
     Schedule s = load(doc.c_str());
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
     EXPECT_EQ(page.count, 2);
     const std::size_t len = std::strlen(page.items[0].title);
     EXPECT_TRUE(len > 0 && len < fahrplan::Message::kItemTitleChars);
@@ -237,10 +242,10 @@ TEST(detail, a_long_title_arrives_whole_where_the_page_had_to_cut_it_short) {
     Schedule s = load(doc.c_str());
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, d));
 
     // Both carry the WHOLE title now. This assertion used to be the opposite - it
     // compared a truncated page title against the full detail title, because the page
@@ -260,10 +265,10 @@ TEST(detail, carries_the_room_name_the_page_only_had_an_index_for) {
     Schedule s = load();
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, d));
 
     // kDoc's first talk is in room 0, which it names "Saal 1".
     EXPECT_EQ(page.items[0].roomIdx, 0);
@@ -276,7 +281,7 @@ TEST(detail, indexes_the_FILTERED_sequence_like_the_page_it_answers) {
     // kDoc: A room 0, B room 1, C room 0, D room 0 - so filtering to room 1 leaves
     // only B, and index 0 of that filter must be B, not A.
     Detail d;
-    EXPECT_TRUE(buildDetail(s, 1, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), 1, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, d));
     EXPECT_TRUE(std::strstr(d.title, "Parallel") != nullptr);
     EXPECT_EQ(d.roomIdx, 1);
     EXPECT_STR_EQ(d.room, "Saal 2");
@@ -291,7 +296,7 @@ TEST(detail, past_the_end_is_false_and_leaves_nothing_to_show) {
     d.title[0] = 'Z';
     d.room[0]  = 'Z';
 
-    EXPECT_TRUE(!buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 100, 1, d));
+    EXPECT_TRUE(!buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 100, 1, d));
     EXPECT_EQ(static_cast<int>(d.title[0]), 0);
     EXPECT_EQ(static_cast<int>(d.room[0]), 0);
 }
@@ -300,7 +305,7 @@ TEST(detail, a_roomless_talk_reports_no_room_rather_than_the_first_one) {
     Schedule s = load("FAHRPLAN 1\nROOM 0 Saal 1\nTALK 2000 60 -1 0 ABC Roomless\n");
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, d));
     EXPECT_STR_EQ(d.title, "Roomless");
     EXPECT_EQ(static_cast<int>(d.room[0]), 0);   // empty, not "Saal 1"
 }
@@ -332,7 +337,7 @@ TEST(snapshotTrack, filters_the_list_to_one_track)
     ListPage page;
     // Filter to track 0 (CCC): the keynote and the closing words - the security talk is
     // excluded. kAllTracks here would mean NO filter, which is the separate test below.
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, 0, fahrplan::Message::kListModeAll, 0, 1, page);
 
     EXPECT_EQ(page.count, 2);
     EXPECT_EQ(page.total, 2);
@@ -346,7 +351,7 @@ TEST(snapshotTrack, kAllTracks_is_no_filter_at_all)
     s.parse(kTrackDoc, std::strlen(kTrackDoc));
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
 
     // All three talks, from every track. This is the assertion that caught the sentinel
     // being the same value as a real index.
@@ -360,13 +365,13 @@ TEST(snapshotTrack, the_list_and_the_detail_agree)
     s.parse(kTrackDoc, std::strlen(kTrackDoc));
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 5, 0, 1, page);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, 5, fahrplan::Message::kListModeAll, 0, 1, page);
     EXPECT_EQ(page.count, 1);
 
     // Index 0 of the FILTERED sequence is the security talk, not the first talk in the
     // file. This is the assertion that fails if the list and the detail disagree.
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 5, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, 5, fahrplan::Message::kListModeAll, 0, 1, d));
     EXPECT_TRUE(strcmp(d.title, "Breaking The Cipher") == 0);
 }
 
@@ -377,7 +382,7 @@ TEST(snapshotTrack, both_axes_combine)
 
     ListPage page;
     // Track 0 AND room 0: the keynote only - "Closing Words" is track 0 but Saal 2.
-    buildListPage(s, 0, 0, 0, 1, page);
+    buildListPage(s, noSaved(), 0, 0, fahrplan::Message::kListModeAll, 0, 1, page);
     EXPECT_EQ(page.count, 1);
     EXPECT_TRUE(strcmp(page.items[0].title, "Opening Keynote") == 0);
 }
@@ -401,11 +406,11 @@ TEST(snapshotTrack, the_detail_carries_the_day_and_the_track)
     s.parse(doc, std::strlen(doc));
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, d));
     EXPECT_EQ(d.day, 1);
     EXPECT_TRUE(strcmp(d.track, "CCC") == 0);
 
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 1, 1, d));
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 1, 1, d));
     EXPECT_EQ(d.day, 2);
 }
 
@@ -421,16 +426,200 @@ TEST(snapshotTrack, the_page_reports_the_filter_it_was_built_with)
     s.parse(kTrackDoc, std::strlen(kTrackDoc));
 
     ListPage filtered;
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 0, 1, filtered);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, 0, fahrplan::Message::kListModeAll, 0, 1, filtered);
     EXPECT_EQ(filtered.trackFilter, 0);
 
     ListPage everything;
-    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, everything);
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, everything);
     EXPECT_EQ(everything.trackFilter, fahrplan::Message::kAllTracks);
 
     // The room axis travels the same way, so a caller comparing one field against the
     // other - the list's stale-page guard does exactly that - is comparing like with like.
     ListPage oneRoom;
-    buildListPage(s, 1, fahrplan::Message::kAllTracks, 0, 1, oneRoom);
+    buildListPage(s, noSaved(), 1, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, oneRoom);
     EXPECT_EQ(oneRoom.roomFilter, 1);
+}
+
+// ------------------------------------------------------------ the wearer's own set
+//
+// "My day" is a second view over the programme, not a separate world: the saved talks
+// are a SELECTION from the schedule, so they keep the programme's order and the
+// programme's identity, and the same talk can be reached from either view.
+//
+// Timeline (kDoc): 0 A 2000-2060 | 1 B 2500-2530 | 2 C 6000-6030 | 3 D 8000-8030
+
+namespace {
+
+UiSettings savedTalks(std::initializer_list<int> indexes) {
+    UiSettings ui;
+    for (int i : indexes) {
+        ui.setSaved(i, true);
+    }
+    return ui;
+}
+
+}  // namespace
+
+TEST(saved, my_day_lists_only_the_saved_talks_in_programme_order) {
+    Schedule s = load();
+    UiSettings ui = savedTalks({3, 1});   // saved out of order, as a wearer would
+    ListPage page;
+    buildListPage(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page);
+
+    EXPECT_EQ(page.total, 2);
+    EXPECT_EQ(page.count, 2);
+    // Programme order, not the order they were saved: the day has to read in time order
+    // or it is not a day.
+    EXPECT_STR_EQ(page.items[0].title, "Parallel Track");
+    EXPECT_STR_EQ(page.items[1].title, "Closing");
+}
+
+TEST(saved, an_empty_day_is_empty_rather_than_falling_back_to_the_programme) {
+    // The failure this guards against is a mode that is IGNORED and silently shows
+    // everything: a wearer who has saved nothing must not be handed the whole congress
+    // and told it is their day.
+    Schedule s = load();
+    ListPage page;
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page);
+    EXPECT_EQ(page.total, 0);
+    EXPECT_EQ(page.count, 0);
+}
+
+TEST(saved, a_saved_talk_is_marked_in_the_whole_programme_too) {
+    // The mark travels with the talk rather than with the view, so the programme can show
+    // the wearer which of the talks in front of them they have already picked.
+    Schedule s = load();
+    UiSettings ui = savedTalks({2});
+    ListPage page;
+    buildListPage(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeAll, 0, 1, page);
+
+    EXPECT_EQ(page.count, 3);
+    EXPECT_TRUE((page.items[0].flags & fahrplan::Message::ITEM_SAVED) == 0);
+    EXPECT_TRUE((page.items[2].flags & fahrplan::Message::ITEM_SAVED) != 0);
+}
+
+TEST(saved, the_page_reports_which_set_it_is_walking) {
+    // Same reason the filters are reported: a page that filters by a field has to state
+    // it as well as use it, or the screen cannot say which view it is drawing.
+    Schedule s = load();
+    ListPage page;
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page);
+    EXPECT_EQ(page.mode, fahrplan::Message::kListModeSaved);
+
+    buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeAll, 0, 1, page);
+    EXPECT_EQ(page.mode, fahrplan::Message::kListModeAll);
+}
+
+TEST(saved, the_day_is_not_narrowed_by_the_programme_filters) {
+    // A saved talk is in the wearer's day whatever room or track they happen to have the
+    // programme filtered to. Composing the two would show an empty day with no reason why.
+    Schedule s = load();
+    UiSettings ui = savedTalks({1});          // talk 1 is in room 1
+    ListPage page;
+    buildListPage(s, ui, 0 /* Saal 1 */, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page);
+    EXPECT_EQ(page.total, 1);
+    EXPECT_STR_EQ(page.items[0].title, "Parallel Track");
+}
+
+TEST(saved, the_detail_carries_the_talks_own_index_and_whether_it_is_saved) {
+    // The filtered `index` is where the talk sits in the list; `talkIdx` is WHICH talk it
+    // is. Saving needs the second, because the first moves when the saved set changes.
+    Schedule s = load();
+    UiSettings ui = savedTalks({2});
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 2, 9, d));
+    EXPECT_EQ(d.index, 2);
+    EXPECT_EQ(d.talkIdx, 2);
+    EXPECT_EQ(d.rev, 9u);
+    EXPECT_TRUE((d.flags & fahrplan::Message::ITEM_SAVED) != 0);
+
+    EXPECT_TRUE(buildDetail(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, d));
+    EXPECT_EQ(d.talkIdx, 0);
+    EXPECT_TRUE((d.flags & fahrplan::Message::ITEM_SAVED) == 0);
+}
+
+TEST(saved, the_detail_of_a_saved_talk_answers_in_the_days_numbering) {
+    // The service answers a save by ADDRESS, and has to say where the talk now sits, so
+    // the screen and the list agree the next time it pages.
+    Schedule s = load();
+    UiSettings ui = savedTalks({1, 3});
+    Detail d;
+    EXPECT_TRUE(buildDetailAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeSaved, 3, 1, d));
+    EXPECT_EQ(d.talkIdx, 3);
+    EXPECT_EQ(d.index, 1);           // second of the two saved talks
+    EXPECT_STR_EQ(d.title, "Closing");
+}
+
+TEST(saved, unsaving_in_my_day_leaves_the_talk_with_no_place_in_the_list) {
+    // The wearer can unsave the talk they are looking at, which takes it out of the view
+    // they are looking at it FROM. Saying so is the point: index 0 would be a different
+    // talk, and a screen told "0" would highlight the wrong row.
+    Schedule s = load();
+    UiSettings ui = savedTalks({1, 3});
+    ui.setSaved(3, false);           // unsaved from this very screen
+
+    Detail d;
+    EXPECT_TRUE(buildDetailAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeSaved, 3, 1, d));
+    EXPECT_EQ(d.talkIdx, 3);                             // still the same talk
+    EXPECT_EQ(d.index, fahrplan::Message::kNotInSequence);
+    EXPECT_STR_EQ(d.title, "Closing");                   // and still described in full
+    EXPECT_TRUE((d.flags & fahrplan::Message::ITEM_SAVED) == 0);
+}
+
+TEST(saved, saving_from_the_programme_view_keeps_the_index_it_was_opened_at) {
+    // In the whole-programme view a save changes nothing about the numbering, so the
+    // answer must not go looking for a different one.
+    Schedule s = load();
+    UiSettings ui;
+    Detail d;
+    EXPECT_TRUE(buildDetailAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeAll, 2, 1, d));
+    EXPECT_EQ(d.index, 2);
+
+    ui.setSaved(2, true);
+    EXPECT_TRUE(buildDetailAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeAll, 2, 2, d));
+    EXPECT_EQ(d.index, 2);
+    EXPECT_TRUE((d.flags & fahrplan::Message::ITEM_SAVED) != 0);
+}
+
+TEST(saved, an_index_past_the_end_of_the_programme_is_not_a_talk) {
+    // The wearer cannot produce this - the save names a talk they were shown - but a
+    // stale save, or a programme that shrank between the message and the answer, can.
+    Schedule s = load();
+    Detail d;
+    EXPECT_TRUE(!buildDetailAt(s, noSaved(), fahrplan::Message::kAllRooms,
+                               fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll,
+                               99, 1, d));
+    EXPECT_STR_EQ(d.title, "");
+    EXPECT_EQ(d.talkIdx, 99);
+    EXPECT_EQ(d.index, fahrplan::Message::kNotInSequence);
+}
+
+TEST(saved, the_position_and_the_talk_are_two_views_of_one_sequence) {
+    // talkIndexAt and filteredIndexOf have to be inverses, or the list and the detail
+    // disagree about which talk a row is - and the row would open the wrong talk.
+    Schedule s = load();
+    UiSettings ui = savedTalks({0, 2});
+
+    EXPECT_EQ(talkIndexAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                          fahrplan::Message::kListModeSaved, 1), 2);
+    EXPECT_EQ(filteredIndexOf(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeSaved, 2), 1);
+
+    // ...and a talk outside the view has no position in it.
+    EXPECT_EQ(filteredIndexOf(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeSaved, 1), -1);
+    EXPECT_EQ(talkIndexAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                          fahrplan::Message::kListModeSaved, 9), -1);
 }
