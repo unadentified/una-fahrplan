@@ -22,6 +22,7 @@ extern "C" {
 LV_FONT_DECLARE(poppins_semibold_30);   // the selected menu item
 LV_FONT_DECLARE(poppins_medium_18);     // the items around it
 LV_FONT_DECLARE(poppins_italic_18);     // a Tip item's hint line
+LV_FONT_DECLARE(poppins_italic_14);     // the time under a title: a hint, not a peer
 
 #ifdef __cplusplus
 } // extern "C"

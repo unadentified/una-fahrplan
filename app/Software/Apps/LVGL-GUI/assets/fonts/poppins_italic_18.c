@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 18 px
  * Bpp: 2
- * Opts: --font Docs/Tutorials/ScrollMenu/Software/Apps/TouchGFX-GUI/assets/fonts/Poppins-Italic.ttf --size 18 --bpp 2 --format lvgl --no-compress -r 0x20-0x7E -o Docs/Tutorials/ScrollMenu/Software/Apps/LVGL-GUI/assets/fonts/poppins_italic_18.c
+ * Opts: --font ../work/app/Software/Apps/LVGL-GUI/assets/Poppins-Italic.ttf --size 18 --bpp 2 --format lvgl --no-compress -r 0x20-0x7E -o ../work/app/Software/Apps/LVGL-GUI/assets/fonts/poppins_italic_18.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
