@@ -1,0 +1,223 @@
+/**
+ ******************************************************************************
+ * @file    ListScreen.cpp
+ * @brief   The upcoming talks, on the SDK's WheelMenu.
+ ******************************************************************************
+ */
+
+#include "gui/screens/ListScreen.hpp"
+
+#include <cstdio>
+#include <cstring>
+
+#include "SDK/GUI/Button.hpp"
+#include "SDK/GUI/Color.hpp"
+#include "SDK/GUI/LVGL/Draw.hpp"
+
+#include "gui/Assets.hpp"
+#include "gui/screens/ScreenManager.hpp"
+
+namespace Draw  = SDK::LVGL::Draw;
+namespace Color = SDK::GUI::Color;
+namespace Btn   = SDK::GUI::Button;
+
+using fahrplan::Message::ListPage;
+
+namespace {
+
+// The wheel's slot is 240 px wide with a 220 px lens, inside a 216 px circle, so
+// roughly 205 px of text actually survives. The menu's default selected face is
+// SemiBold 30, which fits about 14 characters - far too short for a talk title, and
+// LVGL clips the overflow at BOTH ends, so "Nothing scheduled" rendered as
+// "othing schedule". Every item is therefore drawn in Medium 18 and measured against
+// this budget, with the teal lens - not the type size - showing which is selected.
+constexpr int32_t kItemBudget = 205;
+
+}  // namespace
+
+ListScreen::ListScreen(Model& model)
+    : Screen(model)
+{
+}
+
+ListScreen::~ListScreen()
+{
+    mMenu.reset();  // stops a running slide before the root takes its objects
+    delete mButtons;
+    mButtons = nullptr;
+}
+
+void ListScreen::build()
+{
+    Draw::applyScreen(mRoot);
+    mFit.init(mRoot, &poppins_medium_18);
+
+    // Placeholder until the first page arrives, so the wheel is never built from a
+    // zero-length item array (which would leave nothing on screen and no way to tell
+    // loading from broken).
+    mItems[0] = { SDK::LVGL::WheelMenu::Item::Style::Simple, "Loading..." };
+    mItemCount = 1;
+
+    const SDK::LVGL::WheelMenu::Fonts fonts = {
+        &poppins_semibold_30, &poppins_medium_18, &poppins_italic_18
+    };
+    mMenu = std::make_unique<SDK::LVGL::WheelMenu>(mRoot, mItems, mItemCount, fonts);
+    // Not circular: the ends must be visible, because that is where the page flip is.
+    mMenu->setCircular(false);
+
+    // L1/L2 are the wheel's own scroll, and the widget draws the bezel indicator for
+    // them, so their arcs stay dark. R1 amber = act (jump to what is on now),
+    // R2 white = back to the now screen.
+    mButtons = new SDK::LVGL::Buttons(mRoot);
+    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+                  SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+
+    // Inset hard: at y=208 the circle only leaves about x=62..178.
+    mStatusLabel = Draw::label(mRoot, &poppins_medium_18, "", 62, 208, 116,
+                               LV_TEXT_ALIGN_CENTER, Color::RED);
+}
+
+void ListScreen::onShow()
+{
+    if (!mHavePage) {
+        mModel.requestList(0);
+    }
+    rebuild();
+}
+
+void ListScreen::onHide()
+{
+}
+
+void ListScreen::onKey(uint8_t code)
+{
+    switch (code) {
+        case Btn::L1:
+            mMenu->prev();
+            break;
+
+        case Btn::L2:
+            mMenu->next();
+            // Scrolling onto the last item of a full page means there is more below:
+            // ask for the next page rather than letting the wheel stop dead.
+            if (mItemCount == kMaxItems && mMenu->selected() == mItemCount - 1
+                && mFirst + mItemCount < mTotal) {
+                requestAround(mFirst + mItemCount);
+            }
+            break;
+
+        case Btn::R1:
+            // Jump to whatever is on now, which is the one thing a wearer wants
+            // mid-conference and is otherwise several scrolls away.
+            if (mModel.haveSnapshot() && mModel.snapshot().current >= 0) {
+                const uint8_t rf = mModel.snapshot().roomFilter;
+                if (rf == fahrplan::Message::kAllRooms) {
+                    requestAround(static_cast<uint16_t>(mModel.snapshot().current));
+                }
+            }
+            break;
+
+        case Btn::R2:
+            ScreenManager::instance().goTo(ScreenId::Home);
+            break;
+
+        default:
+            // Clicks only: the press/release codes would double-fire every press.
+            break;
+    }
+}
+
+void ListScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
+{
+    // Talk count changes with the room filter, so a page fetched before a filter
+    // change is no longer the page we think we have. Drop it and ask again.
+    if (snap.roomFilter != mModel.listPage().roomFilter && mHavePage) {
+        mHavePage = false;
+        mModel.requestList(0);
+        return;
+    }
+    rebuild();
+}
+
+void ListScreen::onListPage(const ListPage& page)
+{
+    mFirst = page.first;
+    mTotal = page.total;
+
+    uint16_t n = page.count;
+    if (n > kMaxItems) {
+        n = kMaxItems;  // the message cannot carry more, but do not trust it blindly
+    }
+
+    for (uint16_t i = 0; i < n; ++i) {
+        const ListPage::Item& it = page.items[i];
+
+        // A relative time needs no timezone database, which is exactly why it is what
+        // this screen shows: the watch has none, and the service has already told us
+        // when it computed this. Absolute wall-clock times would have to be formatted
+        // by the bridge and carried in the message.
+        char when[16];
+        const uint32_t now = mModel.haveSnapshot() ? mModel.snapshot().generatedEpoch : 0;
+        if (now != 0 && it.startEpoch >= now) {
+            const uint32_t mins = (it.startEpoch - now + 59) / 60;
+            if (mins == 0) {
+                std::snprintf(when, sizeof when, "now");
+            } else {
+                std::snprintf(when, sizeof when, "in %u min", static_cast<unsigned>(mins));
+            }
+        } else {
+            std::snprintf(when, sizeof when, "on now");
+        }
+
+        // Title on the selected line, time as the hint underneath it. The hint is what
+        // makes a list of bare titles decidable at a glance.
+        mFit.fit(mTexts[i], sizeof mTexts[i], it.title, kItemBudget);
+        mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
+        mItems[i].text       = mTexts[i];
+        mItems[i].tip        = when;
+        mItems[i].centerFont = &poppins_medium_18;  // see kListTitleChars above
+    }
+
+    if (n == 0) {
+        mItems[0].style = SDK::LVGL::WheelMenu::Item::Style::Simple;
+        mItems[0].text  = (mTotal == 0) ? "Nothing yet" : "End of list";
+        mItems[0].tip   = nullptr;
+        n = 1;
+    }
+
+    mItemCount = n;
+    mHavePage  = true;
+    rebuild();
+
+    // Rebuild hands the wheel a new item count, so restoring the position is
+    // deliberate: a page flip that jumps back to the top would lose the user's place.
+    mMenu->refresh();
+}
+
+void ListScreen::onStatus(const fahrplan::Message::Status& st)
+{
+    if (st.text[0] == '\0') {
+        return;
+    }
+    std::snprintf(mStatusBuf, sizeof mStatusBuf, "%.*s",
+                  static_cast<int>(sizeof mStatusBuf - 1), st.text);
+    lv_label_set_text(mStatusLabel, mStatusBuf);
+}
+
+void ListScreen::rebuild()
+{
+    // The wheel keeps a pointer to mItems and re-renders its slots from it, so a
+    // changed table needs refresh() rather than a rebuild - and the widget's own
+    // count is fixed at construction, hence the placeholder always occupying slot 0.
+    if (mMenu) {
+        mMenu->refresh();
+    }
+}
+
+void ListScreen::requestAround(uint16_t filteredIndex)
+{
+    // Page-aligned so that pages do not overlap and the first index of each is a
+    // multiple of the page size.
+    const uint16_t first = static_cast<uint16_t>((filteredIndex / kMaxItems) * kMaxItems);
+    mModel.requestList(first);
+}

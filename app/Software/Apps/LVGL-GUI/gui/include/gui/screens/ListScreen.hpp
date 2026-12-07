@@ -1,0 +1,73 @@
+/**
+ ******************************************************************************
+ * @file    ListScreen.hpp
+ * @brief   The upcoming talks, one page at a time.
+ *
+ * Built on the SDK's WheelMenu rather than hand-rolled scrolling: that widget
+ * already knows the round panel's geometry, draws the teal lens and the bezel
+ * scroll indicator, and animates a slide. Hand-rolling it would mean re-deriving
+ * its layout and getting it subtly wrong on the one screen where the user is
+ * moving.
+ ******************************************************************************
+ */
+
+#ifndef LIST_SCREEN_HPP
+#define LIST_SCREEN_HPP
+
+#include <cstdint>
+#include <memory>
+
+#include "gui/screens/Screen.hpp"
+#include "gui/model/ModelListener.hpp"
+
+#include "gui/TextFit.hpp"
+
+#include "SDK/GUI/LVGL/Buttons.hpp"
+#include "SDK/GUI/LVGL/WheelMenu.hpp"
+
+class ListScreen : public Screen
+{
+public:
+    explicit ListScreen(Model& model);
+    ~ListScreen() override;
+
+    ListScreen(const ListScreen&)            = delete;
+    ListScreen& operator=(const ListScreen&) = delete;
+
+    void onShow() override;
+    void onHide() override;
+    void onKey(uint8_t code) override;
+
+    void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
+    void onListPage(const fahrplan::Message::ListPage& page) override;
+    void onStatus(const fahrplan::Message::Status& st) override;
+
+protected:
+    void build() override;
+
+private:
+    /// Re-render the wheel from the page we hold, and remember the page's first index.
+    void rebuild();
+    /// Ask the service for the page containing this filtered index.
+    void requestAround(uint16_t filteredIndex);
+
+    // One WheelMenu slot per item on the page. Two extra slots hold the "loading"
+    // and "nothing here" entries, which are pages of one item rather than special
+    // cases in the drawing code.
+    static constexpr uint16_t kMaxItems = fahrplan::Message::kListPageItems;
+
+    SDK::LVGL::WheelMenu::Item mItems[kMaxItems] {};
+    char mTexts[kMaxItems][fahrplan::Message::kItemTitleChars + 8] {};
+    std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
+    SDK::LVGL::Buttons* mButtons = nullptr;
+    lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle
+    gui::TextFit mFit;                 ///< measures titles in the real font
+
+    char mStatusBuf[64] {};
+    uint16_t mItemCount   = 0;  ///< items shown from the current page
+    uint16_t mFirst       = 0;  ///< filtered index of the page's first item
+    uint16_t mTotal       = 0;  ///< how many talks the room filter matches in total
+    bool     mHavePage    = false;
+};
+
+#endif // LIST_SCREEN_HPP

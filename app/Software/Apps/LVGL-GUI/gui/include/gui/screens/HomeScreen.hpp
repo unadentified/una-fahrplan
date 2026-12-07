@@ -1,0 +1,79 @@
+/**
+ ******************************************************************************
+ * @file    HomeScreen.hpp
+ * @brief   The app's answer: what is on now, and what is next.
+ *
+ * Laid out in the app family's visual language rather than as bare text: a filled
+ * teal "NOW" pill anchors the eye, the room is a badge beside it, and the talk's
+ * progress is a filled bar rather than a percentage buried in a sentence. On a
+ * 64-colour panel a solid block is read at a glance, where a line of text has to be
+ * read word by word.
+ *
+ * Everything here comes from the service's last snapshot: the screen reads no clock
+ * and knows nothing about the schedule file.
+ ******************************************************************************
+ */
+
+#ifndef HOME_SCREEN_HPP
+#define HOME_SCREEN_HPP
+
+#include <cstdint>
+
+#include "gui/screens/Screen.hpp"
+#include "gui/model/ModelListener.hpp"
+
+#include "SDK/GUI/LVGL/Buttons.hpp"
+
+class HomeScreen : public Screen
+{
+public:
+    explicit HomeScreen(Model& model);
+    ~HomeScreen() override;
+
+    HomeScreen(const HomeScreen&)            = delete;
+    HomeScreen& operator=(const HomeScreen&) = delete;
+
+    void onShow() override;
+    void onHide() override;
+    void onKey(uint8_t code) override;
+
+    void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
+    void onStatus(const fahrplan::Message::Status& st) override;
+
+protected:
+    void build() override;
+
+private:
+    void redraw();
+
+    // State pill: teal for NOW, dark for NEXT UP / NO SCHEDULE. It is the first thing
+    // the eye lands on, and it states which question this screen is answering.
+    lv_obj_t* mPillBox   = nullptr;
+    lv_obj_t* mPillLabel = nullptr;
+
+    // Room badge, beside the pill. Filled, so a room reads as a place rather than as
+    // more prose.
+    lv_obj_t* mRoomBox   = nullptr;
+    lv_obj_t* mRoomLabel = nullptr;
+
+    lv_obj_t* mTitleLabel = nullptr;
+
+    // Progress bar: a dark track with a teal fill whose width is the talk's percentage.
+    lv_obj_t* mBarTrack = nullptr;
+    lv_obj_t* mBarFill  = nullptr;
+
+    lv_obj_t* mTimeLabel   = nullptr;
+    lv_obj_t* mNextLabel   = nullptr;
+    lv_obj_t* mStatusLabel = nullptr;
+
+    SDK::LVGL::Buttons* mButtons = nullptr;
+
+    char mPillBuf[24];
+    char mRoomBuf[32];
+    char mTitleBuf[80];
+    char mTimeBuf[32];
+    char mNextBuf[72];
+    char mStatusBuf[64];
+};
+
+#endif // HOME_SCREEN_HPP

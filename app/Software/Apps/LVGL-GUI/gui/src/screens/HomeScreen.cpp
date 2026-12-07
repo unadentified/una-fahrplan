@@ -1,0 +1,285 @@
+/**
+ ******************************************************************************
+ * @file    HomeScreen.cpp
+ * @brief   "What is on now, and what is next" - the screen the watch is for.
+ ******************************************************************************
+ */
+
+#include "gui/screens/HomeScreen.hpp"
+
+#include <cstdio>
+
+#include "SDK/GUI/Button.hpp"
+#include "SDK/GUI/Color.hpp"
+#include "SDK/GUI/LVGL/Draw.hpp"
+
+#include "gui/Assets.hpp"
+#include "gui/screens/ScreenManager.hpp"
+
+namespace Draw   = SDK::LVGL::Draw;
+namespace Color  = SDK::GUI::Color;
+namespace Btn    = SDK::GUI::Button;
+
+namespace {
+
+// The visible area is a 216-diameter circle centred at (120,120); the four corners of
+// the 240x240 panel are cut. At row y the half-width still available is
+// sqrt(108^2 - (y-120)^2), so every band is sized to the width the circle still
+// allows at its deepest row of ink. roundcheck.py verifies that, not an eye.
+//
+//   y= 44  NOW pill + room badge      two filled blocks, ~138 px wide together
+//   y= 76  headline, 2 lines of SemiBold 30 = 72 px
+//   y=152  progress bar, 150 x 8
+//   y=164  time left
+//   y=186  next up - or the error line, which REPLACES it rather than competing for
+//          the narrow band at the bottom of the circle
+constexpr int32_t kPillX = 52,  kPillY = 44, kPillW = 58, kPillH = 26;
+constexpr int32_t kRoomX = 114, kRoomY = 44, kRoomW = 76, kRoomH = 26;
+
+constexpr int32_t kTitleX = 20, kTitleY = 76, kTitleW = 200, kTitleH = 72;
+
+constexpr int32_t kBarX = 45, kBarY = 152, kBarW = 150, kBarH = 8;
+
+constexpr int32_t kTimeX = 40, kTimeY = 164, kTimeW = 160;
+constexpr int32_t kNextX = 55, kNextY = 186, kNextW = 130;
+constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
+
+// The fill is drawn from the left, so a talk at 0% still shows a rounded nub rather
+// than vanishing - an invisible bar reads as "no data", not "just started".
+constexpr int32_t kBarMinFill = 8;
+
+}  // namespace
+
+HomeScreen::HomeScreen(Model& model)
+    : Screen(model)
+{
+}
+
+HomeScreen::~HomeScreen()
+{
+    // The boxes and arcs are plain LVGL objects owned by the root; deleting the root
+    // takes them.
+    delete mButtons;
+    mButtons = nullptr;
+}
+
+void HomeScreen::build()
+{
+    Draw::applyScreen(mRoot);
+
+    // Filled blocks are created before their labels: LVGL draws in creation order, so
+    // a label made first would sit UNDER the pill it belongs to and never be seen.
+    mPillBox = Draw::box(mRoot, kPillX, kPillY, kPillW, kPillH, Color::TEAL, LV_RADIUS_CIRCLE);
+    mPillLabel = Draw::label(mRoot, &poppins_medium_18, "", kPillX, kPillY + 4, kPillW,
+                             LV_TEXT_ALIGN_CENTER, Color::BLACK);
+
+    mRoomBox = Draw::box(mRoot, kRoomX, kRoomY, kRoomW, kRoomH, Color::GRAY_DARK, LV_RADIUS_CIRCLE);
+    mRoomLabel = Draw::label(mRoot, &poppins_medium_18, "", kRoomX, kRoomY + 4, kRoomW,
+                             LV_TEXT_ALIGN_CENTER, Color::WHITE);
+
+    mTitleLabel = Draw::label(mRoot, &poppins_semibold_30, "", kTitleX, kTitleY, kTitleW,
+                              LV_TEXT_ALIGN_CENTER, Color::WHITE);
+    lv_obj_set_height(mTitleLabel, kTitleH);
+
+    mBarTrack = Draw::box(mRoot, kBarX, kBarY, kBarW, kBarH, Color::GRAY_DARK, 4);
+    mBarFill  = Draw::box(mRoot, kBarX, kBarY, kBarMinFill, kBarH, Color::TEAL, 4);
+
+    mTimeLabel = Draw::label(mRoot, &poppins_medium_18, "", kTimeX, kTimeY, kTimeW,
+                             LV_TEXT_ALIGN_CENTER, Color::WHITE);
+
+    mNextLabel = Draw::label(mRoot, &poppins_italic_18, "", kNextX, kNextY, kNextW,
+                             LV_TEXT_ALIGN_CENTER, Color::GRAY);
+
+    mStatusLabel = Draw::label(mRoot, &poppins_medium_18, "", kStatusX, kStatusY, kStatusW,
+                               LV_TEXT_ALIGN_CENTER, Color::RED);
+
+    // DOTS stops a label overflowing SIDEWAYS; it does not stop it growing taller, and
+    // a wrapped second line either spills out of the pill it belongs to (the room badge
+    // showed "+1" floating over the headline) or falls outside the circle at the bottom
+    // ("The Break" reached y=226). Every label that must stay on one line gets an
+    // explicit height, so DOTS has a box to dot within.
+    lv_obj_set_height(mPillLabel, kPillH);
+    lv_obj_set_height(mRoomLabel, kRoomH);
+    lv_obj_set_height(mTimeLabel, 22);
+    lv_obj_set_height(mNextLabel, 22);
+    lv_obj_set_height(mStatusLabel, 22);
+
+    // EVERY label ellipsizes itself, and nothing is pre-truncated by hand. That is a
+    // correction, not a preference, and it cost two wrong attempts:
+    //
+    //   - truncating by character count overflows, because glyph widths differ - a box
+    //     sized for 26 characters cut an 'm' in half and it read as an 'n', so a
+    //     correct title looked like a typo;
+    //   - truncating by MEASURED width to a "two lines" budget still loses words: the
+    //     wrap breaks at word boundaries, so the dots landed on a third line which the
+    //     label height then clipped, and a title showed as "Parallel: Scaling" with
+    //     the rest silently gone.
+    //
+    // LVGL knows the metrics, the box, the line height and where it wrapped. DOTS asks
+    // it to place the ellipsis, which is right in every case rather than in the cases
+    // the author happened to think of.
+    lv_label_set_long_mode(mPillLabel,   LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_long_mode(mRoomLabel,   LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_long_mode(mTitleLabel,  LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_long_mode(mTimeLabel,   LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_long_mode(mNextLabel,   LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_long_mode(mStatusLabel, LV_LABEL_LONG_MODE_DOTS);
+
+    // R1 amber = act (open the list), R2 white = back (from here, that is exit).
+    // L1/L2 are inert on this screen, so their arcs stay dark: a lit arc promises a
+    // button that does something.
+    mButtons = new SDK::LVGL::Buttons(mRoot);
+    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+                  SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+
+    redraw();
+}
+
+void HomeScreen::onShow()
+{
+    // Ask for a fresh answer rather than drawing whatever is left over: the snapshot
+    // is cheap and arriving one revision behind after a screen switch looks broken.
+    mModel.requestState();
+    redraw();
+}
+
+void HomeScreen::onHide()
+{
+}
+
+void HomeScreen::onKey(uint8_t code)
+{
+    switch (code) {
+        case Btn::R1:
+            // R1 is "act" on every screen. Here, act means open the list.
+            mModel.requestList(0);
+            ScreenManager::instance().goTo(ScreenId::List);
+            break;
+        case Btn::R2:
+            mModel.exitApp();
+            break;
+        default:
+            // Press and release codes arrive alongside the click; this screen acts on
+            // clicks only, or one press would fire the action twice.
+            break;
+    }
+}
+
+void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
+{
+    using namespace fahrplan::Message;
+
+    mPillBuf[0]  = '\0';
+    mRoomBuf[0]  = '\0';
+    mTitleBuf[0] = '\0';
+    mTimeBuf[0]  = '\0';
+    mNextBuf[0]  = '\0';
+
+    const bool nothingNow = (snap.flags & FLAG_NOTHING_NOW) != 0;
+    const bool empty      = (snap.flags & FLAG_EMPTY) != 0;
+
+    // The pill carries the state in its COLOUR as well as its word: teal when a talk
+    // is on, dark when the screen is answering a different question. A pill that is
+    // always teal stops meaning anything.
+    uint32_t pillColor = Color::TEAL;
+    int32_t  fillPct   = 0;
+
+    if (empty) {
+        std::snprintf(mPillBuf, sizeof mPillBuf, "NO DATA");
+        pillColor = Color::GRAY_DARK;
+        std::snprintf(mTitleBuf, sizeof mTitleBuf, "Waiting for the first sync");
+        std::snprintf(mTimeBuf, sizeof mTimeBuf, "no schedule yet");
+    } else if (nothingNow) {
+        pillColor = Color::GRAY_DARK;
+        if (snap.flags & FLAG_CONF_OVER) {
+            std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
+            std::snprintf(mTitleBuf, sizeof mTitleBuf, "See you next year");
+            std::snprintf(mTimeBuf, sizeof mTimeBuf, "%u talks this year",
+                          static_cast<unsigned>(snap.talkCount));
+        } else {
+            // In a gap, or before the conference: lead with what is coming, because an
+            // empty headline reads as "nothing is happening".
+            std::snprintf(mPillBuf, sizeof mPillBuf, "NEXT");
+            std::snprintf(mTitleBuf, sizeof mTitleBuf, "%s", snap.nextTitle);
+            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", snap.nextRoom);
+            if (snap.startsInMin > 0) {
+                std::snprintf(mTimeBuf, sizeof mTimeBuf, "in %u min",
+                              static_cast<unsigned>(snap.startsInMin));
+            } else {
+                std::snprintf(mTimeBuf, sizeof mTimeBuf, "starting now");
+            }
+        }
+    } else {
+        // Something is on. The headline is the current talk; if several run in
+        // parallel, say so rather than pretending there is only one - the wearer is
+        // the only one who knows which room they are standing in.
+        std::snprintf(mPillBuf, sizeof mPillBuf, "NOW");
+        if (snap.runningNow > 1) {
+            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s +%u", snap.currentRoom,
+                          static_cast<unsigned>(snap.runningNow - 1));
+        } else {
+            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", snap.currentRoom);
+        }
+        std::snprintf(mTitleBuf, sizeof mTitleBuf, "%s", snap.currentTitle);
+
+        fillPct = snap.progressPct;
+        if (snap.remainingMin >= 100) {
+            std::snprintf(mTimeBuf, sizeof mTimeBuf, "%u:%02u left",
+                          static_cast<unsigned>(snap.remainingMin / 60),
+                          static_cast<unsigned>(snap.remainingMin % 60));
+        } else {
+            std::snprintf(mTimeBuf, sizeof mTimeBuf, "%u min left",
+                          static_cast<unsigned>(snap.remainingMin));
+        }
+
+        if (snap.next >= 0 && snap.nextTitle[0] != '\0') {
+            std::snprintf(mNextBuf, sizeof mNextBuf, "then %s", snap.nextTitle);
+        }
+    }
+
+    // A truncated push, or a failed load leaving an older programme on screen, must say
+    // so: silently showing a stale schedule is how someone misses a talk.
+    if (snap.flags & FLAG_STALE) {
+        std::snprintf(mStatusBuf, sizeof mStatusBuf, "NOT SYNCED - OLD DATA");
+        mNextBuf[0] = '\0';
+    } else if (snap.flags & FLAG_INPUT_TRUNCATED) {
+        std::snprintf(mStatusBuf, sizeof mStatusBuf, "PARTIAL SCHEDULE");
+        mNextBuf[0] = '\0';
+    } else {
+        mStatusBuf[0] = '\0';
+    }
+
+    // The pill's colour and the bar's width are the two things that change without any
+    // text changing, so they are set here rather than in redraw().
+    lv_obj_set_style_bg_color(mPillBox, Draw::rgb(pillColor), LV_PART_MAIN);
+
+    int32_t fill = (kBarW * fillPct) / 100;
+    if (fill < kBarMinFill) {
+        fill = kBarMinFill;
+    }
+    lv_obj_set_width(mBarFill, fill);
+
+    redraw();
+}
+
+void HomeScreen::onStatus(const fahrplan::Message::Status& st)
+{
+    // Only the load's own error is worth the space; the stale/partial flags above
+    // already cover the friendlier cases.
+    if (st.text[0] == '\0') {
+        return;
+    }
+    std::snprintf(mStatusBuf, sizeof mStatusBuf, "%s", st.text);
+    mNextBuf[0] = '\0';
+    redraw();
+}
+
+void HomeScreen::redraw()
+{
+    lv_label_set_text(mPillLabel, mPillBuf);
+    lv_label_set_text(mRoomLabel, mRoomBuf);
+    lv_label_set_text(mTitleLabel, mTitleBuf);
+    lv_label_set_text(mTimeLabel, mTimeBuf);
+    lv_label_set_text(mNextLabel, mNextBuf);
+    lv_label_set_text(mStatusLabel, mStatusBuf);
+}
