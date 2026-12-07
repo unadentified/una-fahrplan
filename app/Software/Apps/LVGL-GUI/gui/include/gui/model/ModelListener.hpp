@@ -3,15 +3,26 @@
  * @file    ModelListener.hpp
  * @brief   Events the Model raises towards the active screen.
  *
- * ScrollMenu's model has nothing to report yet; later tutorials add virtual
- * methods here (sensor values, file results) that the screen overrides.
+ * Every event has an empty default, so a screen overrides only what it actually
+ * draws. That matters here because the app has two screens and neither wants to
+ * implement the other's callbacks.
  ******************************************************************************
  */
 
 #ifndef MODEL_LISTENER_HPP
 #define MODEL_LISTENER_HPP
 
+#include <cstdint>
+
 class Model;
+
+namespace fahrplan {
+namespace Message {
+struct Snapshot;
+struct ListPage;
+struct Status;
+}  // namespace Message
+}  // namespace fahrplan
 
 class ModelListener
 {
@@ -20,6 +31,11 @@ public:
     virtual ~ModelListener() = default;
 
     void bind(Model* m) { model = m; }
+
+    // --- Service -> GUI ---
+    virtual void onSnapshot(const fahrplan::Message::Snapshot&) {}
+    virtual void onListPage(const fahrplan::Message::ListPage&) {}
+    virtual void onStatus(const fahrplan::Message::Status&) {}
 
 protected:
     Model* model;

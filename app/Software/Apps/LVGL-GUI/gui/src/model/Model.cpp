@@ -1,32 +1,83 @@
 /**
  ******************************************************************************
  * @file    Model.cpp
- * @brief   GUI-side state of ScrollMenu and its link to the kernel.
+ * @brief   GUI-side state of Fahrplan and its link to the service process.
  ******************************************************************************
  */
+
+#include <cstring>
 
 #include "gui/model/Model.hpp"
 #include "gui/model/ModelListener.hpp"
 
 #include "SDK/Kernel/KernelProviderGUI.hpp"
+#include "SDK/Messages/MessageGuard.hpp"
 #include "SDK/Port/LVGL/LvglPort.hpp"
 
 #define LOG_MODULE_PRX      "Model"
-#define LOG_MODULE_LEVEL    LOG_LEVEL_DEBUG
+#define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
 #include "SDK/UnaLogger/Logger.h"
 
+namespace {
+
+// The framework frees an incoming message as soon as customMessageHandler returns, so
+// the payload must be copied out during the call. Field by field, not memcpy: these
+// structs derive from MessageBase, which carries atomics, so they are not trivially
+// copyable and copying the base would corrupt the pool's reference counting.
+
+void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Message::Snapshot& src)
+{
+    dst.rev            = src.rev;
+    dst.generatedEpoch = src.generatedEpoch;
+    dst.current        = src.current;
+    dst.next           = src.next;
+    dst.talkCount      = src.talkCount;
+    dst.startsInMin    = src.startsInMin;
+    dst.remainingMin   = src.remainingMin;
+    dst.roomFilter     = src.roomFilter;
+    dst.flags          = src.flags;
+    dst.progressPct    = src.progressPct;
+    dst.runningNow     = src.runningNow;
+    std::memcpy(dst.currentTitle, src.currentTitle, sizeof dst.currentTitle);
+    std::memcpy(dst.currentRoom, src.currentRoom, sizeof dst.currentRoom);
+    std::memcpy(dst.nextTitle, src.nextTitle, sizeof dst.nextTitle);
+    std::memcpy(dst.nextRoom, src.nextRoom, sizeof dst.nextRoom);
+}
+
+void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::ListPage& src)
+{
+    dst.rev        = src.rev;
+    dst.first      = src.first;
+    dst.total      = src.total;
+    dst.roomFilter = src.roomFilter;
+    dst.count      = src.count;
+    for (uint8_t i = 0; i < fahrplan::Message::kListPageItems; ++i) {
+        dst.items[i].startEpoch = src.items[i].startEpoch;
+        dst.items[i].durMin     = src.items[i].durMin;
+        dst.items[i].roomIdx    = src.items[i].roomIdx;
+        dst.items[i].flags      = src.items[i].flags;
+        std::memcpy(dst.items[i].title, src.items[i].title, sizeof dst.items[i].title);
+    }
+}
+
+void copyStatus(fahrplan::Message::Status& dst, const fahrplan::Message::Status& src)
+{
+    dst.rev    = src.rev;
+    dst.result = src.result;
+    dst.flags  = src.flags;
+    std::memcpy(dst.text, src.text, sizeof dst.text);
+}
+
+}  // namespace
+
 Model::Model()
-    : modelListener(nullptr)
+    : mListener(nullptr)
     , mKernel(SDK::KernelProviderGUI::GetInstance().getKernel())
 {
-    // The port owns the kernel's lifecycle slot and forwards each event here.
+    // The port owns the kernel's lifecycle slot and forwards each event here, and it is
+    // also what delivers the service's messages on the GUI thread.
     SDK::LVGL::Port::GetInstance().setAppLifeCycleCallback(this);
-
-#if defined(SIMULATOR)
-    LOG_INFO("Application is running through simulator!\n");
-    LOG_INFO("Keys: 1 = L1 (previous item), 2 = L2 (next item), 3 = R1 (act on the item), "
-             "4 = R2 (exit), Esc = close\n");
-#endif
+    SDK::LVGL::Port::GetInstance().setCustomMessageHandler(this);
 }
 
 void Model::exitApp()
@@ -34,29 +85,110 @@ void Model::exitApp()
     LOG_INFO("Manually exiting the application\n");
     SDK::LVGL::Port::GetInstance().setAppLifeCycleCallback(nullptr);
 
-    // No return on the watch: the kernel stops the GUI process. In the
-    // simulator this makes the port's frame loop return.
+    // No return on the watch: the kernel stops the GUI process. In the simulator this
+    // makes the port's frame loop return.
     mKernel.sys.exit();
 }
 
+// --- Commands to the service ---
+
+void Model::requestState()
+{
+    SDK::send_msg<fahrplan::Message::RequestState>(mKernel);
+}
+
+void Model::reload()
+{
+    SDK::send_msg<fahrplan::Message::Reload>(mKernel);
+}
+
+void Model::setRoom(uint8_t room)
+{
+    SDK::send_msg<fahrplan::Message::SetRoom>(mKernel, room);
+}
+
+void Model::requestList(uint16_t first)
+{
+    SDK::send_msg<fahrplan::Message::RequestList>(mKernel, first);
+}
+
+void Model::handleKeyEvent(uint8_t key)
+{
+    LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));
+}
+
+// --- Lifecycle ---
+
 void Model::onStart()
 {
-    LOG_INFO("called\n");
+    LOG_INFO("started\n");
+    // The service loads on GUI start and pushes immediately, but asking is cheap and
+    // makes the GUI correct even if it was started before the service was ready.
+    requestState();
+}
+
+void Model::onFrame()
+{
+    // Nothing per-frame: redraws are driven by incoming snapshots, not by a poll.
 }
 
 void Model::onResume()
 {
-    // The port has already invalidated the screen, so the kernel gets a full
-    // frame; nothing to do for ScrollMenu.
-    LOG_INFO("called\n");
+    LOG_INFO("resumed\n");
+    // Whatever happened while we were suspended, the display is stale.
+    requestState();
 }
 
 void Model::onSuspend()
 {
-    LOG_INFO("called\n");
+    LOG_INFO("suspended\n");
 }
 
 void Model::onStop()
 {
-    LOG_INFO("called\n");
+    LOG_INFO("stopped\n");
+}
+
+// --- Service -> GUI ---
+
+bool Model::customMessageHandler(SDK::MessageBase* message)
+{
+    // A screen is not always bound (during a screen switch, or before the first one is
+    // created). A null-object listener means the routing below needs no null checks.
+    static ModelListener sNullListener;
+    ModelListener* listener = mListener ? mListener : &sNullListener;
+
+    switch (message->getType()) {
+        case fahrplan::Message::SNAPSHOT: {
+            auto* msg = static_cast<fahrplan::Message::Snapshot*>(message);
+            if (msg->rev < mSnapshotRev) break;  // stale or reordered: never go backwards
+            mSnapshotRev = msg->rev;
+            copySnapshot(mSnapshot, *msg);
+            mHaveSnapshot = true;
+            listener->onSnapshot(mSnapshot);
+        } break;
+
+        case fahrplan::Message::LIST_PAGE: {
+            auto* msg = static_cast<fahrplan::Message::ListPage*>(message);
+            if (msg->rev < mListRev) break;
+            mListRev = msg->rev;
+            copyListPage(mListPage, *msg);
+            listener->onListPage(mListPage);
+        } break;
+
+        case fahrplan::Message::STATUS: {
+            auto* msg = static_cast<fahrplan::Message::Status*>(message);
+            if (msg->rev < mStatusRev) break;
+            mStatusRev = msg->rev;
+            copyStatus(mStatus, *msg);
+            listener->onStatus(mStatus);
+        } break;
+
+        default:
+            break;
+    }
+
+    // Always true: these are one-way notifications and the sender does not read the
+    // result, so reporting a failure would only add noise to its logs.
+    return true;
 }
