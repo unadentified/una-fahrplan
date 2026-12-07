@@ -57,10 +57,10 @@ private:
     /// The faces the wheel draws with (file scope would be a static-init order risk).
     static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
-    /// Name the active track filter at the top of the panel, or clear the line when there
-    /// is none. Called from both paths a page can arrive by, because the filter can change
-    /// without the page changing.
-    void showTrackFilter();
+    /// State the view at the top of the panel: which set the list is walking, and the
+    /// track filter in force when it is walking the whole programme. Called from both
+    /// paths a page can arrive by, because either can change without the page changing.
+    void showHeader();
 
     // One WheelMenu slot per item on the page. Two extra slots hold the "loading"
     // and "nothing here" entries, which are pages of one item rather than special
@@ -74,7 +74,10 @@ private:
     // happens after the loop has returned. A stack buffer there was a dangling pointer,
     // and the hint rendered as whatever the freed bytes happened to hold - the same
     // garbage every run, which is exactly what made it look like it worked.
-    char mWhens[kMaxItems][16] {};
+    /// Room for a relative time AND the saved mark ("in 2 days - saved"), which is why it
+    /// is not the 16 the plain times needed: the tip is a buffer the wheel re-reads, so an
+    /// overrun here is not a clipped string but whatever the neighbouring field holds.
+    char mWhens[kMaxItems][24] {};
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
     // The wheel is built into a host created in build(), BEFORE the button arcs and
     // the status line. LVGL draws a parent's children in creation order, so a wheel
