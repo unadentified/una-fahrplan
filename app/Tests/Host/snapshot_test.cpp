@@ -16,6 +16,7 @@
 using namespace fahrplan;
 using fahrplan::Message::Snapshot;
 using fahrplan::Message::ListPage;
+using fahrplan::Message::Detail;
 
 namespace {
 
@@ -216,4 +217,78 @@ TEST(listpage, long_and_missing_fields_are_handled) {
     EXPECT_TRUE(len > 0 && len < fahrplan::Message::kItemTitleChars);
     EXPECT_EQ(page.items[1].roomIdx, 0);   // -1 -> 0, never 255 (which means "all rooms")
     EXPECT_EQ(page.items[1].durMin, 0);
+}
+
+// --- the detail message: the one-talk answer the page has no room to carry ---
+//
+// These pin down the property the whole message exists for. The list page is capped at
+// 216 bytes by the pool, so five titles fit only at 22 characters each; the detail
+// message carries ONE talk, so it can carry it whole. If someone later "optimises" this
+// back into the page, these tests are what should stop them.
+
+TEST(detail, a_long_title_arrives_whole_where_the_page_had_to_cut_it_short) {
+    std::string doc = "FAHRPLAN 1\nROOM 0 Saal 3\nTALK 2000 60 0 0 ABC ";
+    doc += std::string(35, 'x');   // longer than the page's 22-char field
+    doc += "\n";
+    Schedule s = load(doc.c_str());
+
+    ListPage page;
+    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
+
+    // The page was cut; the detail was not. This is the entire reason for the message.
+    EXPECT_TRUE(std::strlen(page.items[0].title) < fahrplan::Message::kItemTitleChars);
+    EXPECT_EQ(std::strlen(d.title), 35);
+    EXPECT_TRUE(std::strcmp(d.title, page.items[0].title) != 0);
+}
+
+TEST(detail, carries_the_room_name_the_page_only_had_an_index_for) {
+    Schedule s = load();
+
+    ListPage page;
+    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
+
+    // kDoc's first talk is in room 0, which it names "Saal 1".
+    EXPECT_EQ(page.items[0].roomIdx, 0);
+    EXPECT_STR_EQ(d.room, "Saal 1");
+}
+
+TEST(detail, indexes_the_FILTERED_sequence_like_the_page_it_answers) {
+    Schedule s = load();
+
+    // kDoc: A room 0, B room 1, C room 0, D room 0 - so filtering to room 1 leaves
+    // only B, and index 0 of that filter must be B, not A.
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, 1, 0, 1, d));
+    EXPECT_TRUE(std::strstr(d.title, "Parallel") != nullptr);
+    EXPECT_EQ(d.roomIdx, 1);
+    EXPECT_STR_EQ(d.room, "Saal 2");
+}
+
+TEST(detail, past_the_end_is_false_and_leaves_nothing_to_show) {
+    Schedule s = load();
+
+    Detail d;
+    // Fill it with something recognisable first: the failure must CLEAR the message,
+    // not leave the caller's previous contents on screen.
+    d.title[0] = 'Z';
+    d.room[0]  = 'Z';
+
+    EXPECT_TRUE(!buildDetail(s, fahrplan::Message::kAllRooms, 100, 1, d));
+    EXPECT_EQ(static_cast<int>(d.title[0]), 0);
+    EXPECT_EQ(static_cast<int>(d.room[0]), 0);
+}
+
+TEST(detail, a_roomless_talk_reports_no_room_rather_than_the_first_one) {
+    Schedule s = load("FAHRPLAN 1\nROOM 0 Saal 1\nTALK 2000 60 -1 0 ABC Roomless\n");
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
+    EXPECT_STR_EQ(d.title, "Roomless");
+    EXPECT_EQ(static_cast<int>(d.room[0]), 0);   // empty, not "Saal 1"
 }
