@@ -19,16 +19,27 @@ namespace Btn   = SDK::GUI::Button;
 
 namespace {
 
-// Inside the 216 px circle, top to bottom: a title, a divider, the row, what the row
-// means, and the button hint at the foot. At y=44 the circle leaves 153 px and at
-// y=190 it leaves 164, so every band is comfortably inside it.
-constexpr int32_t kTitleX = 20, kTitleY = 44, kTitleW = 200;
-constexpr int32_t kDividerX = 70, kDividerY = 80, kDividerW = 100;
+// Inside the 216 px circle, top to bottom: a title, a divider, two rows, what the rows
+// mean, and the button hints at the foot. Two rows rather than one moved the stack up
+// by 8 px: at y=40 the circle leaves 160 px and at y=192 it leaves 161, so every band
+// is still comfortably inside it.
+constexpr int32_t kTitleX = 20, kTitleY = 40, kTitleW = 200;
+constexpr int32_t kDividerX = 70, kDividerY = 72, kDividerW = 100;
 
-constexpr int32_t kRowX = 34, kRowY = 100, kRowW = 100;
-constexpr int32_t kValueX = 146, kValueY = 96, kValueW = 60, kValueH = 26;
+constexpr int32_t kRowX = 34, kRowY = 92, kRowW = 100;
+constexpr int32_t kValueX = 146, kValueY = 88, kValueW = 60, kValueH = 26;
 
-constexpr int32_t kExplainX = 20, kExplainY = 136, kExplainW = 200;
+// The second row keeps the first row's two columns, so the right-hand column reads as
+// "what this row does" on both. It holds the BUTTON rather than a state: About has no
+// state to show, and the alternative - a third hint label at the foot, beside R1 and
+// R2 - does not fit inside the circle at that height.
+constexpr int32_t kAboutX = 34, kAboutY = 122, kAboutW = 100;
+// Wider than the pill above it, and offset left by the same 10 px, so "L2 open" fits
+// without moving the column: the review read a bare "L2" as a value, and the foot hints
+// name a verb ("R1 toggle"), so this one does too.
+constexpr int32_t kAboutHintX = 136, kAboutHintY = 122, kAboutHintW = 80;
+
+constexpr int32_t kExplainX = 20, kExplainY = 152, kExplainW = 200;
 
 // The hint is two labels, not one, so each button's name carries that button's arc
 // colour: R1 amber, R2 white. The vision review asked for exactly this - the words
@@ -84,6 +95,14 @@ void SettingsScreen::build()
     lv_obj_set_height(mRowLabel, 22);
     lv_obj_set_height(mValueText, kValueH);
 
+    // The second row. "ABOUT" is the app's own name for the screen behind it, and the
+    // hint beside it names the button in that button's arc colour, exactly as the foot
+    // hints do - one vocabulary for "which button" everywhere on this screen.
+    mAboutLabel = Draw::label(mRoot, &hack_regular_16, "ABOUT", kAboutX, kAboutY,
+                              kAboutW, LV_TEXT_ALIGN_CENTER, Palette::kText);
+    mAboutHint = Draw::label(mRoot, &hack_italic_14, "L2 open", kAboutHintX, kAboutHintY,
+                             kAboutHintW, LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
+
     mExplain = Draw::label(mRoot, &hack_italic_14, "Citizens at app start", kExplainX,
                            kExplainY, kExplainW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
@@ -98,13 +117,15 @@ void SettingsScreen::build()
     mHintR2 = Draw::label(mRoot, &hack_italic_14, "R2 back", kHintR2X, kHintY, 62,
                           LV_TEXT_ALIGN_CENTER, Palette::kText);
 
+    lv_obj_set_height(mAboutLabel, 22);
+    lv_obj_set_height(mAboutHint, 16);
     lv_obj_set_height(mExplain, 20);
     lv_obj_set_height(mHintR1, kHintH);
     lv_obj_set_height(mHintR2, kHintH);
     lv_obj_set_height(mTitle, 24);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::AMBER,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     redraw();
@@ -124,6 +145,10 @@ void SettingsScreen::onKey(uint8_t code)
             // preference that failed to save, which is the one thing this screen
             // exists to make visible.
             mModel.setMascots(mModel.mascotsOff());
+            break;
+
+        case Btn::L2:
+            ScreenManager::instance().goTo(ScreenId::About);
             break;
 
         case Btn::R2:
