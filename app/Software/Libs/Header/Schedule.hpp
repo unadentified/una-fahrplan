@@ -26,10 +26,26 @@
 //     ROOM <index> <name>
 //     TRACK <index> <name>
 //     TALK <startEpoch> <durationMin> <roomIdx> <trackIdx> <code> <title>
+//     WHEN <talkIndex> <HH:MM>
 //
 // The final field on ROOM/TRACK/TALK is the remainder of the line, so names and
 // titles may contain spaces. Indexes are explicit rather than positional because the
 // talk lines need to reference rooms that were declared earlier in the file.
+//
+// WHY `WHEN` IS ITS OWN RECORD TYPE AND NOT A FIELD ON `TALK`
+// -----------------------------------------------------------
+// The promise above is about record TYPES, not about fields on an existing record. A
+// seventh token on TALK would be invisible to a watch that predates it: that watch
+// reads the line as "code, then the remainder is the title", so a leading time would
+// be swallowed into the title - the one string on screen nobody would notice was
+// wrong. An unknown RECORD, by contrast, is ignored, which is exactly the right
+// treatment for a time an older watch cannot show. `talkIndex` is the position of the
+// talk in the TALK sequence, so every WHEN line follows the talks it refers to.
+//
+// The time is text ("11:30") for the mirror image of the reason the TALK times are
+// epochs: the feed publishes local wall-clock times, the bridge resolves them to
+// instants with a real tz database, and the watch - which has neither - can only echo
+// the wall-clock string back.
 
 #pragma once
 
@@ -47,6 +63,23 @@ struct Talk {
     int16_t trackIdx = -1;     // index into tracks(), or -1
     char code[kCodeMax + 1] = {0};
     char title[kTitleMax + 1] = {0};
+
+    // The feed's local wall-clock time ("11:30") as the bridge sent it, or empty when
+    // it sent none - an older bridge, or a talk whose time it could not resolve. The
+    // screens then fall back to a relative time, which needs no tz database.
+    char when[kWhenMax + 1] = {0};
+
+    bool hasWhen() const { return when[0] != '\0'; }
+
+    // The display time as minutes since local midnight, or -1 when the bridge sent
+    // none. The GUI message carries this form rather than the text because the message
+    // pool leaves room for 2 bytes and not 6 (see Messages.hpp); the parser has already
+    // enforced HH:MM, so this is exact.
+    int whenMinutes() const {
+        if (when[0] == '\0') return -1;
+        return (when[0] - '0') * 600 + (when[1] - '0') * 60 +
+               (when[3] - '0') * 10 + (when[4] - '0');
+    }
 
     int64_t endEpoch() const { return startEpoch + static_cast<int64_t>(durationMin) * 60; }
 
@@ -106,6 +139,7 @@ public:
 
 private:
     bool parseTalk(char* rest);
+    bool parseWhen(char* rest);
     bool parseRoom(char* rest);
     bool parseTrack(char* rest);
     bool parseConf(char* rest);

@@ -26,7 +26,12 @@ const char* kValid =
     "TRACK 1 Security\n"
     "TALK 1735300000 60 0 0 SESS1 Opening and welcome\n"
     "TALK 1735303600 45 1 1 SEC42 How to break a smart lock\n"
-    "TALK 1735400000 30 0 0 SESS2 Closing\n";
+    "TALK 1735400000 30 0 0 SESS2 Closing\n"
+    // The display times, in the bridge's own record type. They follow the talks
+    // because the index refers to the talk's position in the TALK sequence.
+    "WHEN 0 11:30\n"
+    "WHEN 1 12:26\n"
+    "WHEN 2 14:06\n";
 
 }  // namespace
 
@@ -296,4 +301,90 @@ TEST(parse, talk_index_after) {
     EXPECT_EQ(s.talkIndexAfter(1735300000), 0);        // inclusive
     EXPECT_EQ(s.talkIndexAfter(1735300001), 1);        // next one along
     EXPECT_EQ(s.talkIndexAfter(1735400001), -1);       // nothing left
+}
+
+TEST(parse, when_records_carry_the_display_time) {
+    // The list screen shows this string instead of "in 90 min", so it has to arrive
+    // attached to the right talk - the index is the only thing tying the two together.
+    Schedule s;
+    EXPECT_TRUE(s.parse(kValid, std::strlen(kValid)));
+    EXPECT_EQ(s.errors(), 0);
+    EXPECT_TRUE(s.talk(0).hasWhen());
+    EXPECT_STR_EQ(s.talk(0).when, "11:30");
+    EXPECT_STR_EQ(s.talk(1).when, "12:26");
+    EXPECT_STR_EQ(s.talk(2).when, "14:06");
+}
+
+TEST(parse, a_file_without_when_records_has_no_display_times) {
+    // The other direction of the compatibility promise: a bridge that predates the
+    // record sends none, and the talk must not end up with a fabricated time. The
+    // screens fall back to a relative time.
+    const char* doc = "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\n";
+    Schedule s;
+    EXPECT_TRUE(s.parse(doc, std::strlen(doc)));
+    EXPECT_EQ(s.errors(), 0);
+    EXPECT_TRUE(!s.talk(0).hasWhen());
+    EXPECT_STR_EQ(s.talk(0).when, "");
+}
+
+TEST(parse, when_for_an_unknown_talk_is_counted_not_guessed) {
+    // An index matching no talk is junk, not a forward reference: the bridge emits
+    // every WHEN after every TALK, so there is nothing later to refer to.
+    const char* doc = "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 3 11:30\n";
+    Schedule s;
+    EXPECT_TRUE(s.parse(doc, std::strlen(doc)));
+    EXPECT_EQ(s.talkCount(), 1);
+    EXPECT_EQ(s.errors(), 1);
+    EXPECT_TRUE(!s.talk(0).hasWhen());
+}
+
+TEST(parse, when_rejects_anything_that_is_not_a_clock_time) {
+    // A lenient parse would put junk on screen in the one place the user reads as a
+    // time, so the shape is enforced: HH:MM, in range, nothing else.
+    const char* docs[] = {
+        "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0 24:00\n",
+        "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0 11:60\n",
+        "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0 1130\n",
+        "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0 1a:30\n",
+        "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0 -1:30\n",
+        "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0\n",
+    };
+    for (const char* doc : docs) {
+        Schedule s;
+        EXPECT_TRUE(s.parse(doc, std::strlen(doc)));
+        EXPECT_EQ(s.errors(), 1);
+        EXPECT_TRUE(!s.talk(0).hasWhen());
+    }
+}
+
+TEST(parse, when_minutes_is_the_compact_form_the_message_carries) {
+    // The GUI message has room for minutes and not for text, so the conversion has to
+    // be exact - including the two digits of a leading zero hour and minute.
+    Schedule s;
+    EXPECT_TRUE(s.parse(kValid, std::strlen(kValid)));
+    EXPECT_EQ(s.talk(0).whenMinutes(), 11 * 60 + 30);
+    EXPECT_EQ(s.talk(1).whenMinutes(), 12 * 60 + 26);
+    EXPECT_EQ(s.talk(2).whenMinutes(), 14 * 60 + 6);
+
+    const char* midnight = "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\nWHEN 0 00:00\n";
+    Schedule m;
+    EXPECT_TRUE(m.parse(midnight, std::strlen(midnight)));
+    EXPECT_EQ(m.talk(0).whenMinutes(), 0);   // midnight is a time, not "no time"
+
+    const char* none = "FAHRPLAN 1\nTALK 100 60 0 0 ABC One\n";
+    Schedule n;
+    EXPECT_TRUE(n.parse(none, std::strlen(none)));
+    EXPECT_EQ(n.talk(0).whenMinutes(), -1);
+}
+
+TEST(parse, when_survives_a_reparse_and_does_not_leak) {
+    // A stale display time on a reloaded schedule would show yesterday's clock time
+    // against today's talk, so the reparse has to clear it like everything else.
+    Schedule s;
+    EXPECT_TRUE(s.parse(kValid, std::strlen(kValid)));
+    EXPECT_STR_EQ(s.talk(0).when, "11:30");
+    const char* smaller = "FAHRPLAN 1\nTALK 100 60 0 0 ONE Only one\n";
+    EXPECT_TRUE(s.parse(smaller, std::strlen(smaller)));
+    EXPECT_EQ(s.talkCount(), 1);
+    EXPECT_TRUE(!s.talk(0).hasWhen());
 }

@@ -130,6 +130,22 @@ bool parseInt(const char* s, int* out) {
     return true;
 }
 
+// "HH:MM" and nothing else: two digits, a colon, two digits, with a real clock range.
+// The bridge promises that shape, and junk where a time is expected would be shown to
+// the user AS a time, so anything else is rejected and counted rather than stored.
+bool isClockTime(const char* s) {
+    if (s == nullptr || std::strlen(s) != kWhenMax) return false;
+    if (s[2] != ':') return false;
+    const char* digits = "0123456789";
+    if (std::strchr(digits, s[0]) == nullptr || std::strchr(digits, s[1]) == nullptr ||
+        std::strchr(digits, s[3]) == nullptr || std::strchr(digits, s[4]) == nullptr) {
+        return false;
+    }
+    const int hh = (s[0] - '0') * 10 + (s[1] - '0');
+    const int mm = (s[3] - '0') * 10 + (s[4] - '0');
+    return hh < 24 && mm < 60;
+}
+
 }  // namespace
 
 // --- Schedule --------------------------------------------------------------
@@ -228,6 +244,11 @@ bool Schedule::parseTalk(char* rest) {
     }
 
     Talk& t = talks_[talkCount_];
+    // The talk array is reused across parses (clear() only resets the count), so the
+    // display time has to be cleared here: it is the one field written by a LATER line
+    // (WHEN), and a reloaded file that sends no WHEN would otherwise leave the previous
+    // file's clock time standing against a different talk.
+    t.when[0] = '\0';
     t.startEpoch = start;
     t.durationMin = static_cast<uint16_t>(dur);
     t.roomIdx = static_cast<int16_t>(room);
@@ -237,6 +258,31 @@ bool Schedule::parseTalk(char* rest) {
     foldToAscii(t.title, kTitleMax, title);
     collapseSpaces(t.title);
     ++talkCount_;
+    return true;
+}
+
+// `WHEN <talkIndex> <HH:MM>` - the display time, sent by the bridge because the watch
+// cannot format a local time itself. The index refers to a talk already parsed, since
+// the bridge emits every WHEN after every TALK, so an index matching no talk is junk
+// rather than a forward reference. Either kind of bad line is counted as an error and
+// dropped: the talk stays listed, it just falls back to a relative time.
+bool Schedule::parseWhen(char* rest) {
+    char* cursor = rest;
+    const char* idxTok = nextToken(&cursor);
+    const char* timeTok = nextToken(&cursor);
+
+    int idx = -1;
+    if (!parseInt(idxTok, &idx) || idx < 0 || idx >= talkCount_) {
+        ++errors_;
+        return false;
+    }
+    if (!isClockTime(timeTok)) {
+        ++errors_;
+        return false;
+    }
+
+    std::strncpy(talks_[idx].when, timeTok, kWhenMax);
+    talks_[idx].when[kWhenMax] = '\0';
     return true;
 }
 
@@ -286,6 +332,7 @@ bool Schedule::parse(const char* data, std::size_t len) {
         else if (std::strcmp(kind, "ROOM") == 0) parseRoom(cursor);
         else if (std::strcmp(kind, "TRACK") == 0) parseTrack(cursor);
         else if (std::strcmp(kind, "TALK") == 0) parseTalk(cursor);
+        else if (std::strcmp(kind, "WHEN") == 0) parseWhen(cursor);
         // Anything else is ignored, so a newer bridge can add records freely.
     }
 
