@@ -1,0 +1,137 @@
+// Tests for the file-loading layer: the one place in the app that touches storage.
+//
+// These use the SDK's own FakeFileSystem, so the real IFileSystem contract is being
+// exercised rather than a hand-rolled mock that could drift from it. The cases that
+// matter are the unhappy ones - a missing file, a half-written file, a file bigger
+// than the buffer - because those are what the watch will actually meet.
+
+#include "TestHarness.hpp"
+
+#include <cstring>
+#include <string>
+
+#include "FakeFileSystem.hpp"  // from $UNA_SDK/Tests/Host/support
+#include "ScheduleStore.hpp"
+
+using namespace fahrplan;
+using SDK::Test::FakeFileSystem;
+
+namespace {
+
+const char* kGood =
+    "FAHRPLAN 1\n"
+    "CONF 38c3 1000 10000 Europe/Berlin\n"
+    "ROOM 0 Saal 1\n"
+    "TALK 2000 60 0 0 ABC Opening\n"
+    "TALK 6000 30 0 0 DEF Later\n";
+
+}  // namespace
+
+TEST(store, missing_file_is_a_normal_state_not_a_failure) {
+    // Before the first sync there is no file, and that must not look like corruption.
+    FakeFileSystem fs;
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::MissingFile));
+    EXPECT_EQ(store.schedule().talkCount(), 0);
+}
+
+TEST(store, empty_file_is_reported_distinctly) {
+    // An interrupted push leaves a zero-byte file. That is different from "no file
+    // yet" and worth distinguishing, because it is the state that self-heals on the
+    // next sync rather than needing the bridge to run.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), "");
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::EmptyFile));
+}
+
+TEST(store, loads_a_valid_schedule) {
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kGood);
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::Ok));
+    EXPECT_EQ(store.schedule().talkCount(), 2);
+    EXPECT_STR_EQ(store.schedule().roomName(0), "Saal 1");
+    EXPECT_TRUE(!store.inputTruncated());
+    EXPECT_STR_EQ(store.lastError(), "");
+}
+
+TEST(store, garbage_is_rejected) {
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), "this is not a schedule at all\n");
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::ParseFailed));
+}
+
+TEST(store, a_bad_file_does_not_destroy_a_good_schedule_already_loaded) {
+    // The watch may already be showing a perfectly good programme when a partial or
+    // corrupt push lands. Losing it at that moment is worse than being a version
+    // behind, so a failed load must leave the previous state alone.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kGood);
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::Ok));
+    EXPECT_EQ(store.schedule().talkCount(), 2);
+
+    fs.seedFile(ScheduleStore::path(), "corrupted mid-push");
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::ParseFailed));
+    EXPECT_EQ(store.schedule().talkCount(), 2);  // still the good one
+    EXPECT_STR_EQ(store.schedule().talk(0).title, "Opening");
+}
+
+TEST(store, a_file_bigger_than_the_cap_is_read_partially_and_flagged) {
+    // Over the cap we must read exactly the cap and stop - an off-by-one here writes
+    // past the buffer.
+    std::string big = "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n";
+    while (big.size() < static_cast<size_t>(kScheduleFileMax) + 5000) {
+        big += "TALK 2000 60 0 0 ABC A talk with a fairly long title to pad this out\n";
+    }
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), big);
+    ScheduleStore store;
+    LoadResult r = store.load(fs);
+    EXPECT_EQ(static_cast<int>(r), static_cast<int>(LoadResult::Ok));
+    EXPECT_TRUE(store.inputTruncated());
+    // And crucially it parsed something rather than running off the end.
+    EXPECT_TRUE(store.schedule().talkCount() > 0);
+    EXPECT_TRUE(store.schedule().talkCount() <= kMaxTalks);
+}
+
+TEST(store, file_exactly_at_the_cap_is_not_flagged) {
+    // The boundary itself must not report truncation, or every sync of a full
+    // programme would show a spurious warning.
+    std::string doc = "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n";
+    // Pad with comment lines to land exactly on the cap.
+    const std::string filler = "# padding\n";
+    while (doc.size() + filler.size() < static_cast<size_t>(kScheduleFileMax)) doc += filler;
+    doc.resize(static_cast<size_t>(kScheduleFileMax), '#');
+    EXPECT_EQ(static_cast<int>(doc.size()), kScheduleFileMax);
+
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), doc);
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::Ok));
+    EXPECT_TRUE(!store.inputTruncated());
+}
+
+TEST(store, reload_replaces_the_previous_programme) {
+    // A cancelled or moved session must disappear, not accumulate.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kGood);
+    ScheduleStore store;
+    store.load(fs);
+    EXPECT_EQ(store.schedule().talkCount(), 2);
+
+    fs.seedFile(ScheduleStore::path(),
+                "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\nTALK 2000 60 0 0 XYZ Only one\n");
+    EXPECT_EQ(static_cast<int>(store.load(fs)), static_cast<int>(LoadResult::Ok));
+    EXPECT_EQ(store.schedule().talkCount(), 1);
+    EXPECT_STR_EQ(store.schedule().talk(0).title, "Only one");
+}
+
+TEST(store, null_path_is_refused_without_crashing) {
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kGood);
+    ScheduleStore store;
+    EXPECT_EQ(static_cast<int>(store.load(fs, nullptr)), static_cast<int>(LoadResult::ReadFailed));
+}

@@ -20,3 +20,16 @@ add_executable(nownext_test nownext_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/NowNext.cpp)
 target_include_directories(nownext_test PRIVATE ${TEST_INCLUDE_DIRS})
+
+# The store touches IFileSystem, so it needs the SDK headers and the SDK's own
+# FakeFileSystem rather than a hand-rolled mock. Guarded so the pure-logic tests above
+# still build on a machine without the SDK checked out.
+if(DEFINED ENV{UNA_SDK})
+    add_executable(schedulestore_test schedulestore_test.cpp
+        ${LIBS_SOURCES}/Schedule.cpp
+        ${LIBS_SOURCES}/ScheduleStore.cpp)
+    target_include_directories(schedulestore_test PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+        $ENV{UNA_SDK}/Libs/Header
+        $ENV{UNA_SDK}/Tests/Host/support)
+endif()
