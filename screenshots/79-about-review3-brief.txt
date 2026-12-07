@@ -1,0 +1,9 @@
+Final check of two frames of a UNA Watch app (240x240 px, only a Ø216 circle visible;
+bezel arcs are the only thing outside the circle). Image: 990x540, two frames at 2x.
+A (left) = SETTINGS, B (right) = the new ABOUT screen. Since the last review the two
+credit lines were shortened ("Data: c3voc/pretalx", "Art: 40C3 (CC0)"); the script now
+measures them clearing the glass by 19 px and 21 px, against 6 px and 4 px before.
+
+Answer in at most 80 words, based on the pixels: is the about screen's type hierarchy
+(white tagline, grey version and credits, green name) still clear, and is there anything
+left that would embarrass the app's owner? If nothing, say so in one sentence.
