@@ -73,6 +73,15 @@ public:
     uint16_t selected() const { return mSelected; }
     void setSelected(uint16_t idx) { mSelected = idx; }
 
+    /**
+     * @brief Whether the wearer turned the boot-screen mascots off.
+     *
+     * Read from the last snapshot rather than kept as state of its own: the service
+     * owns the preference (it is the process with the file system) and reports it in
+     * the snapshot's flags, so there is exactly one copy of it to be wrong.
+     */
+    bool mascotsOff() const { return (mSnapshot.flags & fahrplan::Message::FLAG_MASCOTS_OFF) != 0; }
+
     // --- Commands to the service ---
     void requestState();
     void reload();
@@ -80,6 +89,8 @@ public:
     void requestList(uint16_t first);
     /// Ask the service to describe one talk in full, by filtered index.
     void requestDetail(uint16_t index);
+    /// Turn the boot-screen mascots on or off. The service persists it.
+    void setMascots(bool on);
 
     void handleKeyEvent(uint8_t key);
 

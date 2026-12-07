@@ -3,9 +3,11 @@
 #include "lvgl.h"
 
 #include "gui/model/Model.hpp"
+#include "gui/screens/BootScreen.hpp"
 #include "gui/screens/DetailScreen.hpp"
 #include "gui/screens/HomeScreen.hpp"
 #include "gui/screens/ListScreen.hpp"
+#include "gui/screens/SettingsScreen.hpp"
 
 #define LOG_MODULE_PRX      "ScreenManager"
 #define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
@@ -94,9 +96,11 @@ Screen* ScreenManager::create(ScreenId id)
     Model& m = *mModel;
 
     switch (id) {
-        case ScreenId::Home: return new HomeScreen(m);
-        case ScreenId::List: return new ListScreen(m);
-        case ScreenId::Detail: return new DetailScreen(m);
+        case ScreenId::Boot:     return new BootScreen(m);
+        case ScreenId::Home:     return new HomeScreen(m);
+        case ScreenId::List:     return new ListScreen(m);
+        case ScreenId::Detail:   return new DetailScreen(m);
+        case ScreenId::Settings: return new SettingsScreen(m);
     }
     return nullptr;
 }

@@ -161,7 +161,11 @@ TEST(listpage, first_page_reports_the_total_not_just_what_fits) {
     Schedule s = load();
     ListPage page;
     buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
-    EXPECT_EQ(page.count, 4);
+    // 3, not 4: a page holds kListPageItems, which is 3 so that each item can carry a
+    // WHOLE title (40 chars) inside the 216-byte message pool. The two constants are one
+    // decision - see the comment on kListPageItems. `total` is unaffected: it reports
+    // how many talks the filter matches, not how many fit on a page.
+    EXPECT_EQ(page.count, fahrplan::Message::kListPageItems);
     EXPECT_EQ(page.total, 4);
     EXPECT_EQ(page.first, 0);
     EXPECT_STR_EQ(page.items[0].title, "Opening Keynote");
@@ -238,10 +242,18 @@ TEST(detail, a_long_title_arrives_whole_where_the_page_had_to_cut_it_short) {
     Detail d;
     EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
 
-    // The page was cut; the detail was not. This is the entire reason for the message.
-    EXPECT_TRUE(std::strlen(page.items[0].title) < fahrplan::Message::kItemTitleChars);
+    // Both carry the WHOLE title now. This assertion used to be the opposite - it
+    // compared a truncated page title against the full detail title, because the page
+    // was capped at 22 characters. The cap is gone (kItemTitleChars == 40, which is what
+    // the pool allows at 3 items per page), so the page and the detail now agree, and
+    // that agreement is the property worth pinning: a title must not be cut to fit a row.
+    EXPECT_EQ(std::strlen(page.items[0].title), 35);
     EXPECT_EQ(std::strlen(d.title), 35);
-    EXPECT_TRUE(std::strcmp(d.title, page.items[0].title) != 0);
+    EXPECT_EQ(static_cast<int>(std::strcmp(d.title, page.items[0].title)), 0);
+
+    // The detail's remaining advantage is what the page has no room for at all: the
+    // room's NAME (the page carries only an index) and the duration.
+    EXPECT_TRUE(std::strlen(d.room) > 0);
 }
 
 TEST(detail, carries_the_room_name_the_page_only_had_an_index_for) {

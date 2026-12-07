@@ -27,6 +27,7 @@ constexpr SDK::MessageType::Type SET_ROOM      = 0x00000002;  // filter to one r
 constexpr SDK::MessageType::Type REQUEST_LIST  = 0x00000003;  // ask for one page of upcoming talks
 constexpr SDK::MessageType::Type RELOAD        = 0x00000004;  // re-read the file from disk
 constexpr SDK::MessageType::Type REQUEST_DETAIL = 0x00000005;  // ask for one talk in full
+constexpr SDK::MessageType::Type SET_MASCOTS    = 0x00000006;  // the boot-screen mascots on/off
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -46,11 +47,21 @@ enum SnapshotFlags : uint8_t {
     FLAG_EMPTY            = 1 << 3,
     FLAG_INPUT_TRUNCATED  = 1 << 4,
     FLAG_STALE            = 1 << 5,  // showing a previous load after a failed one
+    FLAG_MASCOTS_OFF      = 1 << 6,  // the wearer turned the boot-screen mascots off
 };
 
-// How many titles a list page carries. Fixed by the pool ceiling, not by preference:
-// see the static_assert.
-constexpr uint8_t kListPageItems = 5;
+// How many titles a list page carries. Fixed by the pool ceiling, not by preference.
+//
+// 3, not 5, and that is a deliberate trade of ROWS for CHARACTERS. The arithmetic:
+// a page is 216 bytes, each item costs (8 + cap + 2) rounded to 4, and the page header
+// is ~42. At 5 items the cap can only be 22 characters - and a congress talk title runs
+// to about 38, so every row truncates. At 3 items the cap can be the FULL kTitleChars
+// (40), which fits a whole title on two wrapped lines of the 66px row.
+//
+// So: 3 rows that each show a readable title, instead of 5 that each cut it in half.
+// Garmin's own guidance for round watches is to keep text short "or have it flow across
+// multiple pages" - this is that, and the list scrolls to the rest.
+constexpr uint8_t kListPageItems = 3;
 constexpr uint8_t kTitleChars    = 40;
 constexpr uint8_t kRoomChars     = 20;
 // 24 -> 22: the page has to fit the pool ceiling and the display time costs 2 bytes
@@ -60,7 +71,11 @@ constexpr uint8_t kRoomChars     = 20;
 // below, and five items at kTitleChars (40) overflow it (312 > 216). The full title
 // reaches the screen that can show it through a separate single-talk message - see
 // Message::Detail - because one 40-char title fits where five do not.
-constexpr uint8_t kItemTitleChars = 22;
+// The FULL title, matching kTitleChars. Bounded by the pool: with kListPageItems at 3
+// a 40-char title fits the page (200 of 216 bytes); at 5 it did not (312), which is why
+// this was 22. If you raise kListPageItems, this must come down again - the two are one
+// decision, and the static_assert below is what will tell you.
+constexpr uint8_t kItemTitleChars = 40;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
@@ -178,6 +193,17 @@ struct Detail : public SDK::MessageBase {
 static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");
 
 // GUI -> Service: describe one talk of the filtered schedule, by its filtered index.
+// The boot-screen mascots, as the settings screen toggles them. The service owns the
+// preference - it is the process with the file system - and reports it back in the
+// snapshot's flags rather than in a message of its own: one source of truth for the
+// GUI, and no second state to keep in step.
+struct SetMascots : public SDK::MessageBase {
+    uint8_t on;
+
+    explicit SetMascots(uint8_t v) : SDK::MessageBase(SET_MASCOTS), on(v) {}
+};
+static_assert(sizeof(SetMascots) <= 216, "SetMascots exceeds the message pool");
+
 struct RequestDetail : public SDK::MessageBase {
     uint16_t index;
 
