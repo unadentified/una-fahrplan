@@ -134,6 +134,10 @@ void Service::run()
                     pushListPage(static_cast<fahrplan::Message::RequestList*>(msg)->first);
                     break;
 
+                case fahrplan::Message::REQUEST_DETAIL:
+                    pushDetail(static_cast<fahrplan::Message::RequestDetail*>(msg)->index);
+                    break;
+
                 default:
                     break;
             }
@@ -224,6 +228,25 @@ void Service::pushListPage(uint16_t first)
     }
 
     buildListPage(mStore.schedule(), mRoomFilter, first, mRev, *msg);
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+}
+
+void Service::pushDetail(uint16_t index)
+{
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Detail>();
+    if (msg == nullptr) {
+        LOG_WARNING("message pool exhausted; detail not sent\n");
+        return;
+    }
+
+    // The builder returns false past the end of the filtered schedule, and leaves the
+    // message empty. Sending that is deliberate: the screen asked about a row it was
+    // showing, and an empty answer tells it so, where silence would leave it waiting.
+    if (!buildDetail(mStore.schedule(), mRoomFilter, index, mRev, *msg)) {
+        LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
+    }
+
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
 }
