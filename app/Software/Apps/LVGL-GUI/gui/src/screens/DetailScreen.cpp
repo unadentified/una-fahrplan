@@ -14,6 +14,7 @@
 #include "SDK/GUI/LVGL/Draw.hpp"
 
 #include "gui/Assets.hpp"
+#include "gui/Palette.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
 namespace Draw  = SDK::LVGL::Draw;
@@ -46,19 +47,19 @@ void DetailScreen::build()
 
     // The time leads, small and dim: it is how a wearer finds this talk again in the
     // list, so it is the label they arrived with rather than the thing they came to read.
-    mWhenLabel = Draw::label(mRoot, &poppins_italic_14, "", kTextX, 54, kTextW,
-                             LV_TEXT_ALIGN_CENTER, Color::TEAL);
+    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 54, kTextW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kNow);
 
     // The title, centred and wrapped. LONG_WRAP is the whole point of this screen: the
     // list row has ~205 px at 30 px type and could only ever show one truncated line.
-    mTitleLabel = Draw::label(mRoot, &poppins_medium_18, "", kTextX, 80, kTextW,
-                              LV_TEXT_ALIGN_CENTER, Color::WHITE);
+    mTitleLabel = Draw::label(mRoot, &hack_regular_16, "", kTextX, 80, kTextW,
+                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mTitleLabel, LV_LABEL_LONG_WRAP);
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
-    mRoomLabel = Draw::label(mRoot, &poppins_italic_14, "", kTextX, 158, kTextW,
-                             LV_TEXT_ALIGN_CENTER, Color::GRAY);
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 158, kTextW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
     // R2 is the only lit button here: it is the way out, and leaving the other three dark
