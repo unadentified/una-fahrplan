@@ -46,6 +46,12 @@ private:
     /// One talk in full, by its index in the filtered sequence. Answers the detail screen.
     void pushDetail(uint16_t index);
 
+    /// One talk in full, by its index in the SCHEDULE. Answers a save, which has just
+    /// changed the saved set - and so may have moved the talk's place in the list, or
+    /// taken it out of the list altogether. Sending back a description addressed by the
+    /// listing the wearer was looking at would name whatever slide into that position.
+    void pushDetailAt(uint16_t talkIdx);
+
     // Pushes every page of the track table.
     //
     // All of them, not on demand: the table is bounded (kMaxTracks names, kTracksPerPage
@@ -110,6 +116,10 @@ private:
     bool mGUIStarted;
     uint8_t mRoomFilter;
     uint8_t mTrackFilter;
+    /// Which set the list walks: the programme, or the wearer's own saved talks. The
+    /// service's, like the filters, because it is what pages the list - one copy, one
+    /// place to be wrong.
+    uint8_t mListMode;
 
     // Last status pushed, so an unchanged error is not re-sent every tick.
     uint8_t mLastStatusPushed;
