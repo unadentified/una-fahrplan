@@ -206,7 +206,7 @@ bool buildDetail(const Schedule& s,
         if (!passesFilter(t, filter, track)) continue;
 
         if (matched == index) {
-            copyTruncMarked(out.title, kTitleChars, t.title);
+            copyTruncMarked(out.title, kDetailTitleChars, t.title);
             if (t.roomIdx >= 0) {
                 copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
                 out.roomIdx = static_cast<uint8_t>(t.roomIdx);

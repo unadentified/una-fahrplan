@@ -24,6 +24,7 @@
 
 #include "gui/screens/Screen.hpp"
 #include "gui/model/ModelListener.hpp"
+#include "gui/TextFit.hpp"
 
 #include "SDK/GUI/LVGL/Buttons.hpp"
 
@@ -53,6 +54,14 @@ private:
     lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
     lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
     lv_obj_t* mTrackLabel = nullptr;  ///< the talk's track, in the app's track colour
+    /// The tail of a title too long for the hero face, set in the body face below it.
+    ///
+    /// The title band holds about 39 characters at jersey10_24. One hero line (~13) plus
+    /// three body lines (~19 each) holds 70, which is more than kTitleMax (64) - so every
+    /// title the bridge can send is shown WHOLE, and the ellipsis stops firing for real
+    /// data. Mixing the faces by hand because LV_USE_SPAN is 0 in this build.
+    lv_obj_t* mTitleRest  = nullptr;
+    gui::TextFit mFit;                ///< the hero face's own metrics
     SDK::LVGL::Buttons* mButtons = nullptr;
 
     /// The filtered index this screen asked about, so an answer to a different question

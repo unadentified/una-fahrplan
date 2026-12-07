@@ -8,6 +8,7 @@
 #include "gui/screens/DetailScreen.hpp"
 
 #include <cstdio>
+#include <cstring>
 
 #include "SDK/GUI/Button.hpp"
 #include "SDK/GUI/Color.hpp"
@@ -27,6 +28,58 @@ namespace {
 // inside the bezel rather than only the middle one.
 constexpr lv_coord_t kTextW = 190;
 constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
+
+/// The longest prefix of `src` that fits `width` px in `fit`'s CURRENT font, cut at a
+/// space so a line never ends mid-word. Writes it to `out` and returns its length.
+///
+/// Measured, not counted: jersey10_24 is proportional, so characters are not a width (see
+/// gui/TextFit.hpp). At kTitleMax (64) this is at most a dozen short measurements.
+std::size_t fitFirstLine(gui::TextFit& fit, const char* src, int32_t width,
+                         char* out, std::size_t cap)
+{
+    out[0] = '\0';
+    if (src == nullptr || cap < 2) {
+        return 0;
+    }
+
+    const std::size_t n = std::strlen(src);
+    std::size_t best = 0;
+    std::size_t i    = 0;
+
+    while (i < n) {
+        std::size_t j = i;
+        while (j < n && src[j] != ' ') {
+            ++j;                                  // the end of this word
+        }
+        if (j >= cap - 1) {
+            break;
+        }
+        char probe[96];
+        std::memcpy(probe, src, j);
+        probe[j] = '\0';
+        if (fit.widthOf(probe) > width) {
+            break;                                // this word would overflow the line
+        }
+        best = j;
+        i    = j;
+        while (i < n && src[i] == ' ') {
+            ++i;                                  // skip the separator
+        }
+    }
+
+    if (best == 0) {
+        // Not even the first word fits. Hand the whole thing to the hero label, whose dot
+        // mode marks the cut; a mid-word break here would look like a typo.
+        std::size_t k = (n < cap - 1) ? n : cap - 1;
+        std::memcpy(out, src, k);
+        out[k] = '\0';
+        return k;
+    }
+
+    std::memcpy(out, src, best);
+    out[best] = '\0';
+    return best;
+}
 
 }  // namespace
 
@@ -65,9 +118,17 @@ void DetailScreen::build()
     // the same talk; the detail did not.
     lv_label_set_long_mode(mTitleLabel, LV_LABEL_LONG_MODE_DOTS);
 
+    // The tail of a long title, in the body face. It starts below one hero line and runs
+    // to just above the meta line; three body lines fit in that gap, which is what makes a
+    // whole 64-character title show.
+    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", kTextX, 104, kTextW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kText);
+    lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_DOTS);
+    mFit.init(mRoot, &jersey10_24);
+
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 158, kTextW,
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 168, kTextW,
                              LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
@@ -77,7 +138,7 @@ void DetailScreen::build()
     // beside it because the title can reach three lines (to about y145), and beside the
     // time because at y=60 the circle leaves only ~180 px - not enough for both the time
     // and a track name, and cutting the track name is the worst of the three options.
-    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 186, kTextW,
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 196, kTextW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
     // R2 is the only lit button here: it is the way out, and leaving the other three dark
@@ -145,6 +206,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         // schedule. Better to say that than to leave "Loading..." forever.
         lv_label_set_text(mWhenLabel, "");
         lv_label_set_text(mTitleLabel, "Talk not found");
+        lv_label_set_text(mTitleRest, "");
         lv_label_set_text(mRoomLabel, "");
         lv_label_set_text(mTrackLabel, "");
         return;
@@ -164,9 +226,16 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     }
     lv_label_set_text(mWhenLabel, mWhenBuf);
 
-    // The FULL title: this message is not bounded by the five-per-page pool limit, so
-    // kTitleChars worth of it arrives rather than the page's 22-character preview.
-    lv_label_set_text(mTitleLabel, d.title);
+    // The title, in TWO faces when it is long. The band holds about 39 characters at the hero
+    // face; one hero line plus three body lines holds about 70, which is more than the 64
+    // the wire can send - so a whole title shows instead of being cut, and the dot mode is
+    // left as the backstop it should have been.
+    {
+        char hero[96];
+        const std::size_t used = fitFirstLine(mFit, d.title, kTextW, hero, sizeof hero);
+        lv_label_set_text(mTitleLabel, hero);
+        lv_label_set_text(mTitleRest, d.title[used] != '\0' ? d.title + used : "");
+    }
 
     // "45 min - Saal 3", or just the duration when the talk names no room.
     if (d.room[0] != '\0') {

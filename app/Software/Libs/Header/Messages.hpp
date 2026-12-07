@@ -101,6 +101,16 @@ constexpr uint8_t kRoomChars     = 20;
 // will tell you.
 constexpr uint8_t kItemTitleChars = 40;
 
+/// The Detail's title field. Bigger than kTitleChars because there is room: the Detail
+/// message is one talk, not a page of them, and it measured 148 of its 216-byte ceiling
+/// with the track and the day already added. At kTitleMax (64) - the wire's own ceiling,
+/// so nothing longer can arrive - it comes to 172 bytes.
+///
+/// The point of the size is that this screen can show a whole title. The Snapshot keeps
+/// its 40 because it carries TWO titles (current and next) and has no room to grow, and
+/// its label marks a cut with dots.
+constexpr uint8_t kDetailTitleChars = 64;
+
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
 // exactly 2 spare bytes before the message stops fitting the pool, and the parser has
@@ -244,7 +254,7 @@ struct Detail : public SDK::MessageBase {
     // that claims to show one talk in full, and on a four-day conference "11:30" alone
     // cannot say which day it belongs to.
     uint8_t  day;
-    char     title[kTitleChars];   // the FULL title
+    char     title[kDetailTitleChars];   // the WHOLE title, up to the wire's own ceiling
     char     room[kRoomChars];     // the room's name, not its index
     // The track the talk belongs to. It was in the schedule all along and never reached
     // this screen, which is the only one with room to name it: the list row shows a time
