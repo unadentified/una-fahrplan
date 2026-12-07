@@ -58,6 +58,12 @@ private:
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxItems] {};
     char mTexts[kMaxItems][fahrplan::Message::kItemTitleChars + 8] {};
+    // The time hints, owned HERE and not by a local in the fill loop: the wheel keeps
+    // the tip POINTER in its item table and reads it again on the next refresh, which
+    // happens after the loop has returned. A stack buffer there was a dangling pointer,
+    // and the hint rendered as whatever the freed bytes happened to hold - the same
+    // garbage every run, which is exactly what made it look like it worked.
+    char mWhens[kMaxItems][16] {};
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
     SDK::LVGL::Buttons* mButtons = nullptr;
     lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle

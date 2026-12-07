@@ -51,12 +51,12 @@ void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::Lis
     dst.total      = src.total;
     dst.roomFilter = src.roomFilter;
     dst.count      = src.count;
+    // Item is a plain aggregate - no base class, no atomics - so it can be assigned
+    // wholesale. The field-by-field version this replaces silently dropped the display
+    // time when that field was added, and the list then rendered "0:00" from an
+    // uninitialised member. Assignment cannot rot the same way.
     for (uint8_t i = 0; i < fahrplan::Message::kListPageItems; ++i) {
-        dst.items[i].startEpoch = src.items[i].startEpoch;
-        dst.items[i].durMin     = src.items[i].durMin;
-        dst.items[i].roomIdx    = src.items[i].roomIdx;
-        dst.items[i].flags      = src.items[i].flags;
-        std::memcpy(dst.items[i].title, src.items[i].title, sizeof dst.items[i].title);
+        dst.items[i] = src.items[i];
     }
 }
 

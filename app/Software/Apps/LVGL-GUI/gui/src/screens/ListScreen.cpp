@@ -152,21 +152,28 @@ void ListScreen::onListPage(const ListPage& page)
     for (uint16_t i = 0; i < n; ++i) {
         const ListPage::Item& it = page.items[i];
 
-        // A relative time needs no timezone database, which is exactly why it is what
-        // this screen shows: the watch has none, and the service has already told us
-        // when it computed this. Absolute wall-clock times would have to be formatted
-        // by the bridge and carried in the message.
-        char when[16];
+        // The bridge resolved the feed's local wall-clock time and sent it as text
+        // ("11:30"), because formatting a local time needs the tz database the watch
+        // does not have. That is the time a visitor reads off the printed programme, so
+        // it is what the list shows.
+        char* when = mWhens[i];
         const uint32_t now = mModel.haveSnapshot() ? mModel.snapshot().generatedEpoch : 0;
-        if (now != 0 && it.startEpoch >= now) {
+        if (it.whenMin != fahrplan::Message::kWhenNone) {
+            std::snprintf(when, sizeof mWhens[i], "%u:%02u",
+                          static_cast<unsigned>(it.whenMin / 60),
+                          static_cast<unsigned>(it.whenMin % 60));
+        } else if (now != 0 && it.startEpoch >= now) {
+            // No display time: an older bridge, or a talk whose time it could not
+            // resolve. The relative time needs no timezone database and the service has
+            // already told us when it computed this, so it still reads correctly.
             const uint32_t mins = (it.startEpoch - now + 59) / 60;
             if (mins == 0) {
-                std::snprintf(when, sizeof when, "now");
+                std::snprintf(when, sizeof mWhens[i], "now");
             } else {
-                std::snprintf(when, sizeof when, "in %u min", static_cast<unsigned>(mins));
+                std::snprintf(when, sizeof mWhens[i], "in %u min", static_cast<unsigned>(mins));
             }
         } else {
-            std::snprintf(when, sizeof when, "on now");
+            std::snprintf(when, sizeof mWhens[i], "on now");
         }
 
         // Title on the selected line, time as the hint underneath it. The hint is what
