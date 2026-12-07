@@ -167,14 +167,59 @@ def check(path, verbose=True):
             warns.append(f"ink uses only {span_x}px of the 216px width - is it too empty?")
 
     # --- 4. Contrast of the real rendered pairs ---
+    #
+    # EVERY distinct colour is checked against the panel background, not just the most
+    # common few. The first version compared only the top five by pixel count and
+    # therefore MISSED a genuine P0: the detail screen's meta line is a thin run of
+    # #555555 that never made the top five, and it sits at 2.82:1 on black - below the
+    # 3:1 floor. A checker that measures the wrong set is worse than no checker, because
+    # its pass reads as evidence.
+    #
+    # THE SECOND CORRECTION, and this one is subtler: anti-aliasing fringes are NOT ink.
+    # A text run at 2x is drawn with intermediate levels along its edges, and on this
+    # panel those levels are real, distinct colours - so a naive check reports the FRINGE
+    # as if it were the text. That produced a false P0 on the detail screen: its meta
+    # line is #AAAAAA (9.04:1, fine) but 111 px of #555555 fringe sat under it and was
+    # reported as unreadable. The vision reviewer made the same mistake and called the
+    # fringe "solid". So: a colour is treated as ink only if it is the BRIGHTEST colour
+    # in the frame that is present in comparable quantity; anything darker than a
+    # brighter colour of similar extent is fringe, and is reported as a note.
     counts = {}
-    for y in range(0, h, 1):
-        for x in range(0, w, 1):
+    for y in range(h):
+        for x in range(w):
             counts[px(rows, x, y)] = counts.get(px(rows, x, y), 0) + 1
     top = sorted(counts.items(), key=lambda kv: -kv[1])[:5]
     if verbose:
         print("    most common colours: "
               + ", ".join(f"#{c[0]:02X}{c[1]:02X}{c[2]:02X}×{n}" for c, n in top))
+
+    bg = max(counts.items(), key=lambda kv: kv[1])[0]
+
+    def brightness(c):
+        return c[0] + c[1] + c[2]
+
+    # Candidates: colours with enough extent to be a stroke rather than noise.
+    cand = [(c, n) for c, n in counts.items() if c != bg and n >= 12]
+    for c, n in sorted(cand, key=lambda kv: -kv[1]):
+        cr = contrast(c, bg)
+        if cr >= 4.5:
+            continue
+        # Is anything brighter present in comparable quantity? If so this is a fringe.
+        brighter = [m for m, _ in cand if brightness(m) > brightness(c)]
+        fringe = False
+        for m in brighter:
+            if counts[m] >= n * 0.5:
+                fringe = True
+                break
+        label = f"#{c[0]:02X}{c[1]:02X}{c[2]:02X} ({n} px) is {cr:.2f}:1 on the background"
+        if fringe:
+            warns.append(f"{label} - likely ANTI-ALIASING fringe, not ink "
+                         f"(a brighter colour is present in similar quantity)")
+        elif cr < 3.0:
+            fails.append(f"{label} - below the 3:1 floor")
+        else:
+            warns.append(f"{label} - under 4.5:1, so not AA for body text")
+
     # Adjacent-pair contrast on the top colours is the cheap proxy for "can the text
     # be read where it actually sits".
     for i in range(len(top)):
