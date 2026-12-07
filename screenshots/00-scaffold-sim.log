@@ -1,0 +1,31 @@
+[sim] automated run: headless, script /scratch/fahrplan-run.txt, output in /work/.sim-out/
+  64092136 -I- LvglHost::init::81                  : Headless: no window.
+  64092136 -I- Service::run::17                    : thread started
+  64092136 -I- Inst.Sensor.Layer::init::48         : 
+---------------------------------------------------------
+|   For Simulation Wrist detect use 5 Key in keyboard. |
+---------------------------------------------------------
+  64092137 -I- LvglPort::init::131                 : LVGL 9.5.0 ready, 240x240, stripe 30 rows
+  64092137 -I- Model::Model::26                    : Application is running through simulator!
+  64092137 -I- Model::Model::27                    : Keys: 1 = L1 (previous item), 2 = L2 (next item), 3 = R1 (act on the item), 4 = R2 (exit), Esc = close
+  64092141 -I- Model::onStart::44                  : called
+  64092141 -I- Model::onResume::51                 : called
+  64092141 -I- Service::run::33                    : GUI is now running
+  64092141 -I- Service::onStartGUI::56             : GUI started
+[sim] t=0 line 2: battery 82
+[sim] t=1500 line 3: screenshot 01-main
+[sim] screenshot /work/.sim-out/01-main.png
+[sim] t=2100 line 4: click R1
+[sim] t=3600 line 5: screenshot 02-after-r1
+[sim] screenshot /work/.sim-out/02-after-r1.png
+[sim] t=4200 line 6: exit
+  64096413 -I- Model::onSuspend::56                : called
+  64096413 -I- Model::onStop::61                   : called
+[sim] LVGL pool: peak 21656 B against the watch's 40960 B (LV_MEM_SIZE). This is a 64-bit build, so the peak overstates the watch's; a 32-bit build measures the watch's.
+  64096415 -D- Mock.System::exit::66               : status = 0
+  64096461 -I- Service::run::38                    : GUI has stopped
+  64096461 -I- Service::onStopGUI::62              : GUI stopped
+  64096461 -I- Service::run::26                    : Force exit from the application
+  64096462 -I- main::main::98                      : Simulator finished
+  64096462 -W- App.DualAppComm::clearGuiQueue::192 : Clear GUI Message 0x03030000, PID 0x00000002.
+  64096464 -I- App.DualAppComm::clearAllQueues::217: Queues cleared
