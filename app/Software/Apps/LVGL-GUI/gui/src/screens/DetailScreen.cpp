@@ -150,7 +150,18 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         return;
     }
 
-    formatWhen(mWhenBuf, sizeof mWhenBuf, d.whenMin);
+    // "Day 2, 11:30" when the bridge counted a day. On a four-day conference the time of
+    // day alone cannot say which day, and "is this today or Thursday" is the one question
+    // this screen exists to answer. A single-day programme sends no day, so the time is
+    // shown alone rather than with a "Day 1" that would be noise on every talk.
+    if (d.day > 0) {
+        char timeOnly[8];
+        formatWhen(timeOnly, sizeof timeOnly, d.whenMin);
+        std::snprintf(mWhenBuf, sizeof mWhenBuf, "Day %u, %s",
+                      static_cast<unsigned>(d.day), timeOnly);
+    } else {
+        formatWhen(mWhenBuf, sizeof mWhenBuf, d.whenMin);
+    }
     lv_label_set_text(mWhenLabel, mWhenBuf);
 
     // The FULL title: this message is not bounded by the five-per-page pool limit, so
