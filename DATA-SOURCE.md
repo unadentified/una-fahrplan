@@ -1,0 +1,77 @@
+# DATA-SOURCE.md — the Fahrplan schedule feed
+
+Everything here was verified against the live host on **2026-12-07**. Nothing is
+assumed from memory.
+
+## Endpoints
+
+Base pattern (case matters — `fahrplan`, lowercase):
+
+```
+https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.json
+https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.xml
+https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.xcal
+```
+
+Verified responses:
+
+| URL | Result |
+|---|---|
+| `…/congress/2024/fahrplan/schedule/export/schedule.json` | **200** — 529,972 B, `$schema: https://c3voc.de/schedule/schema.json`, `generator.name: pretalx` |
+| `…/congress/2024/fahrplan/schedule/export/schedule.xml` | **200** |
+| `…/congress/2024/Fahrplan/schedule.json` | 301 → `…/2024/fahrplan/schedule.json` → **404** |
+| `…/congress/2025/Fahrplan/schedule.json` | **404** |
+| `…/congress/2026/Fahrplan/schedule.json` | **404** — 40C3's schedule is not published yet |
+
+Two things worth knowing:
+
+1. **The old `Fahrplan` path is dead.** `…/congress/<YEAR>/Fahrplan/…` now 301s to
+   the lowercase `fahrplan` path, which is a **pretalx** deployment. The
+   `schedule.json` export is the compatible surface; do not scrape the HTML.
+2. **The feed appears only once the programme is published.** For 40C3
+   (27–30 Dec 2026) it was still absent on 2026-12-07, three weeks out. The client
+   must treat "not yet published" as a normal state, not an error.
+
+The `2024` event reports `acronym: 38c3` — i.e. **the URL year is not the congress
+number**. Do not derive one from the other.
+
+## Shape of the JSON
+
+```
+{ "$schema", "generator", "schedule": { url, version, base_url, conference } }
+
+conference = {
+  acronym, title, start, end, daysCount, timeslot_duration, time_zone_name,
+  colors, rooms: [ {name, …} ], tracks: [ {name, …} ],
+  days: [ { index, date, day_start, day_end, rooms: { <room name>: [ talk, … ] } } ]
+}
+```
+
+Note the asymmetry, which is the easy thing to get wrong: **`conference.rooms` is a
+list of room *definitions*, while each day's `rooms` is an *object keyed by room
+name*** whose values are the talk lists. A talk does not repeat its room under
+`day.rooms` — it is implied by the key, and each talk also carries `room`.
+
+A talk:
+
+```
+{ guid, code, id, logo, date, start, duration, room, slug, url, title, subtitle,
+  track, type, language, abstract, description, recording_license, do_not_record,
+  persons: [ {public_name, …} ], links, feedback_url, origin_url, attachments }
+```
+
+- `start` is `"HH:MM"` local to `conference.time_zone_name` (`Europe/Berlin`) —
+  **no date, no offset**. The date comes from the enclosing `day.date` (`YYYY-MM-DD`).
+- `duration` is `"HH:MM:SS"`.
+- `date` on a talk is sometimes `""`; prefer the day's date.
+
+Measured for 38C3: **140 talks** over 4 days and 3 rooms
+(`Saal 1`, `Saal GLITCH`, `Saal ZIGZAG`), tracks including `CCC`, `Security`,
+`Ethics, Society & Politics`, `Science`, `Hardware & Making`, `Entertainment`.
+
+## Why the watch cannot fetch this itself
+
+The feed is HTTPS + JSON and the watch has no network stack of its own — the same
+constraint openGym solves with a phone-side bridge. So: the **bridge** fetches and
+compacts the feed, and pushes a fixed-size form to the watch, exactly as
+`una-opengym`'s bridge does for plans and sessions.
