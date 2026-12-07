@@ -229,7 +229,11 @@ void FilterScreen::build()
                         kHintX, kHintY, kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::WHITE, SDK::LVGL::Buttons::WHITE,
+    // Both scroll arcs stay DARK, exactly as on the list. The wheel draws its own white
+    // scroll handle down the left edge, and a lit arc underneath merges into one white
+    // smear - the render showed it running from y48 to y119 - while saying nothing the
+    // handle does not. The hint on this screen already names L1/L2.
+    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     lv_obj_set_height(mTitle, 26);

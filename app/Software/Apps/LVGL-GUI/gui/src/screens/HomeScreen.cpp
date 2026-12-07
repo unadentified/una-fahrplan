@@ -271,8 +271,12 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // text changing, so they are set here rather than in redraw().
     lv_obj_set_style_bg_color(mPillBox, Draw::rgb(pillColor), LV_PART_MAIN);
 
+    // No minimum fill: at 0% the bar is EMPTY. A sliver of green at zero reads as "this is
+    // live" rather than "this has not started", and the track underneath already shows the
+    // bar's full extent - so the nub bought nothing and cost a false signal. A non-zero
+    // percentage still gets a visible sliver, since 1% of 150 px rounds to nothing.
     int32_t fill = (kBarW * fillPct) / 100;
-    if (fill < kBarMinFill) {
+    if (fillPct > 0 && fill < kBarMinFill) {
         fill = kBarMinFill;
     }
     lv_obj_set_width(mBarFill, fill);
