@@ -45,6 +45,14 @@ private:
     void pushListPage(uint16_t first);
     /// One talk in full, by its index in the filtered sequence. Answers the detail screen.
     void pushDetail(uint16_t index);
+
+    // Pushes every page of the track table.
+    //
+    // All of them, not on demand: the table is bounded (kMaxTracks names, kTracksPerPage
+    // per message), so the whole thing is a handful of small messages - and the Settings
+    // row has to NAME the active track, which may sit on any page. Paging only on demand
+    // would leave that row unable to name a track the picker had not scrolled to yet.
+    void pushTracks();
     void pushStatus();
 
     /// Reads the app's own preferences. Called when the GUI starts, i.e. before the

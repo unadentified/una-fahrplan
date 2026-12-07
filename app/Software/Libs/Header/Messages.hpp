@@ -15,6 +15,7 @@
 
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
+#include "Limits.hpp"
 
 #pragma pack(push, 4)
 
@@ -29,12 +30,14 @@ constexpr SDK::MessageType::Type RELOAD        = 0x00000004;  // re-read the fil
 constexpr SDK::MessageType::Type REQUEST_DETAIL = 0x00000005;  // ask for one talk in full
 constexpr SDK::MessageType::Type SET_MASCOTS    = 0x00000006;  // the boot-screen mascots on/off
 constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one track
+constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the track list
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
 constexpr SDK::MessageType::Type LIST_PAGE = 0x00000011;
 constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for the error line
 constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full title
+constexpr SDK::MessageType::Type TRACKS    = 0x00000014;  // a page of track names
 
 // --- Enums ---
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
@@ -157,6 +160,33 @@ static_assert(sizeof(Snapshot) <= 216, "Snapshot exceeds the message pool");
 // The list screen's data, one page at a time: the pool is far too small to carry the
 // whole programme, and paging also means the GUI only ever allocates for what is on
 // screen.
+// How many track names one TRACKS message carries.
+//
+// Paged for the same reason the talk list is: the track table holds up to kMaxTracks
+// (24) names of kTrackNameMax (32) characters, which is 792 bytes - far past the pool.
+// Four per message keeps it comfortably inside the ceiling and matches how the list
+// already paces itself, so a picker scrolls the same way the talk list does.
+constexpr uint8_t kTracksPerPage = 4;
+
+struct RequestTracks : public SDK::MessageBase {
+    uint8_t first;  // index of the first track name to include
+    RequestTracks() : SDK::MessageBase(REQUEST_TRACKS), first(0) {}
+    explicit RequestTracks(uint8_t f) : SDK::MessageBase(REQUEST_TRACKS), first(f) {}
+};
+static_assert(sizeof(RequestTracks) <= 216, "RequestTracks exceeds the message pool");
+
+struct Tracks : public SDK::MessageBase {
+    uint8_t first;  // index of names[0] within the schedule's track table
+    uint8_t total;  // how many tracks the schedule has in all
+    uint8_t count;  // names actually filled
+    char names[kTracksPerPage][kTrackNameMax + 1];
+
+    Tracks() : SDK::MessageBase(TRACKS), first(0), total(0), count(0) {
+        for (uint8_t i = 0; i < kTracksPerPage; ++i) names[i][0] = '\0';
+    }
+};
+static_assert(sizeof(Tracks) <= 216, "Tracks exceeds the message pool");
+
 struct ListPage : public SDK::MessageBase {
     struct Item {
         uint32_t startEpoch;

@@ -6,6 +6,7 @@
  */
 
 #include <cstring>
+#include <cstdio>
 
 #include "gui/model/Model.hpp"
 #include "gui/model/ModelListener.hpp"
@@ -134,6 +135,16 @@ void Model::setMascots(bool on)
     SDK::send_msg<fahrplan::Message::SetMascots>(mKernel, static_cast<uint8_t>(on ? 1 : 0));
 }
 
+void Model::requestTracks()
+{
+    SDK::send_msg<fahrplan::Message::RequestTracks>(mKernel, static_cast<uint8_t>(0));
+}
+
+void Model::setTrack(uint8_t track)
+{
+    SDK::send_msg<fahrplan::Message::SetTrack>(mKernel, track);
+}
+
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));
@@ -206,6 +217,21 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             // see the reply even when the service's rev has not moved since it asked.
             mHaveDetail = (mDetail.title[0] != '\0');
             listener->onDetail(mDetail);
+        } break;
+
+        case fahrplan::Message::TRACKS: {
+            auto* msg = static_cast<fahrplan::Message::Tracks*>(message);
+            // Accumulate rather than replace. The table arrives as several pages, each
+            // naming its own offset, so writing at first+i leaves the pages that did not
+            // change intact - which is what makes a re-push after a reload safe.
+            for (uint8_t i = 0; i < msg->count; ++i) {
+                const int idx = static_cast<int>(msg->first) + i;
+                if (idx < 0 || idx >= fahrplan::kMaxTracks) continue;
+                std::snprintf(mTrackNames[idx], sizeof mTrackNames[idx], "%s", msg->names[i]);
+            }
+            mTrackTotal = (msg->total > fahrplan::kMaxTracks) ? fahrplan::kMaxTracks : msg->total;
+            mHaveTracks = true;
+            listener->onTracks();
         } break;
 
         case fahrplan::Message::STATUS: {

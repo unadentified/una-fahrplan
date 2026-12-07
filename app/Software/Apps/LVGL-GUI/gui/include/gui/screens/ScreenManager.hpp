@@ -23,7 +23,8 @@ enum class ScreenId : uint8_t {
     Home,     ///< what is on now, and what is next
     List,     ///< the upcoming talks
     Detail,   ///< one talk in full: the title the list row cannot hold
-    Settings, ///< the app's own preferences, one row so far
+    Settings, ///< the app's own preferences
+    Filter,   ///< the track picker: filter the programme to one track
 };
 
 class ScreenManager
