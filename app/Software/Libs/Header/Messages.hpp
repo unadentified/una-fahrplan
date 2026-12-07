@@ -51,7 +51,17 @@ enum SnapshotFlags : uint8_t {
 constexpr uint8_t kListPageItems = 5;
 constexpr uint8_t kTitleChars    = 40;
 constexpr uint8_t kRoomChars     = 20;
-constexpr uint8_t kItemTitleChars = 24;
+// 24 -> 22: the page has to fit the pool ceiling and the display time costs 2 bytes
+// per item (see kItemWhenChars). This is the cheap end of the trade: the list screen
+// already truncates a title by MEASURED pixel width (ListScreen's kItemBudget), and at
+// 205 px the character cap was never what limited a title on screen.
+constexpr uint8_t kItemTitleChars = 22;
+
+// The display time, as minutes since local midnight (0..1439), or kWhenNone when the
+// bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
+// exactly 2 spare bytes before the message stops fitting the pool, and the parser has
+// already enforced the HH:MM shape, so minutes are an exact, lossless form of it.
+constexpr uint16_t kWhenNone = 0xFFFF;
 
 struct RequestState : public SDK::MessageBase {
     RequestState() : SDK::MessageBase(REQUEST_STATE) {}
@@ -121,6 +131,7 @@ struct ListPage : public SDK::MessageBase {
         uint8_t  roomIdx;
         uint8_t  flags;
         char     title[kItemTitleChars];
+        uint16_t whenMin;
     };
 
     uint32_t rev;

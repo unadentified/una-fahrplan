@@ -167,6 +167,22 @@ TEST(listpage, first_page_reports_the_total_not_just_what_fits) {
     EXPECT_STR_EQ(page.items[2].title, "After The Break");
 }
 
+TEST(listpage, the_display_time_travels_to_the_gui) {
+    // The GUI cannot format a local time - the watch has no tz database - so the
+    // string the bridge sent has to arrive in the message intact, on the right item.
+    const char* doc =
+        "FAHRPLAN 1\n"
+        "TALK 2000 60 0 0 ABC Opening Keynote\n"
+        "TALK 2500 30 1 0 DEF Parallel Track\n"
+        "WHEN 0 11:30\n";
+    Schedule s = load(doc);
+    ListPage page;
+    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+    EXPECT_EQ(page.count, 2);
+    EXPECT_EQ(page.items[0].whenMin, 11u * 60 + 30);
+    EXPECT_EQ(page.items[1].whenMin, fahrplan::Message::kWhenNone);  // none sent
+}
+
 TEST(listpage, filtering_renumbers_the_sequence) {
     // `first` indexes the filtered list, so page 2 of "Saal 1" must not skip the way it
     // would if it indexed the raw schedule.

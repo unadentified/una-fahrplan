@@ -115,6 +115,11 @@ void buildListPage(const Schedule& s,
             it.roomIdx    = static_cast<uint8_t>(t.roomIdx < 0 ? 0 : t.roomIdx);
             it.flags      = 0;
             copyTrunc(it.title, kItemTitleChars, t.title);
+            // The bridge's display time, in the compact form the message has room for.
+            // The GUI cannot derive it from the epoch - formatting a local time needs
+            // the tz database the watch does not have - so it has to travel.
+            const int whenMin = t.whenMinutes();
+            it.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
             ++filled;
         }
         ++matched;
