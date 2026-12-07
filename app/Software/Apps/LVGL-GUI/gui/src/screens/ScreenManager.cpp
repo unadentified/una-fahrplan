@@ -3,6 +3,7 @@
 #include "lvgl.h"
 
 #include "gui/model/Model.hpp"
+#include "gui/screens/DetailScreen.hpp"
 #include "gui/screens/HomeScreen.hpp"
 #include "gui/screens/ListScreen.hpp"
 
@@ -95,6 +96,7 @@ Screen* ScreenManager::create(ScreenId id)
     switch (id) {
         case ScreenId::Home: return new HomeScreen(m);
         case ScreenId::List: return new ListScreen(m);
+        case ScreenId::Detail: return new DetailScreen(m);
     }
     return nullptr;
 }

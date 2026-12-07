@@ -44,6 +44,18 @@ void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Message::Sna
     std::memcpy(dst.nextRoom, src.nextRoom, sizeof dst.nextRoom);
 }
 
+void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail& src)
+{
+    dst.rev     = src.rev;
+    dst.index   = src.index;
+    dst.durMin  = src.durMin;
+    dst.whenMin = src.whenMin;
+    dst.roomIdx = src.roomIdx;
+    dst.flags   = src.flags;
+    std::memcpy(dst.title, src.title, sizeof dst.title);
+    std::memcpy(dst.room, src.room, sizeof dst.room);
+}
+
 void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::ListPage& src)
 {
     dst.rev        = src.rev;
@@ -112,6 +124,11 @@ void Model::requestList(uint16_t first)
     SDK::send_msg<fahrplan::Message::RequestList>(mKernel, first);
 }
 
+void Model::requestDetail(uint16_t index)
+{
+    SDK::send_msg<fahrplan::Message::RequestDetail>(mKernel, index);
+}
+
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));
@@ -174,6 +191,16 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             mListRev = msg->rev;
             copyListPage(mListPage, *msg);
             listener->onListPage(mListPage);
+        } break;
+
+        case fahrplan::Message::DETAIL: {
+            auto* msg = static_cast<fahrplan::Message::Detail*>(message);
+            copyDetail(mDetail, *msg);
+            // No rev high-water mark here, unlike the streams above: this is a direct
+            // answer to a request, not a recurring push, and the detail screen needs to
+            // see the reply even when the service's rev has not moved since it asked.
+            mHaveDetail = (mDetail.title[0] != '\0');
+            listener->onDetail(mDetail);
         } break;
 
         case fahrplan::Message::STATUS: {
