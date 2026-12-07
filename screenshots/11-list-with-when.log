@@ -1,0 +1,35 @@
+  82319507 -I- FahrplanSvc::Service::58            : service constructed
+[sim] automated run: headless, script /sim/script.txt, output in /sim/out-when/
+  82319509 -I- LvglHost::init::81                  : Headless: no window.
+  82319510 -I- FahrplanSvc::run::96                : service running
+  82319511 -I- Inst.Sensor.Layer::init::48         : 
+---------------------------------------------------------
+|   For Simulation Wrist detect use 5 Key in keyboard. |
+---------------------------------------------------------
+  82319512 -I- LvglPort::init::131                 : LVGL 9.5.0 ready, 240x240, stripe 30 rows
+  82319513 -I- ScreenManager::switchNow::84        : LVGL pool: 7936/78504 B used, peak 10%, frag 42%
+  82319513 -I- Model::onStart::124                 : started
+  82319513 -I- Model::onResume::137                : resumed
+  82319513 -I- FahrplanSvc::onStartGUI::155        : gui started
+  82319513 -I- FahrplanSvc::load::177              : loaded 4 talks (gui start)
+[sim] t=0 line 2: battery 82
+[sim] t=500 line 3: screenshot 00-home
+[sim] screenshot /sim/out-when/00-home.png
+[sim] t=700 line 4: click R1
+  82320420 -I- ScreenManager::switchNow::84        : LVGL pool: 17536/76944 B used, peak 29%, frag 32%
+[sim] t=1800 line 5: screenshot 01-list
+[sim] screenshot /sim/out-when/01-list.png
+[sim] t=2200 line 6: click L2
+[sim] t=2500 line 7: click L2
+[sim] t=2900 line 8: screenshot 02-list-scrolled
+[sim] screenshot /sim/out-when/02-list-scrolled.png
+[sim] t=3200 line 9: exit
+  82322804 -I- Model::onSuspend::144               : suspended
+  82322804 -I- Model::onStop::149                  : stopped
+[sim] LVGL pool: peak 22704 B against the watch's 40960 B (LV_MEM_SIZE). This is a 64-bit build, so the peak overstates the watch's; a 32-bit build measures the watch's.
+  82322804 -D- Mock.System::exit::66               : status = 0
+  82322852 -I- FahrplanSvc::onStopGUI::165         : gui stopped
+  82322852 -I- FahrplanSvc::run::105               : stopping
+  82323023 -I- main::main::98                      : Simulator finished
+  82323023 -W- App.DualAppComm::clearGuiQueue::192 : Clear GUI Message 0x03030000, PID 0x00000002.
+  82323024 -I- App.DualAppComm::clearAllQueues::217: Queues cleared
