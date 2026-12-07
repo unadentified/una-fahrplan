@@ -14,6 +14,7 @@
 #include "SDK/GUI/LVGL/Draw.hpp"
 
 #include "gui/Assets.hpp"
+#include "gui/Palette.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
 namespace Draw   = SDK::LVGL::Draw;
@@ -69,29 +70,29 @@ void HomeScreen::build()
 
     // Filled blocks are created before their labels: LVGL draws in creation order, so
     // a label made first would sit UNDER the pill it belongs to and never be seen.
-    mPillBox = Draw::box(mRoot, kPillX, kPillY, kPillW, kPillH, Color::TEAL, LV_RADIUS_CIRCLE);
-    mPillLabel = Draw::label(mRoot, &poppins_medium_18, "", kPillX, kPillY + 4, kPillW,
-                             LV_TEXT_ALIGN_CENTER, Color::BLACK);
+    mPillBox = Draw::box(mRoot, kPillX, kPillY, kPillW, kPillH, Palette::kNow, LV_RADIUS_CIRCLE);
+    mPillLabel = Draw::label(mRoot, &hack_regular_16, "", kPillX, kPillY + 4, kPillW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kDark);
 
-    mRoomBox = Draw::box(mRoot, kRoomX, kRoomY, kRoomW, kRoomH, Color::GRAY_DARK, LV_RADIUS_CIRCLE);
-    mRoomLabel = Draw::label(mRoot, &poppins_medium_18, "", kRoomX, kRoomY + 4, kRoomW,
-                             LV_TEXT_ALIGN_CENTER, Color::WHITE);
+    mRoomBox = Draw::box(mRoot, kRoomX, kRoomY, kRoomW, kRoomH, Palette::kSurface, LV_RADIUS_CIRCLE);
+    mRoomLabel = Draw::label(mRoot, &hack_regular_16, "", kRoomX, kRoomY + 4, kRoomW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kText);
 
-    mTitleLabel = Draw::label(mRoot, &poppins_semibold_30, "", kTitleX, kTitleY, kTitleW,
-                              LV_TEXT_ALIGN_CENTER, Color::WHITE);
+    mTitleLabel = Draw::label(mRoot, &jersey10_40, "", kTitleX, kTitleY, kTitleW,
+                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_obj_set_height(mTitleLabel, kTitleH);
 
-    mBarTrack = Draw::box(mRoot, kBarX, kBarY, kBarW, kBarH, Color::GRAY_DARK, 4);
-    mBarFill  = Draw::box(mRoot, kBarX, kBarY, kBarMinFill, kBarH, Color::TEAL, 4);
+    mBarTrack = Draw::box(mRoot, kBarX, kBarY, kBarW, kBarH, Palette::kSurface, 4);
+    mBarFill  = Draw::box(mRoot, kBarX, kBarY, kBarMinFill, kBarH, Palette::kNow, 4);
 
-    mTimeLabel = Draw::label(mRoot, &poppins_medium_18, "", kTimeX, kTimeY, kTimeW,
-                             LV_TEXT_ALIGN_CENTER, Color::WHITE);
+    mTimeLabel = Draw::label(mRoot, &hack_regular_16, "", kTimeX, kTimeY, kTimeW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kText);
 
-    mNextLabel = Draw::label(mRoot, &poppins_italic_18, "", kNextX, kNextY, kNextW,
-                             LV_TEXT_ALIGN_CENTER, Color::GRAY);
+    mNextLabel = Draw::label(mRoot, &hack_italic_14, "", kNextX, kNextY, kNextW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
-    mStatusLabel = Draw::label(mRoot, &poppins_medium_18, "", kStatusX, kStatusY, kStatusW,
-                               LV_TEXT_ALIGN_CENTER, Color::RED);
+    mStatusLabel = Draw::label(mRoot, &hack_regular_16, "", kStatusX, kStatusY, kStatusW,
+                               LV_TEXT_ALIGN_CENTER, Palette::kAlert);
 
     // DOTS stops a label overflowing SIDEWAYS; it does not stop it growing taller, and
     // a wrapped second line either spills out of the pill it belongs to (the room badge
@@ -181,16 +182,16 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // The pill carries the state in its COLOUR as well as its word: teal when a talk
     // is on, dark when the screen is answering a different question. A pill that is
     // always teal stops meaning anything.
-    uint32_t pillColor = Color::TEAL;
+    uint32_t pillColor = Palette::kNow;
     int32_t  fillPct   = 0;
 
     if (empty) {
         std::snprintf(mPillBuf, sizeof mPillBuf, "NO DATA");
-        pillColor = Color::GRAY_DARK;
+        pillColor = Palette::kSurface;
         std::snprintf(mTitleBuf, sizeof mTitleBuf, "Waiting for the first sync");
         std::snprintf(mTimeBuf, sizeof mTimeBuf, "no schedule yet");
     } else if (nothingNow) {
-        pillColor = Color::GRAY_DARK;
+        pillColor = Palette::kSurface;
         if (snap.flags & FLAG_CONF_OVER) {
             std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
             std::snprintf(mTitleBuf, sizeof mTitleBuf, "See you next year");

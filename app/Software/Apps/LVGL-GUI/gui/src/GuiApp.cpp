@@ -26,7 +26,7 @@ alignas(Model) uint8_t sModelStorage[sizeof(Model)];
 /// the link.
 extern "C" const lv_font_t* una_lvgl_default_font(void)
 {
-    return &poppins_medium_18;
+    return &hack_regular_16;
 }
 
 extern "C" void una_lvgl_app_init(void)

@@ -15,6 +15,7 @@
 #include "SDK/GUI/LVGL/Draw.hpp"
 
 #include "gui/Assets.hpp"
+#include "gui/Palette.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
 namespace Draw  = SDK::LVGL::Draw;
@@ -50,7 +51,7 @@ ListScreen::~ListScreen()
 void ListScreen::build()
 {
     Draw::applyScreen(mRoot);
-    mFit.init(mRoot, &poppins_medium_18);
+    mFit.init(mRoot, &hack_regular_16);
 
     // The wheel is built into a host of its own, created HERE and before the arcs, so
     // that a wheel built later - which a page of a different length needs - cannot put
@@ -73,8 +74,8 @@ void ListScreen::build()
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     // Inset hard: at y=208 the circle only leaves about x=62..178.
-    mStatusLabel = Draw::label(mRoot, &poppins_medium_18, "", 62, 208, 116,
-                               LV_TEXT_ALIGN_CENTER, Color::RED);
+    mStatusLabel = Draw::label(mRoot, &hack_regular_16, "", 62, 208, 116,
+                               LV_TEXT_ALIGN_CENTER, Palette::kAlert);
 }
 
 const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
@@ -84,7 +85,7 @@ const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
     // competing lines rather than a heading and its detail. A hint should be smaller
     // than the thing it qualifies.
     static const SDK::LVGL::WheelMenu::Fonts kFonts = {
-        &poppins_semibold_30, &poppins_medium_18, &poppins_italic_14
+        &jersey10_40, &hack_regular_16, &hack_italic_14
     };
     return kFonts;
 }
@@ -255,7 +256,7 @@ void ListScreen::onListPage(const ListPage& page)
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
         mItems[i].tip        = when;
-        mItems[i].centerFont = &poppins_medium_18;  // see kListTitleChars above
+        mItems[i].centerFont = &hack_regular_16;  // see kListTitleChars above
     }
 
     if (n == 0) {
