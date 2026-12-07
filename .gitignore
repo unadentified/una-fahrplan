@@ -21,11 +21,16 @@ __pycache__/
 # Secrets. Nothing in the tree needs one today, and the point is that there never has to
 # be a decision about it: the app takes no credentials, and the bridge reads what it
 # needs from the environment rather than from a file beside it.
-.env
-*.env
+# .env in every spelling. "*.env" only matches a name ENDING in .env, so .env.local
+# would walk through; the negation keeps the example file committable, since that is the
+# one .env other people are meant to read.
+.env*
+!.env.example
 *.pem
 *.key
-id_rsa*
+# Every private-key name, not just RSA: id_rsa* missed id_ed25519 and id_ecdsa, which is
+# what ssh-keygen writes by default now.
+id_*
 *credentials*.json
 *keys*.json
 
