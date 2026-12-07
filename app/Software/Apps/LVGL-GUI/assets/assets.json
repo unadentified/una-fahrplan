@@ -55,6 +55,11 @@
       "name": "img_mascot_bip",
       "file": "mascots/bip.png",
       "format": "A8"
+    },
+    {
+      "name": "img_support_qr",
+      "file": "support/freiheitsrechte.png",
+      "format": "A8"
     }
   ]
 }
