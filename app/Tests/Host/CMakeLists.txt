@@ -33,3 +33,13 @@ if(DEFINED ENV{UNA_SDK})
         $ENV{UNA_SDK}/Libs/Header
         $ENV{UNA_SDK}/Tests/Host/support)
 endif()
+
+# The snapshot builder emits the app's own message structs, which derive from
+# SDK::MessageBase, so it needs the SDK headers too - but no runtime, and no filesystem.
+add_executable(snapshot_test snapshot_test.cpp
+    ${LIBS_SOURCES}/Schedule.cpp
+    ${LIBS_SOURCES}/NowNext.cpp
+    ${LIBS_SOURCES}/SnapshotBuilder.cpp)
+target_include_directories(snapshot_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+    $ENV{UNA_SDK}/Libs/Header)
