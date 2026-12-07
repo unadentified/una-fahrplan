@@ -31,6 +31,8 @@ constexpr SDK::MessageType::Type REQUEST_DETAIL = 0x00000005;  // ask for one ta
 constexpr SDK::MessageType::Type SET_MASCOTS    = 0x00000006;  // the boot-screen mascots on/off
 constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one track
 constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the track list
+constexpr SDK::MessageType::Type SET_SAVED       = 0x00000009;  // mark a talk saved (or unsave it)
+constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the list walks
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -46,6 +48,34 @@ constexpr uint8_t kAllRooms = 255;
 // The track sentinel. Its own constant rather than reusing kAllRooms: the two filters
 // are independent, and one name for both invites a caller to set the wrong one.
 constexpr uint8_t kAllTracks = 255;
+
+// --- The list's view mode: which SET of talks the list walks ---
+//
+// Not a filter. The room and track filters narrow the programme; the mode chooses
+// between the programme and the wearer's own selection from it. Keeping them apart
+// matters, because they compose - the programme can be filtered by track AND the
+// wearer's day can be a separate view - and a single enum trying to be both would have
+// to decide what "all rooms" means for a saved talk.
+//
+// The mode is the SERVICE's, like the filters: it is what pages the list, and one copy
+// of it is one place to be wrong.
+constexpr uint8_t kListModeAll   = 0;  // the programme, in time order
+constexpr uint8_t kListModeSaved = 1;  // "my day": only the talks the wearer marked
+
+// The Detail's `index` when the talk exists but is not in the sequence the list is
+// currently walking - unsaving a talk while the list is showing only saved talks, which
+// is a thing the wearer can do on purpose. 65535 rather than 0: index 0 is a real talk,
+// and a screen that treated "not there" as "the first one" would show the wrong talk.
+constexpr uint16_t kNotInSequence = 0xFFFF;
+
+// A talk's own flags, wherever one is described (the list row, the detail screen).
+// The saved mark travels with the talk rather than as a separate set of indices: the
+// GUI then needs no copy of the wearer's set and cannot disagree with the service
+// about it, and a saved bit costs nothing - both messages already had a spare byte for
+// per-talk flags.
+enum TalkFlags : uint8_t {
+    ITEM_SAVED = 1 << 0,  // the wearer marked this talk to walk the day with
+};
 
 enum SnapshotFlags : uint8_t {
     FLAG_NOTHING_NOW      = 1 << 0,
@@ -135,6 +165,35 @@ struct SetTrack : public SDK::MessageBase {
     explicit SetTrack(uint8_t t) : SDK::MessageBase(SET_TRACK), track(t) {}
 };
 static_assert(sizeof(SetTrack) <= 216, "SetTrack exceeds the message pool");
+
+// GUI -> Service: mark one talk saved, or unmark it.
+//
+// Identified by its index in the SCHEDULE (its position in the file), not by its
+// position in the list the wearer is looking at. The list's numbering depends on the
+// filters and on the mode, so it moves - and it moves precisely when the wearer unsaves
+// the talk they are looking at, which would make the reply describe a different talk.
+// The schedule's own numbering is the talk's identity, and the Detail message carries it
+// back for exactly this echo.
+//
+// The desired STATE travels, not a "toggle": a message delivered twice then sets the
+// same value twice, where a toggle would undo itself.
+struct SetSaved : public SDK::MessageBase {
+    uint16_t talkIdx;
+    uint8_t  on;
+
+    SetSaved() : SDK::MessageBase(SET_SAVED), talkIdx(0), on(0) {}
+    SetSaved(uint16_t idx, uint8_t state)
+        : SDK::MessageBase(SET_SAVED), talkIdx(idx), on(state) {}
+};
+static_assert(sizeof(SetSaved) <= 216, "SetSaved exceeds the message pool");
+
+// GUI -> Service: which set the list should walk. See the mode constants above.
+struct SetListMode : public SDK::MessageBase {
+    uint8_t mode;
+
+    explicit SetListMode(uint8_t m) : SDK::MessageBase(SET_LIST_MODE), mode(m) {}
+};
+static_assert(sizeof(SetListMode) <= 216, "SetListMode exceeds the message pool");
 
 struct RequestList : public SDK::MessageBase {
     uint16_t first;  // index of the first talk to include
@@ -229,11 +288,13 @@ struct ListPage : public SDK::MessageBase {
     uint16_t total;   // how many talks the filter matches in total
     uint8_t  roomFilter;
     uint8_t  trackFilter;
+    uint8_t  mode;    // kListModeAll or kListModeSaved - which sequence this pages over
     uint8_t  count;   // items actually filled
     Item items[kListPageItems];
 
     ListPage() : SDK::MessageBase(LIST_PAGE), rev(0), first(0), total(0),
-                 roomFilter(kAllRooms), trackFilter(kAllTracks), count(0) {}
+                 roomFilter(kAllRooms), trackFilter(kAllTracks), mode(kListModeAll),
+                 count(0) {}
 };
 static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
 
@@ -246,6 +307,11 @@ static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
 struct Detail : public SDK::MessageBase {
     uint32_t rev;
     uint16_t index;    // filtered index this describes, so a stale reply is recognisable
+    // The talk's index in the SCHEDULE - its identity, where `index` above is only its
+    // current place in the list. The detail screen is where a talk is saved, and a save
+    // has to name the talk in a numbering that does not move when the saved set changes;
+    // this is that numbering, echoed straight back in SetSaved.
+    uint16_t talkIdx;
     uint16_t durMin;
     uint16_t whenMin;
     uint8_t  roomIdx;
@@ -262,8 +328,8 @@ struct Detail : public SDK::MessageBase {
     char     track[kTrackNameMax + 1];
 
     Detail()
-        : SDK::MessageBase(DETAIL), rev(0), index(0), durMin(0), whenMin(kWhenNone),
-          roomIdx(0), flags(0), day(0)
+        : SDK::MessageBase(DETAIL), rev(0), index(0), talkIdx(0), durMin(0),
+          whenMin(kWhenNone), roomIdx(0), flags(0), day(0)
     {
         title[0] = '\0';
         room[0]  = '\0';
