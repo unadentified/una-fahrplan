@@ -242,6 +242,10 @@ struct Detail : public SDK::MessageBase {
     uint8_t  flags;
     char     title[kTitleChars];   // the FULL title
     char     room[kRoomChars];     // the room's name, not its index
+    // The track the talk belongs to. It was in the schedule all along and never reached
+    // this screen, which is the only one with room to name it: the list row shows a time
+    // and a wrapped title, and the track is the same for every row when a filter is on.
+    char     track[kTrackNameMax + 1];
 
     Detail()
         : SDK::MessageBase(DETAIL), rev(0), index(0), durMin(0), whenMin(kWhenNone),
@@ -249,6 +253,7 @@ struct Detail : public SDK::MessageBase {
     {
         title[0] = '\0';
         room[0]  = '\0';
+        track[0] = '\0';
     }
 };
 static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");

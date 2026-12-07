@@ -52,6 +52,7 @@ private:
     lv_obj_t* mWhenLabel  = nullptr;  ///< the time, small, at the top
     lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
     lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
+    lv_obj_t* mTrackLabel = nullptr;  ///< the talk's track, in the app's track colour
     SDK::LVGL::Buttons* mButtons = nullptr;
 
     /// The filtered index this screen asked about, so an answer to a different question
