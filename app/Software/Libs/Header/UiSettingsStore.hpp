@@ -31,6 +31,10 @@ public:
 
     /// Bytes read at most. The file is a handful of lines; anything longer is not
     /// ours and is read as far as this, which the parser tolerates.
+    ///
+    /// 256 holds the worst case with room to spare: `mascots=on` (11) plus the saved
+    /// bitmask at its fixed 100 hex characters plus `saved=` and the newlines (~112) is
+    /// about 124 bytes, whatever the wearer has saved.
     static constexpr std::size_t kMaxBytes = 256;
 
 private:
