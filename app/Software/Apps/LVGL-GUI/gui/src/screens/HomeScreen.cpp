@@ -17,6 +17,8 @@
 #include "gui/Palette.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
+#include "RelativeTime.hpp"
+
 namespace Draw   = SDK::LVGL::Draw;
 namespace Color  = SDK::GUI::Color;
 namespace Btn    = SDK::GUI::Button;
@@ -216,8 +218,11 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
             std::snprintf(mTitleBuf, sizeof mTitleBuf, "%s", snap.nextTitle);
             std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", snap.nextRoom);
             if (snap.startsInMin > 0) {
-                std::snprintf(mTimeBuf, sizeof mTimeBuf, "in %u min",
-                              static_cast<unsigned>(snap.startsInMin));
+                // The ladder, not raw minutes. A programme opened before the conference
+                // starts is DAYS away, and printing that as a plain count gave
+                // "in 28273 min" - see RelativeTime.hpp.
+                fahrplan::formatAhead(mTimeBuf, sizeof mTimeBuf,
+                                      static_cast<uint32_t>(snap.startsInMin));
             } else {
                 std::snprintf(mTimeBuf, sizeof mTimeBuf, "starting now");
             }
