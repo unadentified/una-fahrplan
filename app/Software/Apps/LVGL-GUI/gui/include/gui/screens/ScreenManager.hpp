@@ -19,8 +19,9 @@ class Model;
 class Screen;
 
 enum class ScreenId : uint8_t {
-    Home,  ///< what is on now, and what is next
-    List,  ///< the upcoming talks
+    Home,    ///< what is on now, and what is next
+    List,    ///< the upcoming talks
+    Detail,  ///< one talk in full: the title the list row cannot hold
 };
 
 class ScreenManager

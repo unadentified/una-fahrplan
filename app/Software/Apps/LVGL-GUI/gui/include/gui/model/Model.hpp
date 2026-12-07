@@ -56,11 +56,30 @@ public:
     const fahrplan::Message::Status&   status() const { return mStatus; }
     bool haveSnapshot() const { return mHaveSnapshot; }
 
+    /// The last full description the service sent, for the detail screen. `haveDetail()`
+    /// is false until one arrives, and again if the request turned out to be past the end
+    /// of the schedule - so the screen can tell "not yet" from "no such talk".
+    const fahrplan::Message::Detail& detail() const { return mDetail; }
+    bool haveDetail() const { return mHaveDetail; }
+
+    /**
+     * @brief Which item of the held list page the detail screen should show.
+     *
+     * Held here rather than passed to the detail screen's constructor: screens are
+     * created by the manager's switch, which knows a ScreenId and nothing else, and
+     * widening that would put list state into the screen plumbing. The list sets
+     * this as it hands over; the detail reads it.
+     */
+    uint16_t selected() const { return mSelected; }
+    void setSelected(uint16_t idx) { mSelected = idx; }
+
     // --- Commands to the service ---
     void requestState();
     void reload();
     void setRoom(uint8_t room);
     void requestList(uint16_t first);
+    /// Ask the service to describe one talk in full, by filtered index.
+    void requestDetail(uint16_t index);
 
     void handleKeyEvent(uint8_t key);
 
@@ -81,6 +100,8 @@ private:
     fahrplan::Message::Snapshot mSnapshot {};
     fahrplan::Message::ListPage mListPage {};
     fahrplan::Message::Status   mStatus {};
+    fahrplan::Message::Detail   mDetail {};
+    bool                        mHaveDetail = false;
 
     // Per-domain high-water marks. A snapshot older than what we already have is
     // dropped rather than drawn.
@@ -89,6 +110,9 @@ private:
     uint32_t mStatusRev   = 0;
 
     bool mHaveSnapshot = false;
+
+    /// Item of the held page the detail screen shows. See selected().
+    uint16_t mSelected = 0;
 };
 
 #endif // MODEL_HPP

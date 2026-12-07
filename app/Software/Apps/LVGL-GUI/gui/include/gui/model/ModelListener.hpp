@@ -21,6 +21,7 @@ namespace Message {
 struct Snapshot;
 struct ListPage;
 struct Status;
+struct Detail;
 }  // namespace Message
 }  // namespace fahrplan
 
@@ -36,6 +37,8 @@ public:
     virtual void onSnapshot(const fahrplan::Message::Snapshot&) {}
     virtual void onListPage(const fahrplan::Message::ListPage&) {}
     virtual void onStatus(const fahrplan::Message::Status&) {}
+    /// One talk in full. Empty (title[0] == '\0') when the request was past the end.
+    virtual void onDetail(const fahrplan::Message::Detail&) {}
 
 protected:
     Model* model;
