@@ -69,6 +69,10 @@ set(GUI_INCLUDE_DIRS
 )
 set(GUI_COMPILE_DEFINITIONS
     ${UNA_SDK_DEFINES_GUI_LVGL}
+    # The About screen prints the build's version, and only the service side was being
+    # given the define. Without it here the GUI falls back to its own hardcoded value
+    # and the two halves of one build can disagree about what it is.
+    BUILD_VERSION="${BUILD_VERSION}"
 )
 # LVGL's software renderer recurses deeper than TouchGFX; give the GUI task
 # more stack than the 10 KB default.
