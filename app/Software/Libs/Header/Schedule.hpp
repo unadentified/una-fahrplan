@@ -1,0 +1,124 @@
+// The compact schedule the bridge writes and the watch reads.
+//
+// WHY A CUSTOM TEXT FORMAT AND NOT JSON
+// -------------------------------------
+// The bridge has Python's json and a real timezone database; the watch has neither.
+// Two consequences shaped this format:
+//
+//  1. **Times are epoch seconds, not "HH:MM".** The feed publishes local wall-clock
+//     times with no offset (`start: "11:30"`, timezone given once for the whole
+//     conference). Resolving that to an absolute instant needs a tz database and DST
+//     rules, which the watch does not have and cannot afford. So the bridge does it,
+//     and the watch only ever compares integers. This also makes "now" a subtraction
+//     instead of a calendar problem.
+//
+//  2. **Line-oriented text, one record per line.** Parsing is then a tokeniser with
+//     no recursion, no allocation and no failure mode where a truncated file yields
+//     plausible garbage: a partial final line simply fails to parse and is dropped.
+//     JSON would need a streaming parser and a heap budget on a device where both
+//     are scarce.
+//
+// FORMAT v1 (LF-separated; `#` starts a comment; unknown record types are ignored,
+// so a newer bridge can add fields without breaking an older watch)
+//
+//     FAHRPLAN 1
+//     CONF <acronym> <startEpoch> <endEpoch> <tzName>
+//     ROOM <index> <name>
+//     TRACK <index> <name>
+//     TALK <startEpoch> <durationMin> <roomIdx> <trackIdx> <code> <title>
+//
+// The final field on ROOM/TRACK/TALK is the remainder of the line, so names and
+// titles may contain spaces. Indexes are explicit rather than positional because the
+// talk lines need to reference rooms that were declared earlier in the file.
+
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "Limits.hpp"
+
+namespace fahrplan {
+
+struct Talk {
+    int64_t startEpoch = 0;    // seconds since the Unix epoch, UTC
+    uint16_t durationMin = 0;  // whole minutes
+    int16_t roomIdx = -1;      // index into rooms(), or -1
+    int16_t trackIdx = -1;     // index into tracks(), or -1
+    char code[kCodeMax + 1] = {0};
+    char title[kTitleMax + 1] = {0};
+
+    int64_t endEpoch() const { return startEpoch + static_cast<int64_t>(durationMin) * 60; }
+
+    // True when `epoch` falls inside this talk's half-open interval [start, end).
+    //
+    // The end is EXCLUSIVE so that two back-to-back talks are never both "current";
+    // that is the whole reason for writing it this way rather than with <=.
+    //
+    // A zero-length talk (a missing or junk duration in the feed) is treated as an
+    // instant at its start, because the alternative - never current, for any value of
+    // `epoch` - would make it invisible on the watch after it had been listed.
+    bool coversEpoch(int64_t epoch) const {
+        if (durationMin == 0) return epoch == startEpoch;
+        return epoch >= startEpoch && epoch < endEpoch();
+    }
+};
+
+struct Conference {
+    char acronym[kAcronymMax + 1] = {0};
+    char tzName[kTzNameMax + 1] = {0};
+    int64_t startEpoch = 0;
+    int64_t endEpoch = 0;
+    bool present = false;  // a CONF line was seen
+};
+
+class Schedule {
+public:
+    // Parses `data` (length `len`, need not be NUL-terminated). Returns true when a
+    // usable schedule was read; `errors()` then reports how many lines were rejected
+    // without making the whole parse fail, because losing one talk is better than
+    // showing nothing.
+    bool parse(const char* data, std::size_t len);
+
+    void clear();
+
+    int talkCount() const { return talkCount_; }
+    const Talk& talk(int i) const { return talks_[i]; }
+    // Index of the soonest talk starting at or after `fromIndex`'s start, or -1.
+    int talkIndexAfter(int64_t epoch) const;
+
+    int roomCount() const { return roomCount_; }
+    const char* roomName(int i) const {
+        return (i >= 0 && i < roomCount_) ? rooms_[i] : "";
+    }
+    int trackCount() const { return trackCount_; }
+    const char* trackName(int i) const {
+        return (i >= 0 && i < trackCount_) ? tracks_[i] : "";
+    }
+
+    const Conference& conference() const { return conf_; }
+
+    int errors() const { return errors_; }
+    bool truncated() const { return truncated_; }
+
+    // True once anything usable is loaded.
+    bool loaded() const { return talkCount_ > 0 || conf_.present; }
+
+private:
+    bool parseTalk(char* rest);
+    bool parseRoom(char* rest);
+    bool parseTrack(char* rest);
+    bool parseConf(char* rest);
+
+    Conference conf_;
+    Talk talks_[kMaxTalks];
+    int talkCount_ = 0;
+    char rooms_[kMaxRooms][kRoomNameMax + 1] = {{0}};
+    int roomCount_ = 0;
+    char tracks_[kMaxTracks][kTrackNameMax + 1] = {{0}};
+    int trackCount_ = 0;
+    int errors_ = 0;
+    bool truncated_ = false;
+};
+
+}  // namespace fahrplan

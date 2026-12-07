@@ -1,0 +1,56 @@
+// "What's on now, and what's next?" - the two questions the watch exists to answer.
+//
+// All integer arithmetic on epoch seconds: the bridge already resolved wall-clock
+// times to absolute instants, so nothing here needs a calendar or a timezone.
+//
+// The parallel-tracks problem. A congress runs several rooms at once, so "what is
+// on" is not a single answer. The app therefore carries a room filter: the user
+// picks the room they care about (persisted in settings, defaulting to the first),
+// and now/next are computed within it. With no filter the same functions report how
+// many talks are running, which is what a "3 talks on now" line needs.
+
+#pragma once
+
+#include <cstdint>
+
+#include "Schedule.hpp"
+
+namespace fahrplan {
+
+struct NowNext {
+    // Indexes into the Schedule, or -1 for "nothing".
+    int current = -1;
+    int next = -1;
+
+    // Progress through the current talk, 0-100. A zero-length talk reads as 100.
+    int progressPct = 0;
+    // Whole minutes remaining in the current talk, rounded up.
+    int remainingMin = 0;
+    // Whole minutes until `next` starts, rounded up. Negative once it has started.
+    int startsInMin = 0;
+    // How many talks the filter admits that are running right now.
+    int runningNow = 0;
+
+    bool empty = false;             // no talks at all
+    bool beforeConference = false;  // now is before the conference window
+    bool conferenceOver = false;    // now is at or after the window's end
+    bool nothingNow = false;        // a gap between talks
+
+    bool hasCurrent() const { return current >= 0; }
+    bool hasNext() const { return next >= 0; }
+};
+
+// `roomFilter` is a room index, or -1 for "any room".
+NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilter = -1);
+
+// Index of the first talk (in file order, which the bridge writes in start order)
+// that has not finished by `nowEpoch`, admitted by the filter. -1 when there is
+// none. The GUI's list uses this to decide where to start.
+int firstUnfinished(const Schedule& schedule, int64_t nowEpoch, int roomFilter = -1);
+
+// Formats a minute count as "in 5 min" / "in 1 h 5 min" / "now". Writes at most
+// `cap` bytes including the NUL. Kept here, next to the maths it describes, so the
+// rounding rule lives in one place.
+void formatUntil(int minutes, char* out, int cap);
+
+}  // namespace fahrplan
