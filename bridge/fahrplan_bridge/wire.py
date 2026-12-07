@@ -106,6 +106,22 @@ def _fold_title(text: str) -> str:
     return "".join(ch if 0x20 <= ord(ch) <= 0x7E else "?" for ch in out)
 
 
+#: The longest speaker string a PERSON line carries. Three names joined still fit; the
+#: point is a ceiling on the feed, not a design target - the watch draws a name, not a CV.
+kSpeakersMax = 64
+
+
+def _speakers(talk: Talk) -> str:
+    """A talk's speakers as one display string, or "" when it names none.
+
+    `Talk.persons` is already display names: schedule.py takes `public_name` (falling
+    back to `name`) from each entry and never the biography - which in the repo's own
+    38C3 fixture runs to 4,436 characters for a single speaker.
+    """
+    joined = ", ".join(n for n in (_one_line(p) for p in talk.persons) if n)
+    return joined[:kSpeakersMax].rstrip()
+
+
 def _one_line(text: str) -> str:
     """Collapse whitespace, then fold: the record format is line-oriented and the title
     is the remainder of its line, so an embedded newline would forge a record.
@@ -166,5 +182,14 @@ def emit(schedule: Schedule) -> str:
         shown = _display(talk.start)
         if shown:
             lines.append(f"WHEN {i} {shown}")
+
+    # The speakers, on their own record type for the same reason as WHEN: a watch that
+    # predates this line ignores it rather than misreading a title - and a name folded
+    # into a TALK field would be exactly as invisible when it went wrong. The index
+    # refers to the talk's position in the TALK sequence above, as WHEN's does.
+    for i, talk in enumerate(kept):
+        names = _speakers(talk)
+        if names:
+            lines.append(f"PERSON {i} {names}")
 
     return "\n".join(lines) + "\n"

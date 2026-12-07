@@ -27,6 +27,13 @@
 //     TRACK <index> <name>
 //     TALK <startEpoch> <durationMin> <roomIdx> <trackIdx> <code> <title>
 //     WHEN <talkIndex> <HH:MM>
+//     PERSON <talkIndex> <names>
+//
+// WHEN and PERSON are separate record types rather than fields on TALK for one reason:
+// "unknown record types are ignored" is a promise about RECORDS, not about fields. A
+// watch that predates them skips these lines; a watch that met an unrecognised seventh
+// TALK field would swallow it into the title, which is the string nobody would notice
+// was wrong. Both index the talk's position in the TALK sequence.
 //
 // The final field on ROOM/TRACK/TALK is the remainder of the line, so names and
 // titles may contain spaces. Indexes are explicit rather than positional because the
