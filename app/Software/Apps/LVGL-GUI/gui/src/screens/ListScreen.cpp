@@ -411,13 +411,21 @@ void ListScreen::onListPage(const ListPage& page)
         if (savedMode) {
             // An empty day is not a sync fault and not an empty programme: the schedule
             // loaded and the wearer has not picked anything yet. So it says WHICH of those
-            // it is, and the tip says how to change it - the one moment the app can teach
+            // it is, and the hint says how to change it - the one moment the app can teach
             // the save without a manual is the moment there is nothing to save yet.
+            //
+            // Style::Tip, not Simple, and that is a real distinction rather than a detail:
+            // Simple draws the text ALONE, so the hint set below it was never rendered -
+            // an empty view that explained nothing, caught by the render review after the
+            // code read as though it did. Tip is the style that draws a second line, and
+            // it is the same one the rows use for their time, so the hint lands where a
+            // row's time does with no new geometry.
+            mItems[0].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
             std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_regular_16;
             std::snprintf(mWhens[0], sizeof mWhens[0], "R1 saves a talk");
-            mItems[0].tip = mWhens[0];
+            mItems[0].tip        = mWhens[0];
         } else if (mTotal == 0 && trackName != nullptr) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
             // filter excluded all of it, so "Nothing yet" would send the wearer looking
