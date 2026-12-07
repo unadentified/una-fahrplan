@@ -48,6 +48,7 @@ Service::Service(SDK::Kernel& kernel)
     , mGUIStarted(false)
     , mRoomFilter(fahrplan::Message::kAllRooms)
     , mTrackFilter(fahrplan::Message::kAllTracks)
+    , mListMode(fahrplan::Message::kListModeAll)
     , mLastStatusPushed(0xFF)
     , mStatusPushed(false)
 {
@@ -143,6 +144,33 @@ void Service::run()
                     // See pushTracks() for why.
                     pushTracks();
                     break;
+
+                case fahrplan::Message::SET_LIST_MODE:
+                    // Nothing is pushed here: the mode is what the NEXT page is built
+                    // from, and the GUI asks for one as it opens the list. Pushing a
+                    // page of our own would race the request the screen is already
+                    // sending, and the loser would be whichever arrived second.
+                    mListMode = static_cast<fahrplan::Message::SetListMode*>(msg)->mode;
+                    LOG_INFO("list mode now %u\n", static_cast<unsigned>(mListMode));
+                    break;
+
+                case fahrplan::Message::SET_SAVED: {
+                    const auto* saved = static_cast<fahrplan::Message::SetSaved*>(msg);
+                    mUi.setSaved(saved->talkIdx, saved->on != 0);
+                    // Write it first, then report it. The write is what makes the mark
+                    // survive the app being closed; a failure there is logged rather
+                    // than shown, because the mark still works for this session and
+                    // refusing to save would be a worse trade than losing it later.
+                    if (!mUiStore.save(mKernel.fs, mUi)) {
+                        LOG_WARNING("could not save the preferences\n");
+                    }
+                    LOG_INFO("talk %u %s (day now holds %d)\n",
+                             static_cast<unsigned>(saved->talkIdx),
+                             saved->on ? "saved" : "unsaved",
+                             mUi.savedCount());
+                    pushDetailAt(saved->talkIdx);
+                    break;
+                }
 
                 case fahrplan::Message::REQUEST_LIST:
                     pushListPage(static_cast<fahrplan::Message::RequestList*>(msg)->first);
@@ -281,7 +309,7 @@ void Service::pushListPage(uint16_t first)
         return;
     }
 
-    buildListPage(mStore.schedule(), mRoomFilter, mTrackFilter, first, mRev, *msg);
+    buildListPage(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, first, mRev, *msg);
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
 }
@@ -297,8 +325,29 @@ void Service::pushDetail(uint16_t index)
     // The builder returns false past the end of the filtered schedule, and leaves the
     // message empty. Sending that is deliberate: the screen asked about a row it was
     // showing, and an empty answer tells it so, where silence would leave it waiting.
-    if (!buildDetail(mStore.schedule(), mRoomFilter, mTrackFilter, index, mRev, *msg)) {
+    if (!buildDetail(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, index, mRev, *msg)) {
         LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
+    }
+
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+}
+
+void Service::pushDetailAt(uint16_t talkIdx)
+{
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Detail>();
+    if (msg == nullptr) {
+        LOG_WARNING("message pool exhausted; detail not sent\n");
+        return;
+    }
+
+    // The reply says where the talk now sits (`index`), which may be nowhere - unsaving
+    // the talk the wearer is looking at, while the list walks only saved talks, is a
+    // thing they can do on purpose. See kNotInSequence.
+    if (!buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
+                       talkIdx, mRev, *msg)) {
+        LOG_INFO("detail request for a talk that is not in the schedule (%u)\n",
+                 static_cast<unsigned>(talkIdx));
     }
 
     mKernel.comm.sendMessage(msg);
