@@ -16,6 +16,7 @@
 
 #include "gui/Assets.hpp"
 #include "gui/Palette.hpp"
+#include "gui/TextFit.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
 namespace Draw  = SDK::LVGL::Draw;
@@ -39,11 +40,14 @@ namespace {
 constexpr int32_t kTitleBudget = 200;
 constexpr int32_t kCharPx = 10;   // rounded up from 9.6: better to break a little early
 
-/// How much of a tip line is visible. The tip is centred in the wheel's 240 px label, but
-/// the selection band only leaves about 205-216 px inside the circle at that height, and
-/// Hack Italic 14 advances roughly 8.4 px per character - so ~24 characters before the
-/// ends of the line slide under the bezel.
-constexpr int kTipChars = 24;
+// The track header, drawn above the wheel. At y=36 the glass spans x=52..188, so a 140 px
+// box centred at x=120 leaves a real margin; Hack Italic 14 advances ~8.4 px/char, so the
+// budget is 16 characters. Measured, the wheel never draws the row above its lens, so this
+// band is free - see mTrackLabel.
+constexpr lv_coord_t kTrackX     = 50;
+constexpr lv_coord_t kTrackY     = 36;
+constexpr lv_coord_t kTrackW     = 140;
+constexpr int        kTrackChars = 16;
 
 void wrapTitle(char* dst, std::size_t cap, const char* src)
 {
@@ -154,6 +158,15 @@ void ListScreen::build()
     // Inset hard: at y=208 the circle only leaves about x=62..178.
     mStatusLabel = Draw::label(mRoot, &hack_regular_16, "", 62, 208, 116,
                                LV_TEXT_ALIGN_CENTER, Palette::kAlert);
+
+    // The active filter, stated above the wheel. Green is the app's "in force" colour -
+    // the picker marks its active row with it - and the teal lens stays what it always
+    // was, the CURSOR. One highlight cannot mean both, so they are separate channels.
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
+                              LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
+
+    // The header measures at the face it draws with, so a "fits" answer is the real one.
+    mFit.init(mRoot, &hack_italic_14);
 }
 
 const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
@@ -367,18 +380,11 @@ void ListScreen::onListPage(const ListPage& page)
         wrapTitle(mTexts[i], sizeof mTexts[i], it.title);
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
-        mItems[i].itemTip    = when;  // unselected rows keep the bare time
+        mItems[i].tip        = when;
         mItems[i].centerFont = &hack_regular_16;  // see kListTitleChars above
-
-        // Only the SELECTED row carries the filter. Repeating it on every row would be
-        // noise, and the wheel reads itemTip for the rows either side of the lens.
-        const int room = kTipChars - static_cast<int>(std::strlen(when)) - 3;
-        if (trackName != nullptr && trackName[0] != '\0' && room > 3) {
-            std::snprintf(mTips[i], sizeof mTips[i], "%s - %.*s", when, room, trackName);
-            mItems[i].tip = mTips[i];
-        } else {
-            mItems[i].tip = when;
-        }
+        // No filter in the tip: mTrackLabel above the wheel states it once, for every row
+        // and for the whole time the filter is on. Carrying it here as well was the first
+        // attempt, and it read as a duplicate the moment the header existed.
     }
 
     if (n == 0) {
@@ -412,6 +418,8 @@ void ListScreen::onListPage(const ListPage& page)
     }
     mMenu->select(static_cast<uint16_t>(mWantIndex));
     mWantIndex = 0;
+
+    showTrackFilter();
 }
 
 void ListScreen::onStatus(const fahrplan::Message::Status& st)
@@ -424,6 +432,28 @@ void ListScreen::onStatus(const fahrplan::Message::Status& st)
     lv_label_set_text(mStatusLabel, mStatusBuf);
 }
 
+void ListScreen::showTrackFilter()
+{
+    if (mTrackLabel == nullptr) {
+        return;
+    }
+
+    // The filter the SERVICE has confirmed, not what this page happened to hold. The two
+    // can differ for a moment after a pick, and the header has to end up agreeing with
+    // what the list is actually showing, whichever message lands last.
+    const uint8_t filter = mModel.trackFilter();
+    if (filter == fahrplan::Message::kAllTracks) {
+        lv_label_set_text(mTrackLabel, "");
+        return;
+    }
+
+    // Fitted to the box by the font itself, so a long track name ellipsises rather than
+    // being clipped mid-glyph - a count of characters is not a width on this display.
+    char buf[kTrackW];
+    mFit.fit(buf, sizeof buf, mModel.trackName(filter), kTrackW);
+    lv_label_set_text(mTrackLabel, buf);
+}
+
 void ListScreen::rebuild()
 {
     // The wheel keeps a pointer to mItems and re-renders its slots from it, so a
@@ -433,6 +463,7 @@ void ListScreen::rebuild()
         ensureMenu();
         mMenu->refresh();
     }
+    showTrackFilter();   // the filter can change without the page changing
 }
 
 void ListScreen::requestAround(uint16_t filteredIndex)

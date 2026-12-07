@@ -68,9 +68,6 @@ void fitName(char* dst, std::size_t cap, const char* src, int chars = 17)
 }
 const char* kLoadingText = "Loading tracks";
 
-/// Appended to the row that is the ACTIVE filter, to tell it apart from the cursor.
-const char* kActiveMark = " *";
-
 }  // namespace
 
 const Wheel::Fonts& FilterScreen::fonts()
@@ -131,6 +128,13 @@ void FilterScreen::ensureMenu()
     mMenu.reset();
     mMenuCount = rows;
     mMenu.reset(new Wheel(mWheelHost, mItems, rows, fonts()));
+
+    // The SDK's own lens is Color::TEAL_DARK, which renders #005555 - 2.43:1 on black, i.e.
+    // under the 3:1 floor, so the cursor row barely separates from the panel. The list had
+    // this fixed and the picker never did, which is why the two wheels drew different
+    // colours. 40C3 teal is 7.33:1.
+    mMenu->setBackground(Palette::kNow);
+    mMenu->setCircular(false);
 }
 
 void FilterScreen::rebuild()
@@ -156,12 +160,25 @@ void FilterScreen::rebuild()
         mTexts[r][0] = '\0';
     }
 
+    // The header states what is IN FORCE. Set here rather than in build(): the filter
+    // changes while the screen is alive, and this is the one fact the lens cannot carry -
+    // the lens is the CURSOR. It also cannot scroll away, which the old per-row " *" could:
+    // once the cursor moved off the active row, nothing on screen said what was set.
+    {
+        char head[48];
+        if (!mModel.haveTracks() || active == fahrplan::Message::kAllTracks) {
+            std::snprintf(head, sizeof head, "%s", kAllText);
+        } else {
+            fitName(head, sizeof head, mModel.trackName(active), 16);
+        }
+        lv_label_set_text(mTitle, head);
+    }
+
     if (!mModel.haveTracks()) {
         std::snprintf(mTexts[0], sizeof mTexts[0], "%s", kLoadingText);
         mItems[0].text = mTexts[0];
     } else {
-        std::snprintf(mTexts[kAllRow], sizeof mTexts[kAllRow], "%s%s",
-                      kAllText, (active == fahrplan::Message::kAllTracks) ? kActiveMark : "");
+        std::snprintf(mTexts[kAllRow], sizeof mTexts[kAllRow], "%s", kAllText);
         mItems[kAllRow].text = mTexts[kAllRow];
 
         const int n = mModel.trackCount();
@@ -170,14 +187,9 @@ void FilterScreen::rebuild()
             if (row >= kMaxRows) {
                 break;
             }
-            // The mark is appended to the fitted name, so the name gets two characters less
-            // when it is the active row - otherwise " *" would push the line back out past
-            // the glass and be clipped itself.
-            const bool isActive = (active == static_cast<uint8_t>(i));
-            char       name[64];
-            fitName(name, sizeof name, mModel.trackName(i), isActive ? 15 : 17);
-            std::snprintf(mTexts[row], sizeof mTexts[row], "%s%s",
-                          name, isActive ? kActiveMark : "");
+            // No per-row marker: the header above says what is in force, and a row that
+            // carried it too would be a second place to keep in step.
+            fitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i), 17);
             mItems[row].text = mTexts[row];
         }
     }
@@ -192,8 +204,11 @@ void FilterScreen::build()
 {
     Draw::applyScreen(mRoot);
 
-    mTitle = Draw::label(mRoot, &jersey10_24, "TRACKS", kTitleX, kTitleY, kTitleW,
-                         LV_TEXT_ALIGN_CENTER, Palette::kText);
+    // The header states what is IN FORCE - the one fact a picker must not make the wearer
+    // infer from the highlight, because the lens is the CURSOR and moves as they scroll.
+    // It replaces the old static "TRACKS" title, which said nothing the arcs do not.
+    mTitle = Draw::label(mRoot, &hack_italic_14, "TRACKS", kTitleX, kTitleY, kTitleW,
+                         LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
     // The wheel goes into a host created BEFORE the hint: LVGL draws a parent's children
     // in creation order, so a wheel built later would be painted over the hint. The host
@@ -204,12 +219,13 @@ void FilterScreen::build()
     lv_obj_set_size(mWheelHost, LV_PCT(100), LV_PCT(100));
     lv_obj_clear_flag(mWheelHost, LV_OBJ_FLAG_SCROLLABLE);
 
-    // Short enough to sit inside the glass. The label is 180 px wide, but at y=194 the
-    // CIRCLE only leaves ~157 px, and Hack Italic 14 advances ~8.4 px/char - so the first
-    // version, "L1/L2 scroll   R1 pick   R2 back" (32 chars, ~270 px), was clipped to
-    // "...R2 b" at both ends in the render. R2 is "back" on every screen in this app, so
-    // the two actions that need naming are the pick and the scroll.
-    mHint = Draw::label(mRoot, &hack_italic_14, "L1/L2 scroll  R1 pick",
+    // Sized to the GLASS, not to the label box. The script reports the previous hint,
+    // "L1/L2 scroll  R1 pick" (21 chars, ~176 px), as ink at x=37..202 - and at y=196..206
+    // the circle only spans x=48..192, so both ends were under the bezel. Hack Italic 14
+    // advances ~8.4 px/char, so 14 characters (~118 px, x=61..179) leaves a real margin.
+    // R2 is "back" on every screen in this app, so the two actions worth naming are the
+    // scroll and the pick.
+    mHint = Draw::label(mRoot, &hack_italic_14, "L1/L2 scroll",
                         kHintX, kHintY, kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);

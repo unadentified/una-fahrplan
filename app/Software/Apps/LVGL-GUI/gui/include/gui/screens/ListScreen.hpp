@@ -19,6 +19,7 @@
 
 #include "gui/screens/Screen.hpp"
 #include "gui/model/ModelListener.hpp"
+#include "gui/TextFit.hpp"
 
 
 #include "SDK/GUI/LVGL/Buttons.hpp"
@@ -56,6 +57,11 @@ private:
     /// The faces the wheel draws with (file scope would be a static-init order risk).
     static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
+    /// Name the active track filter at the top of the panel, or clear the line when there
+    /// is none. Called from both paths a page can arrive by, because the filter can change
+    /// without the page changing.
+    void showTrackFilter();
+
     // One WheelMenu slot per item on the page. Two extra slots hold the "loading"
     // and "nothing here" entries, which are pages of one item rather than special
     // cases in the drawing code.
@@ -69,10 +75,6 @@ private:
     // and the hint rendered as whatever the freed bytes happened to hold - the same
     // garbage every run, which is exactly what made it look like it worked.
     char mWhens[kMaxItems][16] {};
-    // The tip the SELECTED row draws. Separate from mWhens because the wheel reads
-    // `itemTip` for an unselected row and `tip` for the selected one - so two strings are
-    // needed to say different things, and only the selected row names the active filter.
-    char mTips[kMaxItems][32] {};
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
     // The wheel is built into a host created in build(), BEFORE the button arcs and
     // the status line. LVGL draws a parent's children in creation order, so a wheel
@@ -84,6 +86,16 @@ private:
     int16_t   mWantIndex = 0;  ///< item to land on when the next page arrives
     SDK::LVGL::Buttons* mButtons = nullptr;
     lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle
+    /// The active track filter, named at the TOP of the panel when one is set.
+    ///
+    /// That band is free, and it took a render to establish: the wheel draws its lens and
+    /// the row BELOW it, and never the row above - measured, the interior y=12..86 carries
+    /// only the two button arcs. So the one place a filter can be stated without covering
+    /// a row is above the lens, which the brief for this screen had wrongly ruled out.
+    lv_obj_t* mTrackLabel = nullptr;
+    /// Measures with the font itself rather than counting characters: on this display a
+    /// count is simply wrong (see TextFit.hpp), and the track names are long.
+    gui::TextFit mFit;
 
     char mStatusBuf[64] {};
     uint16_t mItemCount   = 0;  ///< items shown from the current page
