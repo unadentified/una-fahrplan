@@ -21,11 +21,14 @@ __pycache__/
 # Secrets. Nothing in the tree needs one today, and the point is that there never has to
 # be a decision about it: the app takes no credentials, and the bridge reads what it
 # needs from the environment rather than from a file beside it.
-# .env in every spelling. "*.env" only matches a name ENDING in .env, so .env.local
-# would walk through; the negation keeps the example file committable, since that is the
-# one .env other people are meant to read.
+# .env in every spelling, and that takes BOTH rules: ".env*" catches the dotted forms
+# (.env.local) and "*.env" the named ones (prod.env). Neither alone covers both - a
+# check-ignore pass over a clean worktree is what showed it. The negation keeps the
+# example file committable: it is the one .env other people are meant to read.
 .env*
+*.env
 !.env.example
+*secret*
 *.pem
 *.key
 # Every private-key name, not just RSA: id_rsa* missed id_ed25519 and id_ecdsa, which is
