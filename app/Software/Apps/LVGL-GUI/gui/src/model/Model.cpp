@@ -65,6 +65,7 @@ void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail&
     // until it is named, and the detail screen then showed an empty track line while the
     // service had sent the name. Third time in this file - name every field.
     std::memcpy(dst.track, src.track, sizeof dst.track);
+    dst.day = src.day;
 }
 
 void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::ListPage& src)

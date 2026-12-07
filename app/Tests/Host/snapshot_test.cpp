@@ -382,6 +382,33 @@ TEST(snapshotTrack, both_axes_combine)
     EXPECT_TRUE(strcmp(page.items[0].title, "Opening Keynote") == 0);
 }
 
+TEST(snapshotTrack, the_detail_carries_the_day_and_the_track)
+{
+    // A multi-day programme: the bridge sends DAY, and the detail must carry both it and
+    // the track, or the screen shows a time of day with nothing saying which of four days
+    // it means. Both fields were added to Detail and both were dropped by copyDetail on
+    // arrival - this pins the message side of that.
+    const char* doc =
+        "FAHRPLAN 1\n"
+        "CONF 38C3 1000 99000 Europe/Berlin\n"
+        "ROOM 0 Saal 1\n"
+        "TRACK 0 CCC\n"
+        "TALK 2000 60 0 0 ABC Opening Keynote\n"
+        "TALK 90000 60 0 0 DEF Second Day Talk\n"
+        "DAY 0 1\n"
+        "DAY 1 2\n";
+    Schedule s;
+    s.parse(doc, std::strlen(doc));
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_EQ(d.day, 1);
+    EXPECT_TRUE(strcmp(d.track, "CCC") == 0);
+
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 1, 1, d));
+    EXPECT_EQ(d.day, 2);
+}
+
 // The page has to STATE its filter, not only apply it.
 //
 // This is the assertion the others could not make. Every count above was already right

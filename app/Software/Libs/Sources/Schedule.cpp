@@ -286,6 +286,29 @@ bool Schedule::parseWhen(char* rest) {
     return true;
 }
 
+bool Schedule::parseDay(char* rest) {
+    char* cursor = rest;
+    const char* idxTok  = nextToken(&cursor);
+    const char* dayTok  = nextToken(&cursor);
+
+    int idx = -1;
+    if (!parseInt(idxTok, &idx) || idx < 0 || idx >= talkCount_) {
+        ++errors_;
+        return false;
+    }
+
+    // 1-based and small: a conference with more than 99 days is not a conference, and a 0
+    // or a negative would mean "unknown", which the Talk struct already uses for empty.
+    int day = 0;
+    if (!parseInt(dayTok, &day) || day < 1 || day > 99) {
+        ++errors_;
+        return false;
+    }
+
+    talks_[idx].day = static_cast<uint8_t>(day);
+    return true;
+}
+
 bool Schedule::parse(const char* data, std::size_t len) {
     clear();
     if (data == nullptr || len == 0) return false;
@@ -333,6 +356,7 @@ bool Schedule::parse(const char* data, std::size_t len) {
         else if (std::strcmp(kind, "TRACK") == 0) parseTrack(cursor);
         else if (std::strcmp(kind, "TALK") == 0) parseTalk(cursor);
         else if (std::strcmp(kind, "WHEN") == 0) parseWhen(cursor);
+        else if (std::strcmp(kind, "DAY") == 0) parseDay(cursor);
         // Anything else is ignored, so a newer bridge can add records freely.
     }
 

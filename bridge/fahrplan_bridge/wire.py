@@ -167,4 +167,18 @@ def emit(schedule: Schedule) -> str:
         if shown:
             lines.append(f"WHEN {i} {shown}")
 
+    # The conference DAY each talk falls on, 1-based, in its own record for the same
+    # reason `WHEN` is one: a seventh field on TALK would be swallowed into the title by
+    # an older reader, whereas an unknown RECORD is ignored and that is the right
+    # treatment. On a four-day conference "11:30" alone cannot say which day it means,
+    # and the watch cannot derive it - turning an epoch into a local date needs the tz
+    # database it does not have. Only sent when the programme has more than one day,
+    # because on a single-day one the number is noise on every screen.
+    if len(schedule.days) > 1:
+        day_no = {d: n + 1 for n, d in enumerate(schedule.days)}
+        for i, talk in enumerate(kept):
+            n = day_no.get(talk.day)
+            if n:
+                lines.append(f"DAY {i} {n}")
+
     return "\n".join(lines) + "\n"

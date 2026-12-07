@@ -240,6 +240,10 @@ struct Detail : public SDK::MessageBase {
     uint16_t whenMin;
     uint8_t  roomIdx;
     uint8_t  flags;
+    // The conference day, 1-based, or 0 when the bridge sent none. The Detail is the screen
+    // that claims to show one talk in full, and on a four-day conference "11:30" alone
+    // cannot say which day it belongs to.
+    uint8_t  day;
     char     title[kTitleChars];   // the FULL title
     char     room[kRoomChars];     // the room's name, not its index
     // The track the talk belongs to. It was in the schedule all along and never reached
@@ -249,7 +253,7 @@ struct Detail : public SDK::MessageBase {
 
     Detail()
         : SDK::MessageBase(DETAIL), rev(0), index(0), durMin(0), whenMin(kWhenNone),
-          roomIdx(0), flags(0)
+          roomIdx(0), flags(0), day(0)
     {
         title[0] = '\0';
         room[0]  = '\0';

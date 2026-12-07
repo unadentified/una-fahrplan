@@ -192,6 +192,7 @@ bool buildDetail(const Schedule& s,
     out.whenMin  = kWhenNone;
     out.roomIdx  = 0;
     out.flags    = 0;
+    out.day      = 0;
     out.title[0] = '\0';
     out.room[0]  = '\0';
     out.track[0] = '\0';
@@ -216,6 +217,10 @@ bool buildDetail(const Schedule& s,
             if (t.trackIdx >= 0) {
                 copyTrunc(out.track, sizeof out.track, s.trackName(t.trackIdx));
             }
+            // The day, when the bridge counted one. 0 means "the programme has one day, or
+            // the bridge is older than this field", and the screen then shows the time
+            // alone rather than a "Day 0".
+            out.day = t.day;
             out.durMin = t.durationMin;
             // Same reason the page carries it: formatting a local time needs the tz
             // database the watch does not have, so the bridge's minutes travel.

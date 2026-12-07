@@ -59,7 +59,7 @@ private:
     /// (the wearer backed out and opened another row) can be ignored.
     uint16_t mRequested = 0;
 
-    char mWhenBuf[8] {};
+    char mWhenBuf[20] {};
     char mRoomBuf[48] {};
 };
 
