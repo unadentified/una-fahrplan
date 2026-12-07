@@ -2,15 +2,18 @@ Decode check on the RENDERED frame - not on the mask agreeing with itself.
 
 Frames are from the headless simulator (screenshots/80-support-driver.txt, log beside
 them). The renderer writes the panel's own ABGR2222 levels, so this is what the watch
-would light, pixel for pixel.
+would light, pixel for pixel. md5 of the two pages as committed:
 
-  $ docker exec zbar zbarimg --raw -q /frames/04-support.png
+  81-support-page.png    36b930f8bb192fd38ef4750a4298393c   (page 2, the QR)
+  82-about-page.png      fa5b8c259fb59f874f6b6fa94030aaee   (page 1, credits)
+
+  $ docker exec zbar zbarimg --raw -q /tmp/frames/04-support.png
   https://freiheitsrechte.org/wehrhafte-demokratie
   exit=0
 
 Control, the same decoder on the credits page (no symbol on it):
 
-  $ docker exec zbar zbarimg --raw -q /frames/03-about.png
+  $ docker exec zbar zbarimg --raw -q /tmp/frames/03-about.png
   exit=4            # 4 = no symbol found, i.e. the decoder is not inventing one
 
 And the frame itself:
@@ -18,6 +21,9 @@ And the frame itself:
   all 1681 modules an exact 3x3 block of one value, no mixed block
   the 12 px quiet zone is white on every edge
 
-zbar 0.23.93, in a throwaway ubuntu:24.04 container (apt-get install zbar-tools), reads
-the frame straight out of the simulator. No phone was used; nothing here is a claim about
-a particular scanner app.
+zbar 0.23.93, in a throwaway ubuntu:24.04 container (apt-get install zbar-tools), reads the
+frame straight out of the simulator. No phone was used; nothing here is a claim about a
+particular scanner app.
+
+Page 1 renders byte-identically before and after a page turn (03 and 05 are the same md5),
+and step 06 is byte-identical to 02, so coming back from the page leaves no residue.
