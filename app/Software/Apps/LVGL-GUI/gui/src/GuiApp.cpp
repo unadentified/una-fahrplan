@@ -6,6 +6,10 @@
  * una_lvgl_app_init() is the hook the SDK's LVGL entry point calls once LVGL and
  * the display are up. It owns the model for the life of the process; screens after
  * the first are created and destroyed on demand by the ScreenManager.
+ *
+ * The first screen is Boot, not Home: it is the one that knows whether the wearer
+ * wants the 40C3 Citizens at app start, and it hands over to Home either way - see
+ * BootScreen.
  ******************************************************************************
  */
 
@@ -33,5 +37,5 @@ extern "C" void una_lvgl_app_init(void)
 {
     SDK::LVGL::Draw::init();
     Model* model = new (sModelStorage) Model();
-    ScreenManager::instance().start(*model, ScreenId::Home);
+    ScreenManager::instance().start(*model, ScreenId::Boot);
 }

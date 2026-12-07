@@ -20,7 +20,6 @@
 #include "gui/screens/Screen.hpp"
 #include "gui/model/ModelListener.hpp"
 
-#include "gui/TextFit.hpp"
 
 #include "SDK/GUI/LVGL/Buttons.hpp"
 #include "SDK/GUI/LVGL/WheelMenu.hpp"
@@ -81,7 +80,6 @@ private:
     int16_t   mWantIndex = 0;  ///< item to land on when the next page arrives
     SDK::LVGL::Buttons* mButtons = nullptr;
     lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle
-    gui::TextFit mFit;                 ///< measures titles in the real font
 
     char mStatusBuf[64] {};
     uint16_t mItemCount   = 0;  ///< items shown from the current page

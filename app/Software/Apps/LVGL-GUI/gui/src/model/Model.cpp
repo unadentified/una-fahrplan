@@ -129,6 +129,11 @@ void Model::requestDetail(uint16_t index)
     SDK::send_msg<fahrplan::Message::RequestDetail>(mKernel, index);
 }
 
+void Model::setMascots(bool on)
+{
+    SDK::send_msg<fahrplan::Message::SetMascots>(mKernel, static_cast<uint8_t>(on ? 1 : 0));
+}
+
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));

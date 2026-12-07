@@ -132,11 +132,11 @@ void HomeScreen::build()
     lv_label_set_long_mode(mNextLabel,   LV_LABEL_LONG_MODE_DOTS);
     lv_label_set_long_mode(mStatusLabel, LV_LABEL_LONG_MODE_DOTS);
 
-    // R1 amber = act (open the list), R2 white = back (from here, that is exit).
-    // L1/L2 are inert on this screen, so their arcs stay dark: a lit arc promises a
-    // button that does something.
+    // R1 amber = act (open the list), R2 white = back (from here, that is exit), L1
+    // amber = act as well, and its act is the settings screen. L2 is still inert, so
+    // its arc stays dark: a lit arc promises a button that does something.
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     redraw();
@@ -161,6 +161,12 @@ void HomeScreen::onKey(uint8_t code)
             // R1 is "act" on every screen. Here, act means open the list.
             mModel.requestList(0);
             ScreenManager::instance().goTo(ScreenId::List);
+            break;
+        case Btn::L1:
+            // L1 is "act" on the left: the app's own preferences. On a watch this is
+            // where a setting is expected to be, and it keeps the alternative - a
+            // hidden chord - from being the only way to turn the mascots off.
+            ScreenManager::instance().goTo(ScreenId::Settings);
             break;
         case Btn::R2:
             mModel.exitApp();
