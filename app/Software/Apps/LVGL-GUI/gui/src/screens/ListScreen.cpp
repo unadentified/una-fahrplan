@@ -175,6 +175,20 @@ void ListScreen::onKey(uint8_t code)
             ScreenManager::instance().goTo(ScreenId::Home);
             break;
 
+        case Btn::L1R2:
+            // The chord is the only input left free: L1/L2 scroll, R1 jumps to what is on
+            // now, R2 goes back to the now screen. Opening the selected talk is the one
+            // thing still worth asking for on a list whose rows cannot show a whole title
+            // at 30 px type - and the SDK provides the chord precisely for this.
+            //
+            // The index passed on is the FILTERED one (mFirst + the wheel's position),
+            // because that is the numbering the service pages over and answers with.
+            if (mMenu && mItemCount > 0) {
+                mModel.setSelected(static_cast<uint16_t>(mFirst + mMenu->selected()));
+                ScreenManager::instance().goTo(ScreenId::Detail);
+            }
+            break;
+
         default:
             // Clicks only: the press/release codes would double-fire every press.
             break;
