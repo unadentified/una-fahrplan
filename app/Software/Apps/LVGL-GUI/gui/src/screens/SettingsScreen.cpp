@@ -108,7 +108,9 @@ void SettingsScreen::build()
     lv_obj_set_height(mTitle, 24);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+    // L1 opens the track picker, so it gets the act colour. It was left dark, which made
+    // the only route to the picker the one input the screen did not point at.
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     redraw();
