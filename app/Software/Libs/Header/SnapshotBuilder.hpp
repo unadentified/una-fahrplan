@@ -36,4 +36,16 @@ void buildListPage(const Schedule& s,
                    uint32_t rev,
                    fahrplan::Message::ListPage& out);
 
+// Fills `out` with ONE talk in full, by its index in the FILTERED sequence - the same
+// numbering buildListPage pages over, so the GUI can ask about the row it is showing.
+//
+// Returns false when the index is past the last match, in which case `out` holds an
+// empty description rather than a stale one: a detail screen showing the WRONG talk
+// would be worse than one showing none.
+bool buildDetail(const Schedule& s,
+                 uint8_t roomFilter,
+                 uint16_t index,
+                 uint32_t rev,
+                 fahrplan::Message::Detail& out);
+
 }  // namespace fahrplan

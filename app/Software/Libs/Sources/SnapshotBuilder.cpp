@@ -129,4 +129,46 @@ void buildListPage(const Schedule& s,
     out.count = filled;
 }
 
+bool buildDetail(const Schedule& s,
+                 uint8_t roomFilter,
+                 uint16_t index,
+                 uint32_t rev,
+                 fahrplan::Message::Detail& out) {
+    using namespace fahrplan::Message;
+
+    out.rev      = rev;
+    out.index    = index;
+    out.durMin   = 0;
+    out.whenMin  = kWhenNone;
+    out.roomIdx  = 0;
+    out.flags    = 0;
+    out.title[0] = '\0';
+    out.room[0]  = '\0';
+
+    const int filter = toFilterIndex(roomFilter);
+
+    uint16_t matched = 0;  // position within the FILTERED sequence, as buildListPage counts
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const Talk& t = s.talk(i);
+        if (filter >= 0 && t.roomIdx != filter) continue;
+
+        if (matched == index) {
+            copyTrunc(out.title, kTitleChars, t.title);
+            if (t.roomIdx >= 0) {
+                copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
+                out.roomIdx = static_cast<uint8_t>(t.roomIdx);
+            }
+            out.durMin = t.durationMin;
+            // Same reason the page carries it: formatting a local time needs the tz
+            // database the watch does not have, so the bridge's minutes travel.
+            const int whenMin = t.whenMinutes();
+            out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
+            return true;
+        }
+        ++matched;
+    }
+
+    return false;  // past the end: `out` stays empty rather than describing the wrong talk
+}
+
 }  // namespace fahrplan

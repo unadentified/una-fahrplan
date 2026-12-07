@@ -41,6 +41,8 @@ private:
     void pushSnapshot(bool force);
 
     void pushListPage(uint16_t first);
+    /// One talk in full, by its index in the filtered sequence. Answers the detail screen.
+    void pushDetail(uint16_t index);
     void pushStatus();
 
     int64_t nowEpoch();
