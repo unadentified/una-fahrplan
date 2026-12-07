@@ -63,6 +63,25 @@ public:
     bool haveDetail() const { return mHaveDetail; }
 
     /**
+     * @brief The schedule's tracks, for the filter picker.
+     *
+     * Accumulated from the pages the service pushes at start (Service::pushTracks) and
+     * held as NAMES, not as a message: a message is released as soon as the handler
+     * returns, and the picker outlives it. `haveTracks()` is false until the first page
+     * arrives, so a caller can tell "not loaded yet" from "the schedule has none".
+     */
+    bool haveTracks() const { return mHaveTracks; }
+    int  trackCount() const { return mTrackTotal; }
+    const char* trackName(int i) const
+    {
+        return (i >= 0 && i < mTrackTotal) ? mTrackNames[i] : "";
+    }
+
+    /// The active track filter, or kAllTracks for none. Read from the last snapshot: the
+    /// service owns the filter, so there is exactly one copy of it to be wrong.
+    uint8_t trackFilter() const { return mSnapshot.trackFilter; }
+
+    /**
      * @brief Which item of the held list page the detail screen should show.
      *
      * Held here rather than passed to the detail screen's constructor: screens are
@@ -91,6 +110,10 @@ public:
     void requestDetail(uint16_t index);
     /// Turn the boot-screen mascots on or off. The service persists it.
     void setMascots(bool on);
+    /// Ask for the track table. The service answers with every page of it.
+    void requestTracks();
+    /// Filter the schedule to one track, or kAllTracks for no filter.
+    void setTrack(uint8_t track);
 
     void handleKeyEvent(uint8_t key);
 
@@ -113,6 +136,13 @@ private:
     fahrplan::Message::Status   mStatus {};
     fahrplan::Message::Detail   mDetail {};
     bool                        mHaveDetail = false;
+
+    // The track table, accumulated from the pages the service pushes. Fixed size, and
+    // copied out of each message, because a message is released the moment the handler
+    // returns - the picker draws long after that.
+    char mTrackNames[fahrplan::kMaxTracks][fahrplan::kTrackNameMax + 1] = {{0}};
+    int  mTrackTotal = 0;
+    bool mHaveTracks = false;
 
     // Per-domain high-water marks. A snapshot older than what we already have is
     // dropped rather than drawn.

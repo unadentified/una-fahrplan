@@ -123,6 +123,7 @@ void Service::run()
                     load("gui requested reload");
                     pushSnapshot(true);
                     pushStatus();
+                    pushTracks();
                     break;
 
                 case fahrplan::Message::SET_ROOM:
@@ -135,6 +136,12 @@ void Service::run()
                     mTrackFilter = static_cast<fahrplan::Message::SetTrack*>(msg)->track;
                     LOG_INFO("track filter now %u\n", static_cast<unsigned>(mTrackFilter));
                     pushSnapshot(true);
+                    break;
+
+                case fahrplan::Message::REQUEST_TRACKS:
+                    // The requested page is ignored: the service sends the whole table.
+                    // See pushTracks() for why.
+                    pushTracks();
                     break;
 
                 case fahrplan::Message::REQUEST_LIST:
@@ -187,6 +194,7 @@ void Service::onStartGUI()
     load("gui start");
     pushSnapshot(true);
     pushStatus();
+    pushTracks();
     mTick.start();
 }
 
@@ -295,6 +303,38 @@ void Service::pushDetail(uint16_t index)
 
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
+}
+
+void Service::pushTracks()
+{
+    // `auto` rather than naming Schedule: this translation unit never needed the type
+    // before, and SnapshotBuilder.hpp only forward-declares it. Deduction avoids adding
+    // an include for one local.
+    const auto& s = mStore.schedule();
+    const int total = s.trackCount();
+
+    // kMaxTracks is 24 and kTracksPerPage is 4, so this is at most six messages. Each is
+    // allocated, sent and released in turn: the pool never has to hold them all at once.
+    for (int first = 0; first < total; first += fahrplan::Message::kTracksPerPage) {
+        auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Tracks>();
+        if (msg == nullptr) {
+            LOG_WARNING("message pool exhausted; track page at %d not sent\n", first);
+            return;
+        }
+
+        msg->first = static_cast<uint8_t>(first);
+        msg->total = static_cast<uint8_t>(total > 255 ? 255 : total);
+        msg->count = 0;
+        for (uint8_t i = 0; i < fahrplan::Message::kTracksPerPage; ++i) {
+            const int idx = first + i;
+            if (idx >= total) break;
+            std::snprintf(msg->names[i], sizeof msg->names[i], "%s", s.trackName(idx));
+            ++msg->count;
+        }
+
+        mKernel.comm.sendMessage(msg);
+        mKernel.comm.releaseMessage(msg);
+    }
 }
 
 void Service::pushStatus()

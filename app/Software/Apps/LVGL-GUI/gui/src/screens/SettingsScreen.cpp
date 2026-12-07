@@ -84,7 +84,11 @@ void SettingsScreen::build()
     lv_obj_set_height(mRowLabel, 22);
     lv_obj_set_height(mValueText, kValueH);
 
-    mExplain = Draw::label(mRoot, &hack_italic_14, "Citizens at app start", kExplainX,
+    // This line used to read "Citizens at app start". It now carries the L1 hint instead:
+    // the row beside it is self-describing (a MASCOTS label and an ON/OFF pill), and the
+    // three-button hint row has no space for a third entry inside the circle at that
+    // height, so the free line is where the third button has to be documented.
+    mExplain = Draw::label(mRoot, &hack_italic_14, "L1 picks a track", kExplainX,
                            kExplainY, kExplainW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     // The label NAMES the arc, so it wears the arc's own colour rather than the app's
@@ -124,6 +128,15 @@ void SettingsScreen::onKey(uint8_t code)
             // preference that failed to save, which is the one thing this screen
             // exists to make visible.
             mModel.setMascots(mModel.mascotsOff());
+            break;
+
+        case Btn::L1:
+            // The track picker lives here because there is nowhere else to put it: the
+            // list uses all four buttons plus the one chord the SDK defines (L1R2), so a
+            // picker reached from the list would have to displace something the wearer
+            // already relies on. Settings has a free button and is where a filter belongs
+            // anyway.
+            ScreenManager::instance().goTo(ScreenId::Filter);
             break;
 
         case Btn::R2:
