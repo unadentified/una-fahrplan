@@ -26,6 +26,12 @@ constexpr int kTrackNameMax = 32;
 // measured pixel width (see the UNA skill's round-layout notes).
 constexpr int kTitleMax = 64;
 
+// The display time the bridge sends for a talk: "HH:MM" in the conference's local
+// wall clock. Text rather than an epoch, because turning an epoch back into a local
+// time needs the tz database and DST rules the watch has no room for - so the bridge
+// does the conversion and the watch echoes the string.
+constexpr int kWhenMax = 5;
+
 // The largest file we will read, +1 for the NUL. See the buffer rule in the UNA
 // skill: a read buffer is cap + 1 or the terminator writes past the end.
 constexpr int kScheduleFileMax = 64 * 1024;
