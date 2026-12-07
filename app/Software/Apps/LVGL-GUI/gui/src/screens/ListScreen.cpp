@@ -19,6 +19,8 @@
 #include "gui/TextFit.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
+#include "RelativeTime.hpp"
+
 namespace Draw  = SDK::LVGL::Draw;
 namespace Color = SDK::GUI::Color;
 namespace Btn   = SDK::GUI::Button;
@@ -363,7 +365,7 @@ void ListScreen::onListPage(const ListPage& page)
             if (mins == 0) {
                 std::snprintf(when, sizeof mWhens[i], "now");
             } else {
-                std::snprintf(when, sizeof mWhens[i], "in %u min", static_cast<unsigned>(mins));
+                fahrplan::formatAhead(when, sizeof mWhens[i], mins);
             }
         } else {
             std::snprintf(when, sizeof mWhens[i], "on now");
