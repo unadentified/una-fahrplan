@@ -18,5 +18,16 @@ __pycache__/
 .idea/
 .DS_Store
 
+# Secrets. Nothing in the tree needs one today, and the point is that there never has to
+# be a decision about it: the app takes no credentials, and the bridge reads what it
+# needs from the environment rather than from a file beside it.
+.env
+*.env
+*.pem
+*.key
+id_rsa*
+*credentials*.json
+
+
 # stray host-test build dirs
 app/Tests/Host/build*/
