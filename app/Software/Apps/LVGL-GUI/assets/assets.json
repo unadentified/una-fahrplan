@@ -50,5 +50,11 @@
       "bpp": 2
     }
   ],
-  "images": []
+  "images": [
+    {
+      "name": "img_mascot_bip",
+      "file": "mascots/bip.png",
+      "format": "A8"
+    }
+  ]
 }
