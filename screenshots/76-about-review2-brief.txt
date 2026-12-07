@@ -1,0 +1,19 @@
+Second look, same device (240x240 px, only a Ø216 circle visible, ABGR2222 = 64 colours,
+channels only 0x00/0x55/0xAA/0xFF; the bezel arcs are the only thing outside the circle).
+
+Image (990x540), two frames at 2x:
+  A (left)  = SETTINGS: row 1 "MASCOTS" + green pill "ON"; row 2 "ABOUT" + amber "L2 open";
+              foot hints "R1 toggle" (amber) / "R2 back" (white). L2's arc is lit amber.
+  B (right) = new ABOUT screen: "ABOUT" heading, green rule, "FAHRPLAN" in green,
+              "version 1.0.0-sim" grey, tagline "The 40C3 schedule" / "on your wrist"
+              white, credits "Data: pretalx / c3voc" and "Art: 40C3 (CC0 1.0)" grey,
+              hint "R2 back" white, only R2's arc lit.
+
+Three fixes were made since the last review: the tagline was reworded to two shorter
+lines, the bare "L2" became "L2 open", and the "R2 back" hint moved down 4 px.
+
+Answer in bullets, at most 120 words, based on the pixels: (1) Is every line now clear of
+the glass with a sensible margin, and is any line clipped? (2) Does "L2 open" read as an
+action rather than a value? (3) Anything left that matters - or say plainly that the two
+frames pass. Do not mention the absent support/coffee link: it is deliberately not in
+this render.
