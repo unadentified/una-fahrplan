@@ -1,0 +1,9 @@
+0       battery 82
+1500    screenshot 01-home
++700    click R1
++1300   screenshot 02-list
++700    click R1
++1400   screenshot 03-detail-open
++700    click R2
++1300   screenshot 04-back-to-list
++600    exit

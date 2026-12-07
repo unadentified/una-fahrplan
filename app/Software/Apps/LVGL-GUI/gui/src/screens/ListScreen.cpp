@@ -65,8 +65,9 @@ void ListScreen::build()
     ensureMenu();
 
     // L1/L2 are the wheel's own scroll, and the widget draws the bezel indicator for
-    // them, so their arcs stay dark. R1 amber = act (jump to what is on now),
-    // R2 white = back to the now screen.
+    // them, so their arcs stay dark. R1 amber = act (open the selected talk, which is
+    // the only route to the detail screen), R2 white = back to the now screen. The
+    // "jump to what is on now" that used to live on R1 is now the L1R2 chord.
     mButtons = new SDK::LVGL::Buttons(mRoot);
     mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
@@ -151,8 +152,29 @@ void ListScreen::onKey(uint8_t code)
             break;
 
         case Btn::R1:
-            // Jump to whatever is on now, which is the one thing a wearer wants
-            // mid-conference and is otherwise several scrolls away.
+            // R1 is "act" on every screen, and on a list the act is to open the row you
+            // are on. This is the ONLY way to reach the detail screen that is testable in
+            // the simulator, which is why it is here rather than on the chord: an input
+            // you cannot exercise is an input you cannot claim works.
+            //
+            // The index passed on is the FILTERED one (mFirst + the wheel's position),
+            // because that is the numbering the service pages over and answers with.
+            if (mMenu && mItemCount > 0) {
+                mModel.setSelected(static_cast<uint16_t>(mFirst + mMenu->selected()));
+                ScreenManager::instance().goTo(ScreenId::Detail);
+            }
+            break;
+
+        case Btn::R2:
+            ScreenManager::instance().goTo(ScreenId::Home);
+            break;
+
+        case Btn::L1R2:
+            // The chord carries "jump to what is on now" - the one thing a wearer wants
+            // mid-conference and is otherwise several scrolls away. It lives here rather
+            // than on R1 because R1 is the common action and this is the power one: the
+            // Home screen already answers "what is on now", so nothing is lost if a
+            // wearer never finds the chord. The SDK provides it for exactly this.
             if (mModel.haveSnapshot() && mModel.snapshot().current >= 0) {
                 const uint8_t rf = mModel.snapshot().roomFilter;
                 if (rf == fahrplan::Message::kAllRooms) {
@@ -168,24 +190,6 @@ void ListScreen::onKey(uint8_t code)
                         requestAround(cur);
                     }
                 }
-            }
-            break;
-
-        case Btn::R2:
-            ScreenManager::instance().goTo(ScreenId::Home);
-            break;
-
-        case Btn::L1R2:
-            // The chord is the only input left free: L1/L2 scroll, R1 jumps to what is on
-            // now, R2 goes back to the now screen. Opening the selected talk is the one
-            // thing still worth asking for on a list whose rows cannot show a whole title
-            // at 30 px type - and the SDK provides the chord precisely for this.
-            //
-            // The index passed on is the FILTERED one (mFirst + the wheel's position),
-            // because that is the numbering the service pages over and answers with.
-            if (mMenu && mItemCount > 0) {
-                mModel.setSelected(static_cast<uint16_t>(mFirst + mMenu->selected()));
-                ScreenManager::instance().goTo(ScreenId::Detail);
             }
             break;
 
