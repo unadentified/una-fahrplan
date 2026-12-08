@@ -232,7 +232,6 @@ bool buildDetail(const Schedule& s,
         out.rev      = rev;
         out.index    = index;
         out.talkIdx  = kNotInSequence;
-        out.guid     = Guid {};
         out.durMin   = 0;
         out.whenMin  = kWhenNone;
         out.roomIdx  = 0;
@@ -314,7 +313,6 @@ bool buildDetailAt(const Schedule& s,
     out.rev      = rev;
     out.index    = (place < 0) ? kNotInSequence : static_cast<uint16_t>(place);
     out.talkIdx  = talkIdx;
-    out.guid     = Guid {};
     out.durMin   = 0;
     out.whenMin  = kWhenNone;
     out.roomIdx  = 0;
@@ -335,9 +333,6 @@ bool buildDetailAt(const Schedule& s,
 
     const Talk& t = s.talk(talkIdx);
     copyTruncMarked(out.title, kDetailTitleChars, t.title);
-    // The talk's identity travels, so the screen that can change the saved mark can name
-    // the talk it means even after the programme behind it is revised.
-    out.guid = t.guid;
     if (t.roomIdx >= 0) {
         copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
         out.roomIdx = static_cast<uint8_t>(t.roomIdx);
