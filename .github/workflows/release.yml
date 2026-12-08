@@ -99,10 +99,16 @@ jobs:
           apt-get -o Acquire::By-Hash=yes update
           apt-get install -y --no-install-recommends git
 
-      - name: Clone the SDK
+      - name: Clone the SDK, and its LVGL submodule
+        # `--depth 1` alone leaves ThirdParty/lvgl empty, and an LVGL app cannot even
+        # configure without it: una-app.cmake looks for a source file literally named
+        # LVGL-SUBMODULE-NOT-CHECKED-OUT--run--git-submodule-update--init-ThirdParty-lvgl.c
+        # and the generate step dies "No SOURCES given to target". Caught by this job on
+        # its second real run. Docs/sdk-setup.md: `git submodule update --init ThirdParty/lvgl`.
         run: |
           git clone --depth 1 --branch "$UNA_SDK_REF" \
             https://github.com/UNAWatch/una-sdk.git "$RUNNER_TEMP/una-sdk"
+          git -C "$RUNNER_TEMP/una-sdk" submodule update --init --depth 1 ThirdParty/lvgl
           echo "UNA_SDK=$RUNNER_TEMP/una-sdk" >> "$GITHUB_ENV"
           python3 "$RUNNER_TEMP/una-sdk/Utilities/Scripts/app_packer/min_kernel_version.py" --print
 
