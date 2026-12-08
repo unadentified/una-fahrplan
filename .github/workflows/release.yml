@@ -88,6 +88,17 @@ jobs:
         with:
           fetch-depth: 0   # una_app_setup_version reads git history
 
+      - name: Install git
+        # This is the first thing the job does that needs a package, and it needs it
+        # before anything else: the SDK clone below is a SHELL clone, and this container
+        # ships no git (actions/checkout is a JS action, so it does not put git on PATH
+        # for shell steps). The job's first real run - a workflow_dispatch on `main` -
+        # failed right here with `git: not found` (exit 127). It never showed up before
+        # because `build` is skipped on pull_request, and no tag had been pushed.
+        run: |
+          apt-get -o Acquire::By-Hash=yes update
+          apt-get install -y --no-install-recommends git
+
       - name: Clone the SDK
         run: |
           git clone --depth 1 --branch "$UNA_SDK_REF" \
@@ -109,8 +120,7 @@ jobs:
         # place this is written down - it is not guessable, which is why the build job is
         # run locally before trusting it.
         run: |
-          apt-get -o Acquire::By-Hash=yes update
-          apt-get install -y --no-install-recommends cmake python3-pip git
+          apt-get install -y --no-install-recommends cmake python3-pip
           TOOLS=$(find /opt/st/stm32cubeide_* -type f -name arm-none-eabi-gcc | head -n 1 | xargs dirname)
           # make lives in a different directory under /opt/st than the compiler, which is
           # why the SDK searches for it separately: without it CMake fails with
