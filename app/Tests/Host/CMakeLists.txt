@@ -37,8 +37,13 @@ target_include_directories(nownext_test PRIVATE ${TEST_INCLUDE_DIRS})
 # still build on a machine without the SDK checked out.
 if(DEFINED ENV{UNA_SDK})
     add_executable(schedulestore_test schedulestore_test.cpp
-        ${LIBS_SOURCES}/Schedule.cpp
-        ${LIBS_SOURCES}/ScheduleStore.cpp)
+    ${LIBS_SOURCES}/Schedule.cpp
+    ${LIBS_SOURCES}/ScheduleStore.cpp
+    # The programme is compiled into the app now, so these symbols come from the generated
+    # file rather than from a pushed one. Without it the link fails with
+    # "undefined reference to fahrplan_schedule_baked" - which is the correct failure, and
+    # means scripts/embed-schedule.py has not been run.
+    ${LIBS_SOURCES}/Generated/ScheduleData.c)
     target_include_directories(schedulestore_test PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
         $ENV{UNA_SDK}/Libs/Header
