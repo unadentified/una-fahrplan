@@ -47,19 +47,23 @@ bool parseGuid(const char* text, Guid& out)
     if (std::strncmp(text, kUrn, 9) == 0) {
         text += 9;
     }
-    if (*text == '{') {
-        ++text;
-    }
 
     Guid g;
     std::size_t nibbles = 0;
     for (const char* p = text; *p != '\0'; ++p) {
-        if (*p == '-') {
-            continue;  // the canonical rendering, which carries no identity
+        // PUNCTUATION CARRIES NO IDENTITY, so it is ignored wherever it appears - dashes
+        // and braces alike. Treating the pair as a wrapper instead would mean `{x}` parsed
+        // and `{x` did not, which is a rule about spelling rather than about identity; and
+        // its failure mode is worse, because a value a feed wrote slightly oddly would
+        // lose the talk its identity and make it unsavable. Ignoring punctuation cannot
+        // invent an identity, so it is the safe direction.
+        if (*p == '-' || *p == '{' || *p == '}') {
+            continue;
         }
-        if (*p == '}' || *p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
-            // A closing brace or trailing whitespace ENDS the identity. Anything after
-            // it is not part of this guid, and is refused below rather than ignored.
+        if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            // Whitespace ENDS the identity once it is complete, and is refused before
+            // that. Unlike punctuation this is the line boundary in a settings file, so
+            // what follows is a different value rather than more of this one.
             if (nibbles == kGuidText) {
                 break;
             }
