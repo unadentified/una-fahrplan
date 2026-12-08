@@ -15,13 +15,23 @@ argue with; losing a fragment of a talk's name is a defect.
 from __future__ import annotations
 
 import json
+import sys
 import unittest
 from pathlib import Path
 
-from fahrplan_bridge import schedule as S
-from fahrplan_bridge import titles as T
+# This module is build tooling, not part of the wire-format package, so the paths are set
+# here rather than relying on the layout of a package it deliberately does not belong to.
+# The fixture it reads is the bridge's, because that is where the real 38C3 feed lives.
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bridge"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-FIXTURE = Path(__file__).parent / "fixtures" / "schedule-38c3.json"
+from fahrplan_bridge import schedule as S  # noqa: E402
+import titles as T                          # noqa: E402
+
+# The real 38C3 feed, which lives with the bridge: it is the fixture for the wire format
+# and this test reads it rather than keeping a second copy that could drift.
+FIXTURE = (Path(__file__).resolve().parents[2] / "bridge" / "tests" / "fixtures"
+           / "schedule-38c3.json")
 
 
 class TitleSplitTests(unittest.TestCase):

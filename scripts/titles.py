@@ -8,11 +8,11 @@ two halves that are both long, and the honest answer there is to keep the whole
 thing in the headline and let the screen handle the length.
 
 So this module is deliberately RULE-based rather than statistical. A language
-model gets these mostly right (see the module docstring in the bridge's README for
-what it is *not* reliable at), but it costs a network call and a dependency to do
-it, and it is not reproducible: the same schedule could be split two ways on two
-runs, which would make a build's output depend on when it ran. Rules are
-deterministic, run in microseconds, and can be tested.
+model gets these mostly right, and one was tried first - see the title-split PR for
+the comparison - but it costs a network call and a dependency to do it, and it is not
+reproducible: the same schedule could be split two ways on two runs, which would make a
+build's output depend on when it ran. Rules are deterministic, run in microseconds, and
+can be tested.
 
 The escape hatch for the residue: a small committed override table, so that a
 title the rules get wrong can be corrected once, in the repository, by a human or
