@@ -76,11 +76,11 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
                 bool savedMode)
 {
     if (savedMode) {
-        // The saved set holds IDENTITIES, so a talk is in "my day" when its guid is in
-        // the set - never when its position is. A talk with no identity cannot be in the
-        // set at all: there is nothing to match, and hasIdentity() says so rather than
-        // letting a zero guid compare equal to another identity-less talk.
-        return t.hasIdentity() && ui.isSaved(t.guid);
+        // A saved talk is keyed on its IDENTITY when it has one, and on its normalised
+        // TITLE when it does not (a Halfnarp talk has no guid). Never on its position.
+        // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
+        // cannot disagree about whether a row is marked.
+        return ui.isSavedTalk(t.guid, t.title);
     }
     return passesFilter(t, room, track);
 }
@@ -196,9 +196,9 @@ void buildListPage(const Schedule& s,
             // The saved mark travels with every row, in both modes: it costs nothing (the
             // byte was already there for per-talk flags) and it lets the whole-programme
             // list show WHICH of the talks in front of the wearer are already in their
-            // day, without a second round trip per row. The mark is the talk's GUID in the
-            // saved set, so a talk with no identity is simply never marked.
-            it.flags      = (t.hasIdentity() && ui.isSaved(t.guid))
+            // day, without a second round trip per row. A talk is marked by its guid when
+            // it has one, else by its normalised title.
+            it.flags      = ui.isSavedTalk(t.guid, t.title)
                                 ? static_cast<uint8_t>(ITEM_SAVED) : 0;
             copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
@@ -354,8 +354,8 @@ bool buildDetailAt(const Schedule& s,
     out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
     // The saved mark, so the screen that can change it can also draw it. Read from the
     // same set the list pages over, so the row and the screen it opens cannot disagree.
-    // Keyed by the talk's identity: a talk with no guid can never be in the set.
-    if (t.hasIdentity() && ui.isSaved(t.guid)) {
+    // Keyed by the talk's identity when it has one, else by its normalised title.
+    if (ui.isSavedTalk(t.guid, t.title)) {
         out.flags |= ITEM_SAVED;
     }
     return true;

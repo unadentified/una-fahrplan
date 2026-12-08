@@ -382,3 +382,75 @@ TEST(ui, store_reports_a_read_of_a_file_it_cannot_open) {
     EXPECT_TRUE(store.load(fs, s));
     EXPECT_TRUE(!s.mascots());
 }
+
+// --- the title-keyed set (a source with no identity) --------------------------------
+
+TEST(ui, a_title_save_is_deduplicated_by_its_normalised_key) {
+    // Two spellings of one title are ONE save: the key is normalised, so case and
+    // punctuation cannot inflate the count.
+    UiSettings s;
+    s.setSavedByTitle("Opening Ceremony", true);
+    s.setSavedByTitle("  opening   ceremony!! ", true);
+    EXPECT_EQ(s.savedTitleCount(), 1);
+    EXPECT_TRUE(s.isSavedByTitle("OPENING CEREMONY"));
+    EXPECT_TRUE(!s.isSavedByTitle("Closing Ceremony"));
+}
+
+TEST(ui, a_title_that_normalises_to_nothing_is_never_saved) {
+    // It would match every other title-less talk.
+    UiSettings s;
+    s.setSavedByTitle("!!! ???", true);
+    s.setSavedByTitle("", true);
+    s.setSavedByTitle(nullptr, true);
+    EXPECT_EQ(s.savedTitleCount(), 0);
+}
+
+TEST(ui, clearing_a_title_save_is_idempotent) {
+    UiSettings s;
+    s.setSavedByTitle("Opening Ceremony", true);
+    s.setSavedByTitle("Opening Ceremony", false);
+    s.setSavedByTitle("Opening Ceremony", false);   // not there any more
+    EXPECT_EQ(s.savedTitleCount(), 0);
+}
+
+TEST(ui, title_saves_and_guid_saves_live_in_one_file_and_round_trip) {
+    UiSettings s;
+    s.setSaved(gHex("11111111111111111111111111111111"), true);
+    s.setSavedByTitle("Caf\u00e9 \u2014 A Talk", true);   // raw with accents and punctuation
+
+    std::string text;
+    const std::size_t n = writeGuarded(s, 4096, text);
+    EXPECT_STR_EQ(text.c_str(),
+                  "mascots=on\n"
+                  "11111111111111111111111111111111\n"
+                  "title=Caf\u00e9 \u2014 A Talk\n");
+
+    UiSettings back;
+    back.parse(text.c_str(), n);
+    EXPECT_TRUE(back.isSaved(gHex("11111111111111111111111111111111")));
+    EXPECT_EQ(back.savedCount(), 1);
+    EXPECT_EQ(back.savedTitleCount(), 1);
+    EXPECT_TRUE(back.isSavedByTitle("cafe a talk"));   // matched through the fold
+    EXPECT_TRUE(!back.isSavedByTitle("something else"));
+}
+
+TEST(ui, a_numeric_title_survives_the_round_trip) {
+    // A title of only digits must not be mistaken for anything but a title save.
+    UiSettings s;
+    s.setSavedByTitle("Talk 42", true);
+    std::string text;
+    const std::size_t n = writeGuarded(s, 4096, text);
+    EXPECT_TRUE(text.find("title=Talk 42\n") != std::string::npos);
+    UiSettings back;
+    back.parse(text.c_str(), n);
+    EXPECT_TRUE(back.isSavedByTitle("talk 42"));
+    EXPECT_EQ(back.savedTitleCount(), 1);
+}
+
+TEST(ui, a_parse_of_a_file_replaces_the_title_set_too) {
+    UiSettings s;
+    s.setSavedByTitle("Opening Ceremony", true);
+    const char* text = "mascots=on\n";   // no title lines
+    s.parse(text, std::strlen(text));
+    EXPECT_EQ(s.savedTitleCount(), 0);
+}
