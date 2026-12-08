@@ -40,13 +40,17 @@ struct NowNext {
     bool hasNext() const { return next >= 0; }
 };
 
-// `roomFilter` is a room index, or -1 for "any room".
-NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilter = -1);
+// `roomFilter` is a room index, or -1 for "any room". `trackFilter` is a track index, or
+// -1 for "any track". The two are independent and both default to "no filter", so a
+// caller that only cares about rooms is unchanged.
+NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch,
+                       int roomFilter = -1, int trackFilter = -1);
 
 // Index of the first talk (in file order, which the bridge writes in start order)
 // that has not finished by `nowEpoch`, admitted by the filter. -1 when there is
 // none. The GUI's list uses this to decide where to start.
-int firstUnfinished(const Schedule& schedule, int64_t nowEpoch, int roomFilter = -1);
+int firstUnfinished(const Schedule& schedule, int64_t nowEpoch,
+                    int roomFilter = -1, int trackFilter = -1);
 
 // Formats a minute count as "in 5 min" / "in 1 h 5 min" / "now". Writes at most
 // `cap` bytes including the NUL. Kept here, next to the maths it describes, so the

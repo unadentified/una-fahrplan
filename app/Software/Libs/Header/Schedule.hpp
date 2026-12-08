@@ -71,6 +71,13 @@ struct Talk {
 
     bool hasWhen() const { return when[0] != '\0'; }
 
+    // The conference day this talk falls on, 1-based, or 0 when the bridge sent none - an
+    // older bridge, or a one-day programme, where the number would be noise on every
+    // screen. Its own record type for the same reason `when` is: on a four-day conference
+    // "11:30" alone cannot say which day it belongs to, and the watch cannot derive it
+    // without the tz database it does not have.
+    uint8_t day = 0;
+
     // The display time as minutes since local midnight, or -1 when the bridge sent
     // none. The GUI message carries this form rather than the text because the message
     // pool leaves room for 2 bytes and not 6 (see Messages.hpp); the parser has already
@@ -140,6 +147,9 @@ public:
 private:
     bool parseTalk(char* rest);
     bool parseWhen(char* rest);
+
+    /// `DAY <talkIndex> <dayNumber>` - the conference day a talk falls on, 1-based.
+    bool parseDay(char* rest);
     bool parseRoom(char* rest);
     bool parseTrack(char* rest);
     bool parseConf(char* rest);

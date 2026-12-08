@@ -17,6 +17,8 @@
 #include "gui/Palette.hpp"
 #include "gui/screens/ScreenManager.hpp"
 
+#include "RelativeTime.hpp"
+
 namespace Draw   = SDK::LVGL::Draw;
 namespace Color  = SDK::GUI::Color;
 namespace Btn    = SDK::GUI::Button;
@@ -216,8 +218,11 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
             std::snprintf(mTitleBuf, sizeof mTitleBuf, "%s", snap.nextTitle);
             std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", snap.nextRoom);
             if (snap.startsInMin > 0) {
-                std::snprintf(mTimeBuf, sizeof mTimeBuf, "in %u min",
-                              static_cast<unsigned>(snap.startsInMin));
+                // The ladder, not raw minutes. A programme opened before the conference
+                // starts is DAYS away, and printing that as a plain count gave
+                // "in 28273 min" - see RelativeTime.hpp.
+                fahrplan::formatAhead(mTimeBuf, sizeof mTimeBuf,
+                                      static_cast<uint32_t>(snap.startsInMin));
             } else {
                 std::snprintf(mTimeBuf, sizeof mTimeBuf, "starting now");
             }
@@ -266,8 +271,12 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // text changing, so they are set here rather than in redraw().
     lv_obj_set_style_bg_color(mPillBox, Draw::rgb(pillColor), LV_PART_MAIN);
 
+    // No minimum fill: at 0% the bar is EMPTY. A sliver of green at zero reads as "this is
+    // live" rather than "this has not started", and the track underneath already shows the
+    // bar's full extent - so the nub bought nothing and cost a false signal. A non-zero
+    // percentage still gets a visible sliver, since 1% of 150 px rounds to nothing.
     int32_t fill = (kBarW * fillPct) / 100;
-    if (fill < kBarMinFill) {
+    if (fillPct > 0 && fill < kBarMinFill) {
         fill = kBarMinFill;
     }
     lv_obj_set_width(mBarFill, fill);

@@ -43,7 +43,7 @@ Schedule load(const char* doc = kDoc) {
 TEST(snapshot, during_a_talk_carries_everything_the_screen_draws) {
     Schedule s = load();
     Snapshot snap;
-    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 7, snap);
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 7, snap, fahrplan::Message::kAllTracks);
 
     EXPECT_EQ(snap.rev, 7u);
     EXPECT_EQ(snap.generatedEpoch, 3000u);
@@ -59,7 +59,7 @@ TEST(snapshot, during_a_talk_carries_everything_the_screen_draws) {
 TEST(snapshot, in_a_gap_there_is_nothing_now_but_something_next) {
     Schedule s = load();
     Snapshot snap;
-    buildSnapshot(s, 5900, 0, false, false, 1, snap);
+    buildSnapshot(s, 5900, 0, false, false, 1, snap, fahrplan::Message::kAllTracks);
 
     EXPECT_EQ(snap.current, -1);
     EXPECT_EQ(snap.next, 2);
@@ -74,12 +74,12 @@ TEST(snapshot, before_and_after_the_conference_are_distinguishable) {
     Schedule s = load();
 
     Snapshot before;
-    buildSnapshot(s, 500, fahrplan::Message::kAllRooms, false, false, 1, before);
+    buildSnapshot(s, 500, fahrplan::Message::kAllRooms, false, false, 1, before, fahrplan::Message::kAllTracks);
     EXPECT_TRUE((before.flags & fahrplan::Message::FLAG_BEFORE_CONF) != 0);
     EXPECT_TRUE((before.flags & fahrplan::Message::FLAG_CONF_OVER) == 0);
 
     Snapshot after;
-    buildSnapshot(s, 10001, fahrplan::Message::kAllRooms, false, false, 1, after);
+    buildSnapshot(s, 10001, fahrplan::Message::kAllRooms, false, false, 1, after, fahrplan::Message::kAllTracks);
     EXPECT_TRUE((after.flags & fahrplan::Message::FLAG_CONF_OVER) != 0);
     EXPECT_EQ(after.current, -1);
     EXPECT_EQ(after.next, -1);
@@ -90,7 +90,7 @@ TEST(snapshot, empty_schedule_says_so_rather_than_showing_nothing) {
     const char* doc = "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n";
     s.parse(doc, std::strlen(doc));
     Snapshot snap;
-    buildSnapshot(s, 5000, fahrplan::Message::kAllRooms, false, false, 1, snap);
+    buildSnapshot(s, 5000, fahrplan::Message::kAllRooms, false, false, 1, snap, fahrplan::Message::kAllTracks);
     EXPECT_TRUE((snap.flags & fahrplan::Message::FLAG_EMPTY) != 0);
     EXPECT_EQ(snap.talkCount, 0);
 }
@@ -98,7 +98,7 @@ TEST(snapshot, empty_schedule_says_so_rather_than_showing_nothing) {
 TEST(snapshot, room_filter_changes_the_answer) {
     Schedule s = load();
     Snapshot snap;
-    buildSnapshot(s, 3000, 1, false, false, 1, snap);
+    buildSnapshot(s, 3000, 1, false, false, 1, snap, fahrplan::Message::kAllTracks);
     EXPECT_EQ(snap.current, 1);
     EXPECT_EQ(snap.runningNow, 1);
     EXPECT_EQ(snap.next, -1);  // nothing else in Saal 2
@@ -108,7 +108,7 @@ TEST(snapshot, room_filter_changes_the_answer) {
 TEST(snapshot, provenance_flags_are_passed_through_not_guessed) {
     Schedule s = load();
     Snapshot snap;
-    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, true, true, 1, snap);
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, true, true, 1, snap, fahrplan::Message::kAllTracks);
     EXPECT_TRUE((snap.flags & fahrplan::Message::FLAG_INPUT_TRUNCATED) != 0);
     EXPECT_TRUE((snap.flags & fahrplan::Message::FLAG_STALE) != 0);
 }
@@ -123,7 +123,7 @@ TEST(snapshot, a_long_title_is_truncated_and_still_terminated) {
     Schedule s = load(doc.c_str());
 
     Snapshot snap;
-    buildSnapshot(s, 2030, fahrplan::Message::kAllRooms, false, false, 1, snap);
+    buildSnapshot(s, 2030, fahrplan::Message::kAllRooms, false, false, 1, snap, fahrplan::Message::kAllTracks);
     const std::size_t len = std::strlen(snap.currentTitle);
     EXPECT_TRUE(len > 0);
     EXPECT_TRUE(len < fahrplan::Message::kTitleChars);  // room for the terminator
@@ -135,10 +135,10 @@ TEST(snapshot, a_reused_message_does_not_leak_the_previous_talk) {
     // there - and the screen would show a talk that ended an hour ago.
     Schedule s = load();
     Snapshot snap;
-    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, snap);
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, snap, fahrplan::Message::kAllTracks);
     EXPECT_STR_EQ(snap.currentTitle, "Parallel Track");
 
-    buildSnapshot(s, 5900, 0, false, false, 2, snap);  // now in the gap
+    buildSnapshot(s, 5900, 0, false, false, 2, snap, fahrplan::Message::kAllTracks);  // now in the gap
     EXPECT_STR_EQ(snap.currentTitle, "");
     EXPECT_STR_EQ(snap.currentRoom, "");
     EXPECT_EQ(snap.progressPct, 0);
@@ -148,7 +148,7 @@ TEST(snapshot, a_reused_message_does_not_leak_the_previous_talk) {
 TEST(snapshot, a_talk_with_no_room_renders_as_no_room_not_as_room_255) {
     Schedule s = load("FAHRPLAN 1\nTALK 2000 60 -1 0 ABC Roomless\n");
     Snapshot snap;
-    buildSnapshot(s, 2030, fahrplan::Message::kAllRooms, false, false, 1, snap);
+    buildSnapshot(s, 2030, fahrplan::Message::kAllRooms, false, false, 1, snap, fahrplan::Message::kAllTracks);
     EXPECT_EQ(snap.current, 0);
     EXPECT_STR_EQ(snap.currentRoom, "");
 }
@@ -160,7 +160,7 @@ TEST(listpage, first_page_reports_the_total_not_just_what_fits) {
     // make every programme look like it fits on one screen.
     Schedule s = load();
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
     // 3, not 4: a page holds kListPageItems, which is 3 so that each item can carry a
     // WHOLE title (40 chars) inside the 216-byte message pool. The two constants are one
     // decision - see the comment on kListPageItems. `total` is unaffected: it reports
@@ -182,7 +182,7 @@ TEST(listpage, the_display_time_travels_to_the_gui) {
         "WHEN 0 11:30\n";
     Schedule s = load(doc);
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
     EXPECT_EQ(page.count, 2);
     EXPECT_EQ(page.items[0].whenMin, 11u * 60 + 30);
     EXPECT_EQ(page.items[1].whenMin, fahrplan::Message::kWhenNone);  // none sent
@@ -193,7 +193,7 @@ TEST(listpage, filtering_renumbers_the_sequence) {
     // would if it indexed the raw schedule.
     Schedule s = load();
     ListPage page;
-    buildListPage(s, 0, 1, 1, page);  // Saal 1, starting at the second matching talk
+    buildListPage(s, 0, fahrplan::Message::kAllTracks, 1, 1, page);  // Saal 1, starting at the second matching talk
     EXPECT_EQ(page.total, 3);         // A, C, D are in room 0; B is not
     EXPECT_EQ(page.count, 2);
     EXPECT_STR_EQ(page.items[0].title, "After The Break");
@@ -203,7 +203,7 @@ TEST(listpage, filtering_renumbers_the_sequence) {
 TEST(listpage, a_page_past_the_end_is_empty_not_garbage) {
     Schedule s = load();
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 100, 1, page);
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 100, 1, page);
     EXPECT_EQ(page.count, 0);
     EXPECT_EQ(page.total, 4);
 }
@@ -215,7 +215,7 @@ TEST(listpage, long_and_missing_fields_are_handled) {
     Schedule s = load(doc.c_str());
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
     EXPECT_EQ(page.count, 2);
     const std::size_t len = std::strlen(page.items[0].title);
     EXPECT_TRUE(len > 0 && len < fahrplan::Message::kItemTitleChars);
@@ -237,10 +237,10 @@ TEST(detail, a_long_title_arrives_whole_where_the_page_had_to_cut_it_short) {
     Schedule s = load(doc.c_str());
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
 
     // Both carry the WHOLE title now. This assertion used to be the opposite - it
     // compared a truncated page title against the full detail title, because the page
@@ -260,10 +260,10 @@ TEST(detail, carries_the_room_name_the_page_only_had_an_index_for) {
     Schedule s = load();
 
     ListPage page;
-    buildListPage(s, fahrplan::Message::kAllRooms, 0, 1, page);
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
 
     // kDoc's first talk is in room 0, which it names "Saal 1".
     EXPECT_EQ(page.items[0].roomIdx, 0);
@@ -276,7 +276,7 @@ TEST(detail, indexes_the_FILTERED_sequence_like_the_page_it_answers) {
     // kDoc: A room 0, B room 1, C room 0, D room 0 - so filtering to room 1 leaves
     // only B, and index 0 of that filter must be B, not A.
     Detail d;
-    EXPECT_TRUE(buildDetail(s, 1, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, 1, fahrplan::Message::kAllTracks, 0, 1, d));
     EXPECT_TRUE(std::strstr(d.title, "Parallel") != nullptr);
     EXPECT_EQ(d.roomIdx, 1);
     EXPECT_STR_EQ(d.room, "Saal 2");
@@ -291,7 +291,7 @@ TEST(detail, past_the_end_is_false_and_leaves_nothing_to_show) {
     d.title[0] = 'Z';
     d.room[0]  = 'Z';
 
-    EXPECT_TRUE(!buildDetail(s, fahrplan::Message::kAllRooms, 100, 1, d));
+    EXPECT_TRUE(!buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 100, 1, d));
     EXPECT_EQ(static_cast<int>(d.title[0]), 0);
     EXPECT_EQ(static_cast<int>(d.room[0]), 0);
 }
@@ -300,7 +300,137 @@ TEST(detail, a_roomless_talk_reports_no_room_rather_than_the_first_one) {
     Schedule s = load("FAHRPLAN 1\nROOM 0 Saal 1\nTALK 2000 60 -1 0 ABC Roomless\n");
 
     Detail d;
-    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 0, 1, d));
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
     EXPECT_STR_EQ(d.title, "Roomless");
     EXPECT_EQ(static_cast<int>(d.room[0]), 0);   // empty, not "Saal 1"
+}
+
+// --- the TRACK filter -----------------------------------------------------------
+//
+// The track axis is independent of the room axis, and both are applied by the same
+// passesFilter(), so the real risk is that a talk admitted to the LIST is excluded from
+// the DETAIL - buildDetail indexes the FILTERED sequence, and a disagreement would open
+// the wrong talk. These tests pin the filtering and the list/detail agreement together.
+//
+// Tracks: 0 = CCC, 5 = Security.
+const char* kTrackDoc =
+    "FAHRPLAN 1\n"
+    "CONF 38c3 1000 10000 Europe/Berlin\n"
+    "ROOM 0 Saal 1\n"
+    "ROOM 1 Saal 2\n"
+    "TRACK 0 CCC\n"
+    "TRACK 5 Security\n"
+    "TALK 2000 60 0 0 ABC Opening Keynote\n"
+    "TALK 3000 60 0 5 DEF Breaking The Cipher\n"
+    "TALK 4000 60 1 0 GHI Closing Words\n";
+
+TEST(snapshotTrack, filters_the_list_to_one_track)
+{
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    ListPage page;
+    // Filter to track 0 (CCC): the keynote and the closing words - the security talk is
+    // excluded. kAllTracks here would mean NO filter, which is the separate test below.
+    buildListPage(s, fahrplan::Message::kAllRooms, 0, 0, 1, page);
+
+    EXPECT_EQ(page.count, 2);
+    EXPECT_EQ(page.total, 2);
+    EXPECT_TRUE(strcmp(page.items[0].title, "Opening Keynote") == 0);
+    EXPECT_TRUE(strcmp(page.items[1].title, "Closing Words") == 0);
+}
+
+TEST(snapshotTrack, kAllTracks_is_no_filter_at_all)
+{
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    ListPage page;
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, page);
+
+    // All three talks, from every track. This is the assertion that caught the sentinel
+    // being the same value as a real index.
+    EXPECT_EQ(page.count, 3);
+    EXPECT_EQ(page.total, 3);
+}
+
+TEST(snapshotTrack, the_list_and_the_detail_agree)
+{
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    ListPage page;
+    buildListPage(s, fahrplan::Message::kAllRooms, 5, 0, 1, page);
+    EXPECT_EQ(page.count, 1);
+
+    // Index 0 of the FILTERED sequence is the security talk, not the first talk in the
+    // file. This is the assertion that fails if the list and the detail disagree.
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 5, 0, 1, d));
+    EXPECT_TRUE(strcmp(d.title, "Breaking The Cipher") == 0);
+}
+
+TEST(snapshotTrack, both_axes_combine)
+{
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    ListPage page;
+    // Track 0 AND room 0: the keynote only - "Closing Words" is track 0 but Saal 2.
+    buildListPage(s, 0, 0, 0, 1, page);
+    EXPECT_EQ(page.count, 1);
+    EXPECT_TRUE(strcmp(page.items[0].title, "Opening Keynote") == 0);
+}
+
+TEST(snapshotTrack, the_detail_carries_the_day_and_the_track)
+{
+    // A multi-day programme: the bridge sends DAY, and the detail must carry both it and
+    // the track, or the screen shows a time of day with nothing saying which of four days
+    // it means. Both fields were added to Detail and both were dropped by copyDetail on
+    // arrival - this pins the message side of that.
+    const char* doc =
+        "FAHRPLAN 1\n"
+        "CONF 38C3 1000 99000 Europe/Berlin\n"
+        "ROOM 0 Saal 1\n"
+        "TRACK 0 CCC\n"
+        "TALK 2000 60 0 0 ABC Opening Keynote\n"
+        "TALK 90000 60 0 0 DEF Second Day Talk\n"
+        "DAY 0 1\n"
+        "DAY 1 2\n";
+    Schedule s;
+    s.parse(doc, std::strlen(doc));
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_EQ(d.day, 1);
+    EXPECT_TRUE(strcmp(d.track, "CCC") == 0);
+
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 1, 1, d));
+    EXPECT_EQ(d.day, 2);
+}
+
+// The page has to STATE its filter, not only apply it.
+//
+// This is the assertion the others could not make. Every count above was already right
+// while the field itself stayed at the message's default, so the GUI read kAllTracks for
+// every page and the list could not name the track it was showing. It compiled, and the
+// rest of this file passed. Pin the field down so it cannot rot again.
+TEST(snapshotTrack, the_page_reports_the_filter_it_was_built_with)
+{
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    ListPage filtered;
+    buildListPage(s, fahrplan::Message::kAllRooms, 0, 0, 1, filtered);
+    EXPECT_EQ(filtered.trackFilter, 0);
+
+    ListPage everything;
+    buildListPage(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, everything);
+    EXPECT_EQ(everything.trackFilter, fahrplan::Message::kAllTracks);
+
+    // The room axis travels the same way, so a caller comparing one field against the
+    // other - the list's stale-page guard does exactly that - is comparing like with like.
+    ListPage oneRoom;
+    buildListPage(s, 1, fahrplan::Message::kAllTracks, 0, 1, oneRoom);
+    EXPECT_EQ(oneRoom.roomFilter, 1);
 }
