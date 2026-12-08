@@ -207,6 +207,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          # `gh release create --generate-notes` reads the commit history and the tags to
+          # write the notes. A job that only downloads an artifact has no repository, and
+          # the command fails with "not a git repository" - which is how this job ran red
+          # on the first tag it was ever given.
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           name: app-package
