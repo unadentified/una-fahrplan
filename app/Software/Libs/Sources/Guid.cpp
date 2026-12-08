@@ -28,11 +28,42 @@ bool parseGuid(const char* text, Guid& out)
         return false;
     }
 
+    // NORMALISE THE RENDERINGS, so one identity written any standard way lands on the
+    // same 16 bytes. A UUID has several accepted spellings and a feed is not ours to
+    // constrain; the alternative is an identity that depends on how somebody formatted
+    // it, which is the failure this whole type exists to avoid.
+    //
+    //   urn:uuid:xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx    RFC 4122
+    //   {xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}           Microsoft
+    //   xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx             canonical
+    //   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                 packed
+    //
+    // Case and dashes are already handled below, because both are ignored rather than
+    // translated: they carry no identity, so there is nothing to canonicalise.
+    while (*text == ' ' || *text == '\t' || *text == '\r' || *text == '\n') {
+        ++text;  // leading whitespace, which a hand-edited file may carry
+    }
+    const char* const kUrn = "urn:uuid:";
+    if (std::strncmp(text, kUrn, 9) == 0) {
+        text += 9;
+    }
+    if (*text == '{') {
+        ++text;
+    }
+
     Guid g;
     std::size_t nibbles = 0;
     for (const char* p = text; *p != '\0'; ++p) {
         if (*p == '-') {
             continue;  // the canonical rendering, which carries no identity
+        }
+        if (*p == '}' || *p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            // A closing brace or trailing whitespace ENDS the identity. Anything after
+            // it is not part of this guid, and is refused below rather than ignored.
+            if (nibbles == kGuidText) {
+                break;
+            }
+            return false;
         }
         const int v = hexValue(*p);
         if (v < 0) {
