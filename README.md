@@ -26,15 +26,27 @@ fahrplan.events.ccc.de ──HTTPS/JSON──> bridge (compacts to the wire form
                         embed-schedule.py ──> ScheduleData.c ──> .uapp
 ```
 
-**Why compiled in rather than shipped beside the app.** The store archive holds exactly
-the `.uapp`, `icon.png` and `app-manifest.json` (`Docs/deploy.md`), and a `.uapp` is a
-plain binary rather than a container — so there is no channel for a data file, and the
-alternative is asking the wearer to sideload one. Compiling it in is what makes the app
-useful on first launch with no user action at all.
+**Why compiled in rather than shipped beside the app.** The channel exists — the watch
+implements a **BLE File Transfer Service** (`Docs/BLE-File-Transfer-Service.md`, Adafruit
+BFT protocol `0xFEBB` with UNA's fast-transfer extensions), so a companion app *can* push a
+file at run time. Using it for the programme would buy nothing, though: the programme is
+fixed for the run, so a transferred copy would be a filesystem write the app must then
+trust, parse and keep in step — on flash that erases slowly, wears with cycles, and can be
+caught mid-write by a power cut. Compiling the bytes into the binary skips the filesystem
+entirely, and is what makes the app useful on first launch with no user action at all.
 
-**The trade-off, stated plainly: a programme update is an app update.** Nothing delivers
-a newer schedule at run time, so the CI job that re-bakes the feed and republishes is the
-update mechanism. The wearer's own state — saved talks, preferences — lives in
+An earlier version of this file claimed there was no data channel at all. That was wrong,
+and the wrongness mattered: it ruled the FTS out of consideration for the wearer's own data
+as well.
+
+**The trade-off, stated plainly: a programme update is an app update.** Nothing in the app
+fetches a newer schedule at run time, so the CI job that re-bakes the feed and republishes is
+the update mechanism. The FTS could deliver a file, but the app has no reason to prefer a
+writable copy over its own compiled bytes: a file can be out of step with the binary that
+parses it, and cannot be reasoned about at compile time. If the schedule ever needs to change
+without an app release, that is the moment to use the channel — not before.
+
+The wearer's own state — saved talks, preferences — lives in
 `UiSettingsStore`, separately from the programme, so an update cannot lose it.
 
 - `bridge/fahrplan_bridge/schedule.py` — parses the c3voc/pretalx feed
