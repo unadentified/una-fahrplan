@@ -124,6 +124,13 @@ jobs:
           echo "toolchain: $TOOLS"
           "$TOOLS/arm-none-eabi-gcc" --version | head -1
 
+      - name: Make the app's output directory
+        # The linker writes a map file into the app OUTPUT_PATH (app/OutputLVGL). That path
+        # is gitignored upstream, so it does not exist on a fresh checkout and the link
+        # fails with "cannot open map file ...: No such file or directory" - after compiling
+        # everything, which is a slow way to learn it.
+        run: mkdir -p app/OutputLVGL
+
       - name: Configure
         run: |
           cmake -S app/Software/Apps/FahrplanLVGL-CMake -B build
