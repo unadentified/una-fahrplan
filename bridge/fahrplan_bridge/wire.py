@@ -183,6 +183,19 @@ def emit(schedule: Schedule) -> str:
         if shown:
             lines.append(f"WHEN {i} {shown}")
 
+    # The talk's identity, in its own record type for the same reason as WHEN: an index
+    # refers to the talk's position in the sequence above, so a watch that predates this
+    # record has talks it cannot SAVE rather than talks whose fields have all shifted.
+    #
+    # Dashes stripped, because they carry no identity - the watch accepts them either way,
+    # and 4 characters saved on each of 140 talks is 560 bytes of a programme that is
+    # compiled into the app. The feed's form is the canonical dashed one; this is the
+    # canonical PACKED one, and they parse to the same 16 bytes.
+    for i, talk in enumerate(kept):
+        guid = _one_line(talk.guid).replace("-", "")
+        if guid:
+            lines.append(f"GUID {i} {guid}")
+
     # The conference DAY each talk falls on, 1-based, in its own record for the same
     # reason `WHEN` is one: a seventh field on TALK would be swallowed into the title by
     # an older reader, whereas an unknown RECORD is ignored and that is the right
