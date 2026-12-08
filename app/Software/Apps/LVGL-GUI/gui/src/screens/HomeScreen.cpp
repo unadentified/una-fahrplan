@@ -219,10 +219,16 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     int32_t  fillPct   = 0;
 
     if (empty) {
+        // The programme is compiled into the app, so this is NOT "waiting for a download" -
+        // there is nothing to wait for and nothing to sync. It means the build carried no
+        // programme, which is the case until the congress publishes its feed and the bake
+        // picks it up. The previous wording ("Waiting for the first sync") described the
+        // push-from-phone model this app no longer has, and would send a wearer looking for
+        // a sync that does not exist.
         std::snprintf(mPillBuf, sizeof mPillBuf, "NO DATA");
         pillColor = Palette::kSurface;
-        std::snprintf(mTitleBuf, sizeof mTitleBuf, "Waiting for the first sync");
-        std::snprintf(mTimeBuf, sizeof mTimeBuf, "no schedule yet");
+        std::snprintf(mTitleBuf, sizeof mTitleBuf, "No Fahrplan available yet");
+        std::snprintf(mTimeBuf, sizeof mTimeBuf, "not published yet");
     } else if (nothingNow) {
         pillColor = Palette::kSurface;
         if (snap.flags & FLAG_CONF_OVER) {
