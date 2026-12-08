@@ -18,6 +18,7 @@ set(LIBS_SOURCES ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Sources)
 # the SDK's own FakeFileSystem, as the schedule store's tests do.
 add_executable(uisettings_test uisettings_test.cpp
     ${LIBS_SOURCES}/UiSettings.cpp
+    ${LIBS_SOURCES}/Guid.cpp
     ${LIBS_SOURCES}/UiSettingsStore.cpp)
 target_include_directories(uisettings_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header

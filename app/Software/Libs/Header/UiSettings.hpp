@@ -12,12 +12,19 @@
 // formatting are the parts that can be tested exhaustively on a host, and they are
 // the parts that silently corrupt a setting. Reading and writing the file is
 // UiSettingsStore's business, and the wiring is Service's.
+//
+// WHY THE SAVED SET IS GUIDS AND NOT INDICES. A talk's position in the schedule is
+// not its identity: the feed is revised, and a talk that is dropped or moved shifts
+// every later position, so an index-keyed mark would silently come to point at a
+// DIFFERENT talk. The guid is derived (a UUID v5 over the talk's name), so
+// re-publishing the programme reproduces the same identity. See app/SAVED-TALKS.md.
 
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 
+#include "Guid.hpp"
 #include "Limits.hpp"
 
 namespace fahrplan {
@@ -38,51 +45,75 @@ public:
 
     /// --- The talks the wearer marked to walk the day with ("my day") ---
     ///
-    /// A BITMASK over the schedule's talk indices, one bit per talk, in the same
-    /// order the schedule file lists them. That order is the talk's identity: the
-    /// service and the GUI both number talks by their position in the file, so a bit
-    /// needs no talk code, no epoch and no extra record in the file.
+    /// A GUID identifies a talk ACROSS programme revisions, which its position never
+    /// did. The saved set is a fixed array of the raw 16-byte guids, one line per guid
+    /// in the file: durable, shift-proof, and human-readable. An in-RAM bitmask keyed
+    /// by a guid-sorted index would be smaller, but the whole point of this change is
+    /// that the set outlives the programme it was chosen from - and the guid is what
+    /// makes that possible.
     ///
-    /// kMaxTalks/8 = 50 bytes = 100 hex characters on one line. Fixed width on
-    /// purpose: the file's size is then a constant, so the store's read buffer is a
-    /// constant too, and nothing here depends on how many talks a wearer saved.
+    /// A guid whose talk is NOT in the current programme is KEPT, not rejected. That is
+    /// the dropped-talk case: the talk was cancelled in a revision, and keeping its guid
+    /// is what makes the mark reappear if the talk does. UiSettings stores identities it
+    /// was given and never asks whether the programme still contains them - it has no
+    /// schedule to ask.
     ///
-    /// An index out of range is not an error and never writes: the bridge may one day
-    /// send more talks than this build knows about, and a saved index past the end is
-    /// simply not a talk.
-    static constexpr std::size_t kSavedBytes = (static_cast<std::size_t>(kMaxTalks) + 7) / 8;
+    /// kMaxTalks is the cap, so a full programme is never refused. A talk with no
+    /// identity cannot be saved: setSaved ignores a null guid rather than writing a
+    /// placeholder, so "I have no identity" never becomes a stored, matchable value.
+    static constexpr int kMaxSaved = kMaxTalks;
 
-    bool isSaved(int talkIndex) const;
-    void setSaved(int talkIndex, bool on);
-    /// How many talks are marked. Walked, not counted on the fly: the header of the
-    /// "my day" view states it, and a running count would be one more thing to keep
-    /// true across a parse, a write and a toggle.
-    int savedCount() const;
+    /// Is @p guid in the wearer's saved set? A null guid is never saved.
+    bool isSaved(const Guid& guid) const;
 
-    /// Reads `key=value` lines. Unknown keys and unknown values are IGNORED, not
-    /// rejected: a file written by a newer version of the app must not stop an
-    /// older one from starting, and neither must a half-written line. What is not
-    /// understood simply leaves the default in place.
+    /// Add @p guid to the set (@p on) or remove it (@p off). Idempotent in both
+    /// directions: adding one already present, or removing one absent, changes nothing.
+    /// A null guid is ignored.
+    void setSaved(const Guid& guid, bool on);
+
+    /// How many talks are marked. Walked, not counted on the fly from a bitmask: there
+    /// is no bitmask now, and a running count is what the "my day" header reads.
+    int savedCount() const { return mSavedCount; }
+
+    /// Reads `key=value` lines and bare 32-hex guid lines. Unknown keys and unknown
+    /// values are IGNORED, not rejected: a file written by a newer version of the app
+    /// must not stop an older one from starting, and neither must a half-written line.
+    /// What is not understood simply leaves the default in place.
+    ///
+    /// A parse REPLACES the saved set: the store parses over a live object, and a merge
+    /// would bring back a talk the wearer had unsaved and restarted over.
     void parse(const char* text, std::size_t len);
 
-    /// Reads the `saved=` bitmask. Split out of the line loop because the value is a
-    /// fixed-width hex string rather than a word, and the two have nothing to share but
-    /// the trimming.
-    void parseSaved(const char* value, std::size_t len);
-
-    /// Writes every setting as `key=value\n`, without a terminator. Returns the
-    /// number of bytes written, so a caller can tell a complete write from a
+    /// Writes every setting as `key=value\n` and every saved guid as one 32-hex line.
+    /// Returns the number of bytes written, so a caller can tell a complete write from a
     /// truncated one; it never writes past @p cap.
     std::size_t write(char* out, std::size_t cap) const;
 
-    /// The file's keys. Named here so a typo is a compile error rather than a
-    /// setting that silently never applies.
+    /// The file's keys. Named here so a typo is a compile error rather than a setting
+    /// that silently never applies.
     static constexpr const char* kKeyMascots = "mascots";
-    static constexpr const char* kKeySaved   = "saved";
+
+    /// One guid line is 32 hex characters plus the newline.
+    static constexpr std::size_t kGuidLineBytes = kGuidText + 1;
+
+    /// The largest the file can be: the mascots line, every guid line at the cap, and a
+    /// little slack. Constant, so the store's read and write buffers are constants too
+    /// and nothing depends on how many talks a wearer saved.
+    static constexpr std::size_t kMaxFileBytes =
+        static_cast<std::size_t>(kMaxTalks) * kGuidLineBytes + 32;
 
 private:
+    /// Appends @p guid if it is not already present and there is room. Deduplicates, so a
+    /// file that names the same talk twice (or a double write) cannot inflate the count.
+    void addGuid(const Guid& guid);
+
+    /// The bare-guid path of the parser. Trims the line, rejects anything that is not a
+    /// whole guid, and never accepts the null guid as a stored value.
+    void parseGuidLine(const char* line, std::size_t len);
+
     bool mMascots = true;
-    uint8_t mSaved[kSavedBytes] {};
+    Guid mSaved[kMaxSaved] {};
+    int  mSavedCount = 0;
 };
 
 }  // namespace fahrplan
