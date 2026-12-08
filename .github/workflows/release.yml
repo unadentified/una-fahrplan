@@ -112,8 +112,13 @@ jobs:
           apt-get -o Acquire::By-Hash=yes update
           apt-get install -y --no-install-recommends cmake python3-pip
           TOOLS=$(find /opt/st/stm32cubeide_* -type f -name arm-none-eabi-gcc | head -n 1 | xargs dirname)
-          chmod +x "$TOOLS"/arm-none-eabi-* "$TOOLS"/make
+          # make lives in a different directory under /opt/st than the compiler, which is
+          # why the SDK searches for it separately: without it CMake fails with
+          # "CMAKE_MAKE_PROGRAM is not set" even though the compiler resolves.
+          MAKEDIR=$(find /opt/st/stm32cubeide_* -type f -name make | head -n 1 | xargs dirname)
+          chmod +x "$TOOLS"/arm-none-eabi-* "$MAKEDIR"/make
           echo "$TOOLS" >> "$GITHUB_PATH"
+          echo "$MAKEDIR" >> "$GITHUB_PATH"
           python3 -m pip install --break-system-packages -q \
             -r "$UNA_SDK/Utilities/Scripts/app_packer/requirements.txt"
           echo "toolchain: $TOOLS"
