@@ -150,6 +150,17 @@ jobs:
         run: |
           python3 -m pip freeze | python3 scripts/check-dep-age.py --min-age-days 5
 
+      - name: Bake the programme into the app
+        # Fetch the congress feed, compact it, and compile it in - so the artifact carries
+        # the programme and nobody sideloads anything. A 404 (the congress has not
+        # published yet) leaves the committed programme alone and exits 0, deliberately:
+        # a build that went red for most of the year would train everyone to ignore it.
+        #
+        # This is also the update mechanism. Nothing delivers a schedule to the watch at
+        # run time, so a feed change reaches the wearer by producing a new version here.
+        run: |
+          python3 scripts/bake-schedule.py --year "${CONGRESS_YEAR:-2026}"
+
       - name: Make the app's output directory
         # The linker writes a map file into the app OUTPUT_PATH (app/OutputLVGL). That path
         # is gitignored upstream, so it does not exist on a fresh checkout and the link

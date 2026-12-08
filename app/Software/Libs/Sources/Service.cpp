@@ -42,7 +42,7 @@ Service::Service(SDK::Kernel& kernel)
     , mScratch()
     , mPushed{}
     , mRev(0)
-    , mLastResult(fahrplan::LoadResult::MissingFile)
+    , mLastResult(fahrplan::LoadResult::EmptyBaked)
     , mHaveSchedule(false)
     , mStale(false)
     , mGUIStarted(false)
@@ -253,7 +253,7 @@ void Service::applyUiFlags(fahrplan::Message::Snapshot& s) const
 
 void Service::load(const char* why)
 {
-    mLastResult = mStore.load(mKernel.fs);
+    mLastResult = mStore.load();
 
     if (mLastResult == fahrplan::LoadResult::Ok) {
         mHaveSchedule = true;
@@ -338,7 +338,7 @@ void Service::pushDetail(uint16_t index)
         // position in the whole programme - the wrong name, silently.
         int global = -1;
         if (resolveTalkIndex(mStore.schedule(), mRoomFilter, mTrackFilter, index, &global)) {
-            mStore.speakersFor(mKernel.fs, global, msg->speakers, sizeof msg->speakers);
+            mStore.speakersFor(global, msg->speakers, sizeof msg->speakers);
         }
     }
 
