@@ -100,10 +100,21 @@ TEST(parse, empty_input_is_refused) {
     EXPECT_TRUE(!s.parse(nullptr, 10));
 }
 
-TEST(parse, header_only_is_not_loaded) {
+TEST(parse, header_only_is_valid_and_empty) {
+    // A programme with the right banner and no records IS one we understand: the congress
+    // has not published its talks yet. This test used to assert the opposite, on the
+    // reasoning that nothing usable had been loaded - a defensible rule until the app
+    // started shipping its programme compiled in, at which point "nothing yet" became the
+    // state every build is in before the feed exists. A parser that cannot express it
+    // forces the choice between shipping no programme as an error and shipping another
+    // congress's talks as if they were this year's, and both are worse than an empty one.
+    //
+    // What still fails is a banner we do not know - see unknown_version_is_refused above.
     const char* only = "FAHRPLAN 1\n";
     Schedule s;
-    EXPECT_TRUE(!s.parse(only, std::strlen(only)));
+    EXPECT_TRUE(s.parse(only, std::strlen(only)));
+    EXPECT_EQ(s.talkCount(), 0);
+    EXPECT_EQ(s.errors(), 0);
 }
 
 TEST(parse, comments_and_blanks_ignored) {

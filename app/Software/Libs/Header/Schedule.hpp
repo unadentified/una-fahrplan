@@ -148,9 +148,6 @@ public:
     int errors() const { return errors_; }
     bool truncated() const { return truncated_; }
 
-    // True once anything usable is loaded.
-    bool loaded() const { return talkCount_ > 0 || conf_.present; }
-
 private:
     bool parseTalk(char* rest);
     bool parseWhen(char* rest);
