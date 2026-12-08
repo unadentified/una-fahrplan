@@ -11,6 +11,7 @@
 #include <string>
 
 #include "FakeFileSystem.hpp"  // from $UNA_SDK/Tests/Host/support
+#include "Messages.hpp"   // kSpeakerNamesChars: the app's field size, not a second copy of it
 #include "ScheduleStore.hpp"
 
 using namespace fahrplan;
@@ -134,4 +135,184 @@ TEST(store, null_path_is_refused_without_crashing) {
     fs.seedFile(ScheduleStore::path(), kGood);
     ScheduleStore store;
     EXPECT_EQ(static_cast<int>(store.load(fs, nullptr)), static_cast<int>(LoadResult::ReadFailed));
+}
+
+// --- speakers: scanned from the file, not stored per talk -------------------------
+
+namespace {
+
+const char* kWithSpeakers =
+    "FAHRPLAN 1\n"
+    "CONF 38c3 1000 10000 Europe/Berlin\n"
+    "ROOM 0 Saal 1\n"
+    "TRACK 0 Security\n"
+    "TALK 2000 60 0 0 ABC Opening\n"
+    "TALK 6000 30 0 0 DEF Later\n"
+    "WHEN 0 11:30\n"
+    "WHEN 1 12:00\n"
+    "PERSON 0 Constanze Kurz\n"
+    "PERSON 1 erdgeist, Matthias Marx\n";
+
+}  // namespace
+
+TEST(store, a_talk_with_no_person_line_reports_none) {
+    // The record is only written for talks that name someone, so absence is normal.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kWithSpeakers);
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(store.speakersFor(fs, 0, out, sizeof out));
+    EXPECT_STR_EQ(out, "Constanze Kurz");
+}
+
+TEST(store, several_speakers_come_back_joined_as_one_string) {
+    // 137 of the 141 talks in the real 38C3 fixture have two or more speakers.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kWithSpeakers);
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(store.speakersFor(fs, 1, out, sizeof out));
+    EXPECT_STR_EQ(out, "erdgeist, Matthias Marx");
+}
+
+TEST(store, a_talk_beyond_the_person_records_reports_none) {
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kWithSpeakers);
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(!store.speakersFor(fs, 7, out, sizeof out));
+    EXPECT_STR_EQ(out, "");        // and it must not leave junk behind either
+}
+
+TEST(store, a_missing_file_reports_none_rather_than_failing) {
+    // Same stance as load(): before the first sync there is simply nothing there.
+    FakeFileSystem fs;
+    ScheduleStore store;
+
+    char out[64] = "untouched";
+    EXPECT_TRUE(!store.speakersFor(fs, 0, out, sizeof out));
+}
+
+TEST(store, a_negative_index_reports_none) {
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kWithSpeakers);
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(!store.speakersFor(fs, -1, out, sizeof out));
+}
+
+TEST(store, the_answer_is_bounded_by_the_cap_it_is_given) {
+    // The caller decides how much fits. Truncation is the caller's budget to spend, but
+    // it must never be a buffer overrun.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), kWithSpeakers);
+    ScheduleStore store;
+    store.load(fs);
+
+    char small[8];
+    EXPECT_TRUE(store.speakersFor(fs, 1, small, sizeof small));
+    EXPECT_EQ(std::strlen(small), static_cast<size_t>(7));
+    EXPECT_STR_EQ(small, "erdg...");
+}
+
+TEST(store, a_name_list_too_long_for_the_field_marks_the_cut) {
+    // The wire allows 64 characters of names (kSpeakersMax in wire.py) and the app's field
+    // holds 40, so a talk with three speakers arrives longer than it fits. The cut has to
+    // be VISIBLE: a credit that quietly loses its third speaker is the one failure this
+    // line must not have, and it would look exactly like a talk that has two.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(),
+                "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
+                "TALK 2000 60 0 0 ABC One\n"
+                "PERSON 0 Constanze Kurz, Linus Neumann, Raquel Renno Nunes\n");
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[fahrplan::Message::kSpeakerNamesChars];
+    EXPECT_TRUE(store.speakersFor(fs, 0, out, sizeof out));
+    // Cut at the last NAME BOUNDARY that fits, not at the byte cap: a credit that ends
+    // "Raquel Renno Nu..." chops a speaker and wraps to a line holding only the dots.
+    EXPECT_STR_EQ(out, "Constanze Kurz, Linus Neumann, ...");
+    EXPECT_TRUE(std::strlen(out) < static_cast<size_t>(fahrplan::Message::kSpeakerNamesChars));
+
+    // One enormous name with no separator in reach: nothing to cut at, so the byte cap
+    // does it and the dots still say something is missing.
+    FakeFileSystem fs2;
+    fs2.seedFile(ScheduleStore::path(),
+                 "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
+                 "TALK 2000 60 0 0 ABC One\n"
+                 "PERSON 0 Praxisnaheueberwachungskoerperschaftsverwaltungsangelegenheiten\n");
+    ScheduleStore store2;
+    store2.load(fs2);
+    char tight[fahrplan::Message::kSpeakerNamesChars];
+    EXPECT_TRUE(store2.speakersFor(fs2, 0, tight, sizeof tight));
+    EXPECT_EQ(std::strlen(tight), static_cast<size_t>(39));
+    EXPECT_STR_EQ(tight + 36, "...");
+
+    // And a list that FITS is not marked - the dots mean "there is more", never decoration.
+    char roomy[64];
+    EXPECT_TRUE(store.speakersFor(fs, 0, roomy, sizeof roomy));
+    EXPECT_STR_EQ(roomy, "Constanze Kurz, Linus Neumann, Raquel Renno Nunes");
+}
+
+TEST(store, an_index_that_only_prefixes_another_is_not_confused) {
+    // "PERSON 1" must not answer for talk 12, and "PERSON 12" must not answer for talk
+    // 1. Matching on the prefix alone would do both.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(),
+                "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
+                "TALK 2000 60 0 0 ABC One\n"
+                "PERSON 12 Twelfth\n"
+                "PERSON 1 First\n");
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(store.speakersFor(fs, 1, out, sizeof out));
+    EXPECT_STR_EQ(out, "First");
+    EXPECT_TRUE(store.speakersFor(fs, 12, out, sizeof out));
+    EXPECT_STR_EQ(out, "Twelfth");
+}
+
+TEST(store, a_last_line_without_a_newline_is_still_a_record) {
+    // The bridge terminates every line, but a push cut short must not lose what it did
+    // manage to write.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(),
+                "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
+                "TALK 2000 60 0 0 ABC One\nPERSON 0 Linus Neumann");
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(store.speakersFor(fs, 0, out, sizeof out));
+    EXPECT_STR_EQ(out, "Linus Neumann");
+}
+
+TEST(store, a_person_record_far_into_a_large_file_is_found) {
+    // The scan reads in small chunks, so the record being past several chunk boundaries
+    // is the normal case, not an edge one - but it is the kind of thing that silently
+    // works until the file grows.
+    std::string doc = "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n";
+    for (int i = 0; i < 200; ++i) {
+        doc += "TALK 2000 60 0 0 ABC A talk with a reasonably long title to fill space\n";
+    }
+    doc += "PERSON 199 Far Down The File\n";
+
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(), doc);
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[64];
+    EXPECT_TRUE(store.speakersFor(fs, 199, out, sizeof out));
+    EXPECT_STR_EQ(out, "Far Down The File");
 }

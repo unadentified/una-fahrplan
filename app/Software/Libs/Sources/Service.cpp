@@ -299,6 +299,19 @@ void Service::pushDetail(uint16_t index)
     // showing, and an empty answer tells it so, where silence would leave it waiting.
     if (!buildDetail(mStore.schedule(), mRoomFilter, mTrackFilter, index, mRev, *msg)) {
         LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
+    } else {
+        // The speakers, READ FROM THE FILE rather than parsed into the talk table: names
+        // are 16 KB of RAM for text one screen at a time shows, and the text is already on
+        // the flash (see ScheduleStore::speakersFor - scanned, not stored).
+        //
+        // The translation is the point of resolveTalkIndex: this index counts the FILTERED
+        // sequence, while a PERSON record is keyed by the talk's position in the file. A
+        // talk on a filtered list would otherwise be credited to whoever sits at that
+        // position in the whole programme - the wrong name, silently.
+        int global = -1;
+        if (resolveTalkIndex(mStore.schedule(), mRoomFilter, mTrackFilter, index, &global)) {
+            mStore.speakersFor(mKernel.fs, global, msg->speakers, sizeof msg->speakers);
+        }
     }
 
     mKernel.comm.sendMessage(msg);

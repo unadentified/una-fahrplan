@@ -141,11 +141,18 @@ void DetailScreen::build()
     mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 196, kTextW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
-    // R2 is the only lit button here: it is the way out, and leaving the other three dark
-    // says the other three do nothing on this screen.
+    // R2 is the way out (white) and R1 now has an act - the speaker credit, which the
+    // owner asked for as a submenu OF the talk rather than a line on this screen. R1 is
+    // amber on every other screen ("act"), so it is the button a wearer already reads as
+    // "do the thing here"; L1 and L2 stay dark, as before.
+    //
+    // There is no text hint for it: this screen's bands are already full (the title alone
+    // can reach three lines) and the app's other screens name an act only when there is a
+    // free band to name it in. The amber arc is the signal, and the credit is one press
+    // away on all 141 talks of the real programme.
     mButtons = new SDK::LVGL::Buttons(mRoot);
     mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
-                  SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::WHITE);
+                  SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 }
 
 void DetailScreen::onShow()
@@ -169,6 +176,14 @@ void DetailScreen::onHide()
 void DetailScreen::onKey(uint8_t code)
 {
     switch (code) {
+        case Btn::R1:
+            // The speaker credit, as a submenu: this screen is about the talk, and the
+            // names are the one thing it has no room for. The submenu reads the speakers
+            // the service sent with the SAME detail message - no second request, no second
+            // copy of the talk in flight.
+            ScreenManager::instance().goTo(ScreenId::Speakers);
+            break;
+
         case Btn::R2:
             // Back to the list. It re-reads the page it holds and lands on its first
             // item; returning to the exact row would mean carrying the wheel's index

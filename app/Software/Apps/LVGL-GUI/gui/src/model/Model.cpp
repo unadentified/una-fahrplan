@@ -65,6 +65,9 @@ void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail&
     // until it is named, and the detail screen then showed an empty track line while the
     // service had sent the name. Third time in this file - name every field.
     std::memcpy(dst.track, src.track, sizeof dst.track);
+    // Named like every other field here - see the note above: this copy is field by field,
+    // so a field missing from it is a field the GUI never sees.
+    std::memcpy(dst.speakers, src.speakers, sizeof dst.speakers);
     dst.day = src.day;
 }
 
