@@ -4,5 +4,6 @@
   "name": "40C3 Fahrplan",
   "description": "The congress programme on your wrist: the talks of the day, filtered by track or room, with the speakers behind each one.",
   "appId": "390AAE237CD87A65",
+  "minKernelVersion": "1.4.0",
   "icon": "icon.png"
 }
