@@ -1,72 +1,61 @@
 #include "ScheduleStore.hpp"
 
+#include <cstring>
+
 #include "Limits.hpp"
+
+// The bytes scripts/embed-schedule.py generated, compiled in. Declared with C linkage
+// because the definition is a C translation unit: a file-scope `const` array is external
+// in C and internal in C++, so without extern "C" here (and the .c extension there) this
+// declaration would silently refer to a different entity and fail to link.
+extern "C" {
+extern const char fahrplan_schedule_baked[];
+extern const unsigned int fahrplan_schedule_baked_len;
+}
 
 namespace fahrplan {
 
-using SDK::Interface::IFileSystem;
+// NOTE: no namespace-scope copies of these two. `const std::size_t kBakedLen =
+// fahrplan_schedule_baked_len;` looks harmless and is not: it is a DYNAMIC initialisation
+// (the value lives in another translation unit, so it is not a constant expression), and
+// C++ orders those across TUs arbitrarily. That is why the two tests that read the
+// compiled programme failed while every other test passed - and why the fix is to
+// reference the symbols, not to copy them.
 
-LoadResult ScheduleStore::load(IFileSystem& fs, const char* path) {
+LoadResult ScheduleStore::load() {
+    return loadFrom(fahrplan_schedule_baked, fahrplan_schedule_baked_len);
+}
+
+LoadResult ScheduleStore::loadFrom(const char* text, std::size_t len) {
     mLastError = "";
     mInputTruncated = false;
 
-    if (path == nullptr || path[0] == '\0') {
-        mLastError = "no path given";
-        return LoadResult::ReadFailed;
-    }
-    if (!fs.exist(path)) {
-        // Not an error worth alarming anyone about: before the first sync, and
-        // between congresses, there is simply nothing to load.
-        mLastError = "no schedule file";
-        return LoadResult::MissingFile;
+    if (text == nullptr || len == 0) {
+        // A build that never ran scripts/embed-schedule.py, or a caller with nothing to
+        // give. The app is usable either way - every screen renders an empty programme
+        // rather than failing to start - so this is reported and not fatal.
+        mLastError = "no programme was given";
+        return LoadResult::EmptyBaked;
     }
 
-    auto file = fs.file(path);
-    if (!file) {
-        mLastError = "cannot create file object";
-        return LoadResult::ReadFailed;
-    }
-    if (!file->open(false)) {
-        mLastError = "open for read failed";
-        return LoadResult::ReadFailed;
-    }
-
-    // cap + 1, always: the read fills `cap` bytes and the terminator needs the
-    // extra one. Sizing this buffer to the cap exactly and then writing buf[n] = 0
-    // with n == cap writes one byte past the end - the classic off-by-one this
-    // whole comment exists to prevent.
-    static char buffer[kScheduleBufferSize];
-
-    const size_t fileSize = file->size();
-    size_t want = fileSize;
-    if (want > static_cast<size_t>(kScheduleFileMax)) {
-        want = static_cast<size_t>(kScheduleFileMax);
+    // The app's own cap, applied to the compiled bytes as it was to the pushed file. The
+    // generator refuses anything larger, so hitting this means someone bypassed it; the
+    // behaviour stays defensive rather than trusting that.
+    std::size_t want = len;
+    if (want > static_cast<std::size_t>(kScheduleFileMax)) {
+        want = static_cast<std::size_t>(kScheduleFileMax);
         mInputTruncated = true;
     }
 
-    size_t total = 0;
-    while (total < want) {
-        size_t got = 0;
-        if (!file->read(buffer + total, want - total, got) || got == 0) break;  // short read
-        total += got;
-    }
-    buffer[total] = '\0';
-    file->close();
-
-    if (total == 0) {
-        mLastError = "file is empty";
-        return LoadResult::EmptyFile;
-    }
-
-    // Parse into a temporary and only commit on success, so a corrupt file cannot
-    // wipe out a good schedule that is already loaded.
+    // Parse into a temporary and only commit on success, so a bad programme cannot wipe
+    // out one that is already loaded.
     //
-    // Static, not local: a Schedule holds 400 talks plus room and track name tables
-    // (tens of KB), which does not belong on the stack of an embedded target. The
-    // load is not reentrant, and does not need to be.
+    // Static, not local: a Schedule holds 400 talks plus room and track name tables (tens
+    // of KB), which does not belong on the stack of an embedded target. The load is not
+    // reentrant, and does not need to be.
     static Schedule parsed;
-    if (!parsed.parse(buffer, total)) {
-        mLastError = "not a readable schedule";
+    if (!parsed.parse(text, want)) {
+        mLastError = "the compiled programme is not readable";
         return LoadResult::ParseFailed;
     }
 
@@ -79,11 +68,10 @@ namespace {
 constexpr const char* kPersonPrefix = "PERSON ";
 constexpr std::size_t kPersonPrefixLen = 7;   // strlen("PERSON ")
 
-/// Longest line this scan will assemble. A PERSON line for talk 399 carrying the
-/// bridge's full 64-character name list is about 85 bytes, and the longest TALK line
-/// is under 100 - so the only lines that overflow are ones this lookup does not want
-/// anyway. A longer line is skipped rather than truncated, because half a record is
-/// not a record.
+/// Longest line this scan will assemble. A PERSON line for talk 399 carrying the bridge's
+/// full 64-character name list is about 85 bytes - so the only lines that overflow are
+/// ones this lookup does not want anyway. A longer line is skipped rather than truncated,
+/// because half a record is not a record.
 constexpr std::size_t kScanLineMax = 128;
 
 bool lineStartsWith(const char* line, const char* prefix, std::size_t prefixLen) {
@@ -95,9 +83,9 @@ bool lineStartsWith(const char* line, const char* prefix, std::size_t prefixLen)
     return true;
 }
 
-/// True when `line` is `PERSON <idx> ...` for this talk. The index is re-parsed from
-/// the line rather than trusted: a scan that matched on position alone would return
-/// the wrong person the moment the bridge renumbered its talks.
+/// True when `line` is `PERSON <idx> ...` for this talk. The index is re-parsed from the
+/// line rather than trusted: a scan that matched on position alone would return the wrong
+/// person the moment the bridge renumbered its talks.
 bool isPersonLineFor(const char* line, int idx) {
     if (!lineStartsWith(line, kPersonPrefix, kPersonPrefixLen)) {
         return false;
@@ -141,10 +129,10 @@ std::size_t copyPersonNames(const char* line, char* out, std::size_t cap) {
     //
     // And it cuts at a NAME boundary, not at the byte cap: the raw cut ends mid-name
     // ("...Raquel Renno N..."), which both chops a speaker AND wraps to a third line
-    // holding nothing but the dots. The last ", " that fits is where the credit ends,
-    // so it reads "erdgeist, Matthias Marx, ..." - a list that visibly continues, with
-    // every name it shows whole. One enormous name with no separator in reach falls back
-    // to the byte cap, which is the only thing left to do.
+    // holding nothing but the dots. The last ", " that fits is where the credit ends, so
+    // it reads "erdgeist, Matthias Marx, ..." - a list that visibly continues, with every
+    // name it shows whole. One enormous name with no separator in reach falls back to the
+    // byte cap, which is the only thing left to do.
     if (*p != '\0' && n >= 3) {
         std::size_t cut = 0;
         for (std::size_t i = n; i-- > 0;) {
@@ -172,74 +160,47 @@ std::size_t copyPersonNames(const char* line, char* out, std::size_t cap) {
 
 }  // namespace
 
-bool ScheduleStore::speakersFor(SDK::Interface::IFileSystem& fs, int idx, char* out,
-                                std::size_t cap, const char* path) {
+bool ScheduleStore::speakersFor(int idx, char* out, std::size_t cap) {
+    return speakersFrom(fahrplan_schedule_baked, fahrplan_schedule_baked_len, idx, out, cap);
+}
+
+bool ScheduleStore::speakersFrom(const char* text, std::size_t len, int idx, char* out,
+                                 std::size_t cap) {
     if (out == nullptr || cap == 0) {
         return false;
     }
     out[0] = '\0';
-    if (idx < 0) {
+    if (idx < 0 || text == nullptr || len == 0) {
         return false;
     }
 
-    std::unique_ptr<SDK::Interface::IFile> file = fs.file(path);
-    if (!file || !file->exist()) {
-        return false;
-    }
-    // Read mode. The SDK's IFile requires an explicit open before read; without it the
-    // read simply fails, which is how this was caught rather than shipped.
-    if (!file->open()) {
-        return false;
-    }
-
-    // Chunked, line by line - deliberately NOT the load path's 64 KB buffer. That one
-    // exists so the whole programme can be parsed in a single pass; a second of the
-    // same size, to answer a question about one line, would defeat the point of the
-    // scan.
+    // Walked line by line over the compiled array. This was a chunked file read before the
+    // programme moved into flash; the loop is simpler here because the whole text is
+    // already contiguous, and there is no read that can fail halfway.
     char line[kScanLineMax];
-    std::size_t used = 0;
-    bool overflowed = false;
+    const char* p = text;
+    const char* const end = text + len;
 
-    char chunk[128];
-    for (;;) {
-        std::size_t got = 0;
-        if (!file->read(chunk, sizeof chunk, got) || got == 0) {
-            break;                 // end of file, or a read we cannot continue past
+    while (p < end) {
+        const char* nl = p;
+        while (nl < end && *nl != '\n') {
+            ++nl;
         }
-        for (std::size_t i = 0; i < got; ++i) {
-            const char c = chunk[i];
-            if (c == '\r') {
-                continue;
-            }
-            if (c != '\n') {
-                if (used + 1 < sizeof line) {
-                    line[used++] = c;
-                } else {
-                    overflowed = true;
-                }
-                continue;
-            }
-            line[used] = '\0';
-            if (!overflowed && isPersonLineFor(line, idx)) {
-                const std::size_t n = copyPersonNames(line, out, cap);
-                file->close();
-                return n > 0;
-            }
-            used = 0;
-            overflowed = false;
+        std::size_t len = static_cast<std::size_t>(nl - p);
+        if (len > 0 && p[len - 1] == '\r') {
+            --len;                 // CRLF, if a hand-made file ever used it
         }
+
+        if (len < kScanLineMax) {
+            std::memcpy(line, p, len);
+            line[len] = '\0';
+            if (isPersonLineFor(line, idx)) {
+                return copyPersonNames(line, out, cap) > 0;
+            }
+        }
+        p = (nl < end) ? nl + 1 : end;
     }
 
-    // A last line without a newline is still a line: the bridge always terminates, but
-    // a file cut short mid-push must not lose the record it did write.
-    line[used] = '\0';
-    if (!overflowed && isPersonLineFor(line, idx)) {
-        const std::size_t n = copyPersonNames(line, out, cap);
-        file->close();
-        return n > 0;
-    }
-
-    file->close();
     return false;
 }
 
