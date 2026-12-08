@@ -75,3 +75,24 @@ The feed is HTTPS + JSON and the watch has no network stack of its own — the s
 constraint openGym solves with a phone-side bridge. So: the **bridge** fetches and
 compacts the feed, and pushes a fixed-size form to the watch, exactly as
 `una-opengym`'s bridge does for plans and sessions.
+
+## The fallback source: Halfnarp
+
+When the feed is not published, the programme can come from Halfnarp instead
+(https://halfnarp.events.ccc.de/), and `scripts/bake-schedule.py --source halfnarp` reads
+it. Two things measured there on **2026-12-08** are worth recording:
+
+1. The page served at `/` is a static SHELL (~7 KB) with no talks in it. `halfnarp.js`
+   builds the talk cards client-side from `GET /-/talkpreferences?format=json`, giving
+   each the DOM id `event_<event_id>`, where `event_id` is a six-character code. So a
+   stdlib bridge reads that JSON (the adapter does) rather than the shell.
+2. **Halfnarp supplies no per-talk identity.** Its `event_id` is not the feed's `code`
+   (there is no 40C3 feed to compare, and no older Halfnarp to cross-check), and even if
+   it were, `code` is REUSED across slots in pretalx data (340 talks share 331 codes in
+   the published 38C3 feed). So a Halfnarp save is keyed on the talk's normalised TITLE,
+   and carried over to a guid when the feed arrives — offered, never silent. See
+   `app/SAVED-TALKS.md` and `bridge/fahrplan_bridge/halfnarp.py`.
+
+`--source auto` (the default) prefers the official feed and falls back to Halfnarp when
+the feed 404s, so CI bakes the best programme available and switches to the feed on its
+own the day it publishes.
