@@ -27,7 +27,7 @@ target_include_directories(uisettings_test PRIVATE
 add_executable(guid_test guid_test.cpp ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(guid_test PRIVATE ${TEST_INCLUDE_DIRS})
 
-add_executable(schedule_test schedule_test.cpp ${LIBS_SOURCES}/Schedule.cpp)
+add_executable(schedule_test schedule_test.cpp ${LIBS_SOURCES}/Schedule.cpp ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(schedule_test PRIVATE ${TEST_INCLUDE_DIRS})
 
 add_executable(nownext_test nownext_test.cpp

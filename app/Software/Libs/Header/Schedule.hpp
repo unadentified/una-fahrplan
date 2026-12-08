@@ -59,6 +59,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "Guid.hpp"
 #include "Limits.hpp"
 
 namespace fahrplan {
@@ -70,6 +71,19 @@ struct Talk {
     int16_t trackIdx = -1;     // index into tracks(), or -1
     char code[kCodeMax + 1] = {0};
     char title[kTitleMax + 1] = {0};
+
+    // The talk's identity, from its own `GUID <index> <guid>` record rather than a field
+    // on the TALK line - the same shape `when` and `day` use, and for the same reason: a
+    // record that refers to a talk by its position keeps the talk line's format stable, so
+    // an older bridge that sends no guid produces talks that simply cannot be saved rather
+    // than talks whose fields have shifted by one.
+    //
+    // hasGuid is a separate flag, not `guid.isNull()`. An all-zero guid is a valid parse of
+    // a string a feed could legitimately send, and "I was given no identity" is a different
+    // statement from "I was given an identity that happens to be zero".
+    Guid guid {};
+    bool hasGuid = false;
+    bool hasIdentity() const { return hasGuid && !guid.isNull(); }
 
     // The feed's local wall-clock time ("11:30") as the bridge sent it, or empty when
     // it sent none - an older bridge, or a talk whose time it could not resolve. The
@@ -154,6 +168,10 @@ private:
 
     /// `DAY <talkIndex> <dayNumber>` - the conference day a talk falls on, 1-based.
     bool parseDay(char* rest);
+
+    /// `GUID <talkIndex> <guid>` - a talk's identity. Its own record rather than a field on
+    /// the TALK line, so the talk line's shape cannot shift under an older bridge.
+    bool parseGuidLine(char* rest);
     bool parseRoom(char* rest);
     bool parseTrack(char* rest);
     bool parseConf(char* rest);

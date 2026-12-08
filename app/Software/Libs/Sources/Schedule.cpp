@@ -210,6 +210,34 @@ bool Schedule::parseConf(char* rest) {
     return true;
 }
 
+bool Schedule::parseGuidLine(char* rest) {
+    char* cursor = rest;
+    const char* idxTok = nextToken(&cursor);
+    const char* guidTok = nextToken(&cursor);
+
+    // Keyed by the talk's position, like WHEN and DAY. The INDEX is not the identity - it
+    // is how this record finds the talk it is about, and a programme that reorders its
+    // talks simply relocates the record with them.
+    int idx = 0;
+    if (idxTok == nullptr || !parseInt(idxTok, &idx) || idx < 0 || idx >= talkCount_) {
+        ++errors_;
+        return false;
+    }
+
+    // A guid we cannot read leaves hasGuid false rather than storing part of one. Half an
+    // identity is worse than none: it would match the wrong talk, whereas a talk with no
+    // identity can simply not be saved and the app can say so.
+    Guid g;
+    if (guidTok == nullptr || !parseGuid(guidTok, g)) {
+        ++errors_;
+        return false;
+    }
+
+    talks_[idx].guid = g;
+    talks_[idx].hasGuid = true;
+    return true;
+}
+
 bool Schedule::parseTalk(char* rest) {
     char* cursor = rest;
     const char* startTok = nextToken(&cursor);
@@ -357,6 +385,7 @@ bool Schedule::parse(const char* data, std::size_t len) {
         else if (std::strcmp(kind, "TALK") == 0) parseTalk(cursor);
         else if (std::strcmp(kind, "WHEN") == 0) parseWhen(cursor);
         else if (std::strcmp(kind, "DAY") == 0) parseDay(cursor);
+        else if (std::strcmp(kind, "GUID") == 0) parseGuidLine(cursor);
         // Anything else is ignored, so a newer bridge can add records freely.
     }
 
