@@ -25,10 +25,11 @@ namespace Btn    = SDK::GUI::Button;
 
 namespace {
 
-// The visible area is a 216-diameter circle centred at (120,120); the four corners of
-// the 240x240 panel are cut. At row y the half-width still available is
-// sqrt(108^2 - (y-120)^2), so every band is sized to the width the circle still
-// allows at its deepest row of ink. roundcheck.py verifies that, not an eye.
+// The app lays out inside a 216-diameter content circle centred at (120,120) - the
+// platform's own rim rings, not the glass, which is wider at Ø238 (see DEVICE.md). The
+// four corners of the 240x240 panel are cut either way. At row y the half-width still
+// available is sqrt(108^2 - (y-120)^2), so every band is sized to the width the circle
+// still allows at its deepest row of ink. roundcheck.py verifies that, not an eye.
 //
 //   y= 44  NOW pill + room badge      two filled blocks, ~138 px wide together
 //   y= 76  headline, 2 lines of SemiBold 30 = 72 px
