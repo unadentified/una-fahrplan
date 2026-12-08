@@ -138,11 +138,35 @@ std::size_t copyPersonNames(const char* line, char* out, std::size_t cap) {
     // characters of names and this field holds 40, so a three-speaker talk can arrive
     // longer than it fits - and a credit that silently loses its third speaker is the one
     // failure this line must not have.
+    //
+    // And it cuts at a NAME boundary, not at the byte cap: the raw cut ends mid-name
+    // ("...Raquel Renno N..."), which both chops a speaker AND wraps to a third line
+    // holding nothing but the dots. The last ", " that fits is where the credit ends,
+    // so it reads "erdgeist, Matthias Marx, ..." - a list that visibly continues, with
+    // every name it shows whole. One enormous name with no separator in reach falls back
+    // to the byte cap, which is the only thing left to do.
     if (*p != '\0' && n >= 3) {
-        out[n - 3] = '.';
-        out[n - 2] = '.';
-        out[n - 1] = '.';
+        std::size_t cut = 0;
+        for (std::size_t i = n; i-- > 0;) {
+            if (out[i] == ' ' && i > 0 && out[i - 1] == ',') {
+                cut = i - 1;
+                break;
+            }
+        }
+        if (cut >= 4 && cut + 5 <= cap - 1) {   // room for "X, ..."
+            n = cut;
+            out[n++] = ',';
+            out[n++] = ' ';
+            out[n++] = '.';
+            out[n++] = '.';
+            out[n++] = '.';
+        } else {
+            out[n - 3] = '.';
+            out[n - 2] = '.';
+            out[n - 1] = '.';
+        }
     }
+    out[n] = '\0';
     return n;
 }
 

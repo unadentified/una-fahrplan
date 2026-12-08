@@ -238,8 +238,24 @@ TEST(store, a_name_list_too_long_for_the_field_marks_the_cut) {
 
     char out[fahrplan::Message::kSpeakerNamesChars];
     EXPECT_TRUE(store.speakersFor(fs, 0, out, sizeof out));
-    EXPECT_EQ(std::strlen(out), static_cast<size_t>(39));
-    EXPECT_STR_EQ(out + 36, "...");
+    // Cut at the last NAME BOUNDARY that fits, not at the byte cap: a credit that ends
+    // "Raquel Renno Nu..." chops a speaker and wraps to a line holding only the dots.
+    EXPECT_STR_EQ(out, "Constanze Kurz, Linus Neumann, ...");
+    EXPECT_TRUE(std::strlen(out) < static_cast<size_t>(fahrplan::Message::kSpeakerNamesChars));
+
+    // One enormous name with no separator in reach: nothing to cut at, so the byte cap
+    // does it and the dots still say something is missing.
+    FakeFileSystem fs2;
+    fs2.seedFile(ScheduleStore::path(),
+                 "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
+                 "TALK 2000 60 0 0 ABC One\n"
+                 "PERSON 0 Praxisnaheueberwachungskoerperschaftsverwaltungsangelegenheiten\n");
+    ScheduleStore store2;
+    store2.load(fs2);
+    char tight[fahrplan::Message::kSpeakerNamesChars];
+    EXPECT_TRUE(store2.speakersFor(fs2, 0, tight, sizeof tight));
+    EXPECT_EQ(std::strlen(tight), static_cast<size_t>(39));
+    EXPECT_STR_EQ(tight + 36, "...");
 
     // And a list that FITS is not marked - the dots mean "there is more", never decoration.
     char roomy[64];
