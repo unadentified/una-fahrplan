@@ -75,14 +75,19 @@ import zipfile
 
 stage, zip_path = sys.argv[1], sys.argv[2]
 
-with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-    for root, _dirs, files in os.walk(stage):
-        for name in sorted(files):
-            full = os.path.join(root, name)
-            z.write(full, os.path.relpath(full, stage))
-
 with open(os.path.join(stage, "app-manifest.json")) as fh:
     manifest = json.loads(fh.read())
+
+# Validate BEFORE writing anything.
+#
+# These checks used to run after the archive was already on disk, so a manifest missing its
+# kernel floor still left a zip behind and then exited non-zero: an artifact that a caller
+# could pick up, produced by a run that reported failure. Validate first and write nothing -
+# an empty dist directory is a clearer signal than a bad zip.
+if manifest.get("manifest_version") != 1:
+    sys.exit(f"manifest_version must be 1, got {manifest.get('manifest_version')!r}")
+if not manifest.get("minKernelVersion"):
+    sys.exit("minKernelVersion is missing - run the SDK resolver with --stamp")
 
 # The manifest names the version the phone shows, and the .uapp's filename carries the
 # version the tooling built. If they disagree the store lists one thing and the watch
@@ -94,10 +99,11 @@ if len(uapps) == 1:
     if declared and declared != built:
         print(f"  WARNING: manifest appVersion={declared} but the .uapp is {built}")
 
-if manifest.get("manifest_version") != 1:
-    sys.exit(f"manifest_version must be 1, got {manifest.get('manifest_version')!r}")
-if not manifest.get("minKernelVersion"):
-    sys.exit("minKernelVersion is missing - run the SDK resolver with --stamp")
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, _dirs, files in os.walk(stage):
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            z.write(full, os.path.relpath(full, stage))
 
 with zipfile.ZipFile(zip_path) as z:
     for info in z.infolist():
