@@ -62,6 +62,14 @@ public:
     const fahrplan::Message::Detail& detail() const { return mDetail; }
     bool haveDetail() const { return mHaveDetail; }
 
+    /// The identity of the talk the last Detail described - what the detail screen NAMES a
+    /// save by. It is not on the Detail message (that message renders one talk and must fit
+    /// the pool), so the service sends it alongside as a DetailId and this keeps the latest.
+    /// `detailGuidTalkIdx()` is the talk that guid is for, so a screen showing a different
+    /// talk can tell an answer to a question it is no longer asking.
+    const fahrplan::Guid& detailGuid() const { return mDetailGuid; }
+    uint16_t detailGuidTalkIdx() const { return mDetailGuidTalkIdx; }
+
     /**
      * @brief The schedule's tracks, for the filter picker.
      *
@@ -116,9 +124,10 @@ public:
     void setTrack(uint8_t track);
 
     /// Save a talk to the wearer's day, or take it out of it. Named by the talk's GUID
-    /// (Detail::guid), not by its place in the schedule: a programme position moves when
-    /// a talk is added or dropped, so a place-keyed save would come to mean a different
-    /// talk after a revision. The guid is the talk's identity and does not move.
+    /// (Model::detailGuid(), sent alongside the Detail rather than on it), not by its place
+    /// in the schedule: a programme position moves when a talk is added or dropped, so a
+    /// place-keyed save would come to mean a different talk after a revision. The guid is
+    /// the talk's identity and does not move.
     void setSaved(const fahrplan::Guid& guid, bool on);
 
     /// Which set the list walks: the programme, or the wearer's own saved talks.
@@ -151,6 +160,10 @@ private:
     fahrplan::Message::Status   mStatus {};
     fahrplan::Message::Detail   mDetail {};
     bool                        mHaveDetail = false;
+
+    /// The identity of the talk the last Detail described. See detailGuid().
+    fahrplan::Guid mDetailGuid {};
+    uint16_t       mDetailGuidTalkIdx = fahrplan::Message::kNotInSequence;
 
     // The track table, accumulated from the pages the service pushes. Fixed size, and
     // copied out of each message, because a message is released the moment the handler

@@ -56,10 +56,6 @@ void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail&
     dst.rev     = src.rev;
     dst.index   = src.index;
     dst.talkIdx = src.talkIdx;
-    // Named like every other field here: this copy is field by field, so a field missing
-    // from it is a field the GUI never sees - and `guid` is the one the save button sends
-    // back, so dropping it would make every save name the null talk.
-    dst.guid    = src.guid;
     dst.durMin  = src.durMin;
     dst.whenMin = src.whenMin;
     dst.roomIdx = src.roomIdx;
@@ -255,6 +251,17 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             // see the reply even when the service's rev has not moved since it asked.
             mHaveDetail = (mDetail.title[0] != '\0');
             listener->onDetail(mDetail);
+        } break;
+
+        case fahrplan::Message::DETAIL_IDENTITY: {
+            auto* msg = static_cast<fahrplan::Message::DetailId*>(message);
+            // The guid the detail screen names a SAVE by, arriving alongside the Detail it
+            // belongs to (the render message does not carry it - see DetailId). Kept with
+            // its talkIdx so the screen can refuse an identity for a talk it is no longer
+            // showing rather than saving the wrong one. No listener callback: the pill is
+            // drawn from the Detail's flags, and the guid is only read when a save happens.
+            mDetailGuid        = msg->guid;
+            mDetailGuidTalkIdx = msg->talkIdx;
         } break;
 
         case fahrplan::Message::TRACKS: {
