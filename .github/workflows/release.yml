@@ -131,7 +131,16 @@ jobs:
           # make lives in a different directory under /opt/st than the compiler, which is
           # why the SDK searches for it separately: without it CMake fails with
           # "CMAKE_MAKE_PROGRAM is not set" even though the compiler resolves.
-          MAKEDIR=$(find /opt/st/stm32cubeide_* -type f -name make | head -n 1 | xargs dirname)
+          #
+          # There are TWO `make` binaries under /opt/st, and the first that `find` returns
+          # is the MPU toolchain's - whose directory ALSO holds a `cmake` shim. With that
+          # directory on PATH ahead of /usr/bin, `cmake` resolves to the shim rather than
+          # the one just installed; the shim wants an environment-setup file the container
+          # does not ship and configure dies "Configuring incomplete" (then the build
+          # reports "could not find CMAKE_PROJECT_NAME in Cache"). Excluding the MPU
+          # toolchain leaves the standalone external make, which has no cmake beside it and
+          # is the make the SDK means.
+          MAKEDIR=$(find /opt/st/stm32cubeide_* -type f -name make -not -path '*mpu.linux.toolchain*' | head -n 1 | xargs dirname)
           chmod +x "$TOOLS"/arm-none-eabi-* "$MAKEDIR"/make
           echo "$TOOLS" >> "$GITHUB_PATH"
           echo "$MAKEDIR" >> "$GITHUB_PATH"
