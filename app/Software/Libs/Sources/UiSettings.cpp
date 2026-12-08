@@ -117,6 +117,36 @@ void UiSettings::addGuid(const Guid& guid)
     mSaved[mSavedCount++] = guid;
 }
 
+void UiSettings::addTitleSave(const char* title)
+{
+    if (title == nullptr) {
+        return;
+    }
+    char key[kTitleKeyMax + 1];
+    normaliseTitle(title, key, sizeof key);
+    if (key[0] == '\0') {
+        return;  // no usable title: it would match every other title-less talk
+    }
+    for (int i = 0; i < mSavedTitleCount; ++i) {
+        if (titleKeysEqual(mSavedTitles[i].key, key)) {
+            return;  // already present
+        }
+    }
+    if (mSavedTitleCount >= kMaxSavedTitles) {
+        return;  // full
+    }
+    TitleSave& s = mSavedTitles[mSavedTitleCount++];
+    std::size_t kl = std::strlen(key);
+    if (kl > kTitleKeyMax) kl = kTitleKeyMax;
+    std::memcpy(s.key, key, kl);
+    s.key[kl] = '\0';
+
+    std::size_t tl = std::strlen(title);
+    if (tl > kTitleMax) tl = kTitleMax;
+    std::memcpy(s.title, title, tl);
+    s.title[tl] = '\0';
+}
+
 void UiSettings::setSaved(const Guid& guid, bool on)
 {
     // A talk with no identity cannot be saved. Writing a null guid would make "no
@@ -142,6 +172,57 @@ void UiSettings::setSaved(const Guid& guid, bool on)
             return;
         }
     }
+}
+
+bool UiSettings::isSavedByTitle(const char* title) const
+{
+    char key[kTitleKeyMax + 1];
+    normaliseTitle(title, key, sizeof key);
+    if (key[0] == '\0') {
+        return false;
+    }
+    for (int i = 0; i < mSavedTitleCount; ++i) {
+        if (titleKeysEqual(mSavedTitles[i].key, key)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void UiSettings::setSavedByTitle(const char* title, bool on)
+{
+    char key[kTitleKeyMax + 1];
+    normaliseTitle(title, key, sizeof key);
+    if (key[0] == '\0') {
+        return;  // no usable title: it would match every other title-less talk
+    }
+
+    if (on) {
+        addTitleSave(title);
+        return;
+    }
+
+    for (int i = 0; i < mSavedTitleCount; ++i) {
+        if (titleKeysEqual(mSavedTitles[i].key, key)) {
+            for (int j = i; j + 1 < mSavedTitleCount; ++j) {
+                mSavedTitles[j] = mSavedTitles[j + 1];
+            }
+            --mSavedTitleCount;
+            return;
+        }
+    }
+}
+
+bool UiSettings::isSavedTalk(const Guid& guid, const char* title) const
+{
+    // A talk WITH an identity is keyed on it and never falls back to its title: the
+    // identity is exact, and a title match standing in for it would weaken the one
+    // guarantee the guid-keyed set exists to give. A talk without one is keyed on the
+    // title, which is the only thing left.
+    if (!guid.isNull()) {
+        return isSaved(guid);
+    }
+    return isSavedByTitle(title);
 }
 
 void UiSettings::parseGuidLine(const char* line, std::size_t len)
@@ -172,6 +253,7 @@ void UiSettings::parse(const char* text, std::size_t len) {
     // A parse REPLACES the saved set. The store reads into a live object, and a merge
     // would resurrect a talk the wearer had unsaved and then restarted over.
     mSavedCount = 0;
+    mSavedTitleCount = 0;
 
     std::size_t pos = 0;
     while (pos < len) {
@@ -210,6 +292,16 @@ void UiSettings::parse(const char* text, std::size_t len) {
                 if (known) {
                     mMascots = on;
                 }
+            } else if (keyIs(text + keyBegin, trimmedEnd - keyBegin, kKeyTitle)) {
+                // A title-keyed save. Store the RAW title; the matching key is re-derived
+                // on load by addTitleSave, so the file carries no derived state that
+                // could disagree with the fold.
+                char buf[kTitleMax + 1];
+                const std::size_t n = valueLen > static_cast<std::size_t>(kTitleMax)
+                                    ? static_cast<std::size_t>(kTitleMax) : valueLen;
+                std::memcpy(buf, value, n);
+                buf[n] = '\0';
+                addTitleSave(buf);
             }
             // Every other key, known or not, is ignored: a file a newer version wrote
             // must not stop this one from starting.
@@ -242,6 +334,16 @@ std::size_t UiSettings::write(char* out, std::size_t cap) const {
     for (int i = 0; i < mSavedCount; ++i) {
         formatGuid(mSaved[i], hex);
         w.str(hex);
+        w.ch('\n');
+    }
+
+    // One `title=<raw>` line per title-keyed save, after the guids. The raw title is what
+    // is stored; the key is re-derived on load, so the file never carries a fold that
+    // could drift from the code's.
+    for (int i = 0; i < mSavedTitleCount; ++i) {
+        w.str(kKeyTitle);
+        w.ch('=');
+        w.str(mSavedTitles[i].title);
         w.ch('\n');
     }
 
