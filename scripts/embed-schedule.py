@@ -109,6 +109,27 @@ def check_guids(text: str) -> None:
         # The empty programme is valid by design: the app shows "no Fahrplan yet".
         return
 
+    guid_records = [ln for ln in text.splitlines() if ln.startswith("GUID ")]
+    if not guid_records:
+        # A programme with NO identities at all is valid, not a fault: the source gave
+        # none (Halfnarp has no guid, and the feed's code is not unique), so the app keys
+        # these talks' saves on their normalised TITLES instead. What must still hold is
+        # that every talk HAS a title - a title-less talk is one nobody could save, the
+        # same failure a guid-less talk would be in a guid-keyed programme.
+        #
+        # A MIXED programme (some guids, some not) is still refused below: the maker
+        # cannot tell which keying a talk is meant to get.
+        for line in text.splitlines():
+            if not line.startswith("TALK "):
+                continue
+            parts = line.split(" ", 5)
+            rest = parts[5] if len(parts) > 5 else ""
+            title = rest.split(" ", 1)[1] if " " in rest else ""
+            if not title.strip():
+                raise ValueError("a talk with no title cannot be saved "
+                                 "(this programme is title-keyed)")
+        return
+
     by_index: dict[int, str] = {}
     for line in text.splitlines():
         if not line.startswith("GUID "):
