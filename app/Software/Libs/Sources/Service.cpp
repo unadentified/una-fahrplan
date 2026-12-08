@@ -32,6 +32,24 @@ namespace {
 constexpr uint32_t kTickMs = 5000;  // responsiveness vs. cross-process traffic
 constexpr uint32_t kWaitMs = 250;   // getMessage timeout: also the loop's heartbeat
 constexpr uint32_t kStatusRev = 1;
+
+/// The schedule index of the talk with @p guid, or -1 when the programme has none. The
+/// set the wearer saves is keyed by identity, and a saved guid can outlive its talk (a
+/// revision drops one); the caller keeps the mark either way and pushes nothing here when
+/// there is no row to answer about.
+int talkIndexForGuid(const fahrplan::Schedule& s, const fahrplan::Guid& guid)
+{
+    if (guid.isNull()) {
+        return -1;
+    }
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const fahrplan::Talk& t = s.talk(i);
+        if (t.hasIdentity() && t.guid == guid) {
+            return i;
+        }
+    }
+    return -1;
+}
 }  // namespace
 
 Service::Service(SDK::Kernel& kernel)
@@ -156,7 +174,9 @@ void Service::run()
 
                 case fahrplan::Message::SET_SAVED: {
                     const auto* saved = static_cast<fahrplan::Message::SetSaved*>(msg);
-                    mUi.setSaved(saved->talkIdx, saved->on != 0);
+                    // The saved set is keyed by the talk's IDENTITY: the guid survives a
+                    // programme revision, where the index it used to be keyed by did not.
+                    mUi.setSaved(saved->guid, saved->on != 0);
                     // Write it first, then report it. The write is what makes the mark
                     // survive the app being closed; a failure there is logged rather
                     // than shown, because the mark still works for this session and
@@ -164,11 +184,18 @@ void Service::run()
                     if (!mUiStore.save(mKernel.fs, mUi)) {
                         LOG_WARNING("could not save the preferences\n");
                     }
-                    LOG_INFO("talk %u %s (day now holds %d)\n",
-                             static_cast<unsigned>(saved->talkIdx),
+                    // A save names a guid; the schedule is where a guid becomes a row. If
+                    // the guid is not in the programme the wearer saved a talk that has
+                    // since been dropped - there is no screen to answer, so nothing is
+                    // pushed, but the mark is kept for if the talk returns.
+                    const int talkIdx = talkIndexForGuid(mStore.schedule(), saved->guid);
+                    LOG_INFO("talk %d %s (day now holds %d)\n",
+                             talkIdx,
                              saved->on ? "saved" : "unsaved",
                              mUi.savedCount());
-                    pushDetailAt(saved->talkIdx);
+                    if (talkIdx >= 0) {
+                        pushDetailAt(static_cast<uint16_t>(talkIdx));
+                    }
                     break;
                 }
 

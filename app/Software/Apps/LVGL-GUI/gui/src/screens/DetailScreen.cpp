@@ -180,6 +180,7 @@ void DetailScreen::onShow()
     // cannot: the full title only exists in the service's schedule.
     mRequested = mModel.selected();
     mTalkIdx   = fahrplan::Message::kNotInSequence;  // and it does not know WHICH talk yet
+    mGuid      = fahrplan::Guid {};                  // nor its identity
     mModel.requestDetail(mRequested);
 
     // Until the answer lands, say so rather than leaving the previous talk on screen -
@@ -210,8 +211,14 @@ void DetailScreen::onKey(uint8_t code)
             // something it has already flipped - and the pill does not move here: it
             // moves when the service says so, which is what makes a failed write visible
             // instead of assumed.
-            if (mTalkIdx != fahrplan::Message::kNotInSequence) {
-                mModel.setSaved(mTalkIdx, !saved());
+            //
+            // A save is named by the GUID, not the schedule index: the index is the talk's
+            // place in a programme that can be revised, and the mark has to survive that.
+            // A talk with no identity (a bridge older than the guid) has a null mGuid and
+            // simply cannot be saved - the button does nothing rather than storing a
+            // placeholder that would later match some other identity-less talk.
+            if (!mGuid.isNull()) {
+                mModel.setSaved(mGuid, !saved());
             }
             break;
 
@@ -258,6 +265,10 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         return;
     }
     mTalkIdx = d.talkIdx;
+    // The identity the save will name. Set from every accepted answer, so a save always
+    // names the talk on screen; a talk the bridge gave no guid gets a null here, and the
+    // save button then refuses it rather than inventing an identity.
+    mGuid    = d.guid;
 
     if (d.title[0] == '\0') {
         // The service answered "no such talk" - the index was past the end of the filtered

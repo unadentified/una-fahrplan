@@ -55,6 +55,11 @@ void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail&
 {
     dst.rev     = src.rev;
     dst.index   = src.index;
+    dst.talkIdx = src.talkIdx;
+    // Named like every other field here: this copy is field by field, so a field missing
+    // from it is a field the GUI never sees - and `guid` is the one the save button sends
+    // back, so dropping it would make every save name the null talk.
+    dst.guid    = src.guid;
     dst.durMin  = src.durMin;
     dst.whenMin = src.whenMin;
     dst.roomIdx = src.roomIdx;
@@ -167,9 +172,9 @@ void Model::setTrack(uint8_t track)
     SDK::send_msg<fahrplan::Message::SetTrack>(mKernel, track);
 }
 
-void Model::setSaved(uint16_t talkIdx, bool on)
+void Model::setSaved(const fahrplan::Guid& guid, bool on)
 {
-    SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, talkIdx, static_cast<uint8_t>(on ? 1 : 0));
+    SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, guid, static_cast<uint8_t>(on ? 1 : 0));
 }
 
 void Model::setListMode(uint8_t mode)
