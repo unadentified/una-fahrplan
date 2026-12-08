@@ -115,11 +115,11 @@ public:
     /// Filter the schedule to one track, or kAllTracks for no filter.
     void setTrack(uint8_t track);
 
-    /// Save a talk to the wearer's day, or take it out of it. Named by the talk's index
-    /// in the SCHEDULE (Detail::talkIdx), not by its place in the list: opening a talk,
-    /// backing out and opening another moves the list but never the talk, and a save has
-    /// to name the talk.
-    void setSaved(uint16_t talkIdx, bool on);
+    /// Save a talk to the wearer's day, or take it out of it. Named by the talk's GUID
+    /// (Detail::guid), not by its place in the schedule: a programme position moves when
+    /// a talk is added or dropped, so a place-keyed save would come to mean a different
+    /// talk after a revision. The guid is the talk's identity and does not move.
+    void setSaved(const fahrplan::Guid& guid, bool on);
 
     /// Which set the list walks: the programme, or the wearer's own saved talks.
     void setListMode(uint8_t mode);

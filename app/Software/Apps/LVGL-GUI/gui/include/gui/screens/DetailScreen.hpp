@@ -88,10 +88,16 @@ private:
     uint16_t mRequested = 0;
 
     /// WHICH talk this screen is showing, by its index in the schedule - the numbering
-    /// that does not move when the saved set changes. kNotInSequence until the first
-    /// answer arrives, which is also how "I do not know it yet" is spelled: there is no
-    /// real talk with that index, so it can never be mistaken for one.
+    /// the LIST uses, kept for the reply matching below. kNotInSequence until the first
+    /// answer arrives, which is also how "I do not know it yet" is spelled.
     uint16_t mTalkIdx = fahrplan::Message::kNotInSequence;
+
+    /// WHICH talk this screen is showing, by its IDENTITY. This is what a save names: the
+    /// schedule index above moves when the programme is revised, so it is the wrong key
+    /// for a mark that has to survive that. Null until an answer arrives, and null for a
+    /// talk with no guid - which cannot be saved, so the toggle checks this and does
+    /// nothing rather than storing a placeholder.
+    fahrplan::Guid mGuid {};
 
     /// The pill, and the two words it can hold. Both are members: LVGL re-reads the text
     /// it is given on the next redraw, so a buffer that died with the function that made
