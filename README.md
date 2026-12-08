@@ -14,16 +14,18 @@ your bag. The watch should answer two questions with one glance and no scrolling
 
 ## Architecture
 
-**The programme is compiled into the app.** The build fetches the feed, the bridge
+**The programme is compiled into the app.** The build fetches the programme — from the
+official pretalx feed, or from **Halfnarp** while that feed is unpublished — the bridge
 compacts it, and `scripts/embed-schedule.py` writes the bytes into the binary as C. The
 watch reads its own copy: nothing to push, nothing to sideload, no network stack at run
 time.
 
 ```
-fahrplan.events.ccc.de ──HTTPS/JSON──> bridge (compacts to the wire format)
-                                             │
-                                             ▼
-                        embed-schedule.py ──> ScheduleData.c ──> .uapp
+fahrplan.events.ccc.de ─┐
+                        ├─HTTPS/JSON─> bridge (compacts to the wire format)
+halfnarp.events.ccc.de ─┘                      │
+                                               ▼
+                      embed-schedule.py ──> ScheduleData.c ──> .uapp
 ```
 
 **Why compiled in rather than shipped beside the app.** The channel exists — the watch
@@ -49,9 +51,23 @@ without an app release, that is the moment to use the channel — not before.
 The wearer's own state — saved talks, preferences — lives in
 `UiSettingsStore`, separately from the programme, so an update cannot lose it.
 
+**How a save is keyed.** A save is keyed on identity, not on a programme position. The
+official feed carries a `guid` per talk, and that is the identity. Halfnarp has none to
+give — its `event_id` is not unique — so a Halfnarp save is a deliberately *draft*
+surface, keyed on the talk's **normalised title**, with no identity invented for it. When a
+guid-bearing programme later arrives, the two are reconciled by an **offered** migration:
+the wearer is asked, in one press, before any title-keyed save is rewritten as a guid, and
+a save that matches nothing is shown, never dropped. A title match is fuzzy, and the
+cross-source equivalence — that a Halfnarp title and a feed guid name the same talk — is
+**unproven**; no 40C3 feed exists to check it against. `app/SAVED-TALKS.md` is the full
+design.
+
 - `bridge/fahrplan_bridge/schedule.py` — parses the c3voc/pretalx feed
+- `bridge/fahrplan_bridge/halfnarp.py` — the second source: reads Halfnarp's programme,
+  and gives each talk no identity rather than inventing one
+- `scripts/bake-schedule.py` — the bake driver; `--source {auto,fahrplan,halfnarp}`
 - `scripts/embed-schedule.py` — the wire text, as C
-- `DATA-SOURCE.md` — the feed's endpoints and exact shape, all verified live
+- `DATA-SOURCE.md` — both sources' endpoints and exact shapes, all verified live
 - `bridge/tests/` — unit tests, including one that parses the **real 38C3 feed**
 
 ## Status
@@ -63,12 +79,14 @@ The wearer's own state — saved talks, preferences — lives in
 | Title splitter, headline + lower line | **done** — rules, not a model; `bridge/fahrplan_bridge/titles.py` |
 | Watch app (UNA SDK) | **built** — eight screens; host suite green; the arm build packages a `.uapp` |
 | Programme compiled in, no sideloading | **done** — `scripts/embed-schedule.py`, verified byte-for-byte |
+| Second source: Halfnarp, while the feed is unpublished | **done** — `bridge/fahrplan_bridge/halfnarp.py`, 204 talks for 40C3 (no rooms, correctly) |
 | Re-bake + republish when the feed changes | **the CI job** — see `.github/workflows/release.yml` |
 
 **Known blocker, not an error:** the 40C3 schedule is not published yet — the feed
 for 2026 returned 404 on 2026-12-07, three weeks before the event. The client must
-treat "not yet published" as a normal state. Development is progressing against the
-38C3 feed, which uses the identical format.
+treat "not yet published" as a normal state, and the build falls back to Halfnarp
+(`DATA-SOURCE.md`), which carries the 40C3 programme in the meantime. Development also
+progresses against the 38C3 feed, which uses the identical format.
 
 ## Run the tests
 
