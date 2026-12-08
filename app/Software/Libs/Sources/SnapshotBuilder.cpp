@@ -196,6 +196,11 @@ bool buildDetail(const Schedule& s,
     out.title[0] = '\0';
     out.room[0]  = '\0';
     out.track[0] = '\0';
+    // Cleared here and filled in by the SERVICE, not by this builder: the names live on
+    // the flash and are read by index, and this function is deliberately pure (no
+    // filesystem). Clearing it is still this function's job - a reused message object
+    // must not answer with the previous talk's speakers.
+    out.speakers[0] = '\0';
 
     const int filter = toFilterIndex(roomFilter);
     const int track  = toTrackIndex(trackFilter);
@@ -232,6 +237,32 @@ bool buildDetail(const Schedule& s,
     }
 
     return false;  // past the end: `out` stays empty rather than describing the wrong talk
+}
+
+bool resolveTalkIndex(const Schedule& s,
+                      uint8_t roomFilter,
+                      uint8_t trackFilter,
+                      uint16_t index,
+                      int* outGlobal) {
+    if (outGlobal == nullptr) {
+        return false;
+    }
+    *outGlobal = -1;
+
+    const int filter = toFilterIndex(roomFilter);
+    const int track  = toTrackIndex(trackFilter);
+
+    uint16_t matched = 0;
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const Talk& t = s.talk(i);
+        if (!passesFilter(t, filter, track)) continue;
+        if (matched == index) {
+            *outGlobal = i;
+            return true;
+        }
+        ++matched;
+    }
+    return false;
 }
 
 }  // namespace fahrplan
