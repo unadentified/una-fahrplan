@@ -12,6 +12,10 @@ name: Release app
 on:
   push:
     tags: ['v*']
+  # So a PR runs the fast test job. The container build stays tag/dispatch-only: it is
+  # minutes of toolchain for an artifact nobody wants until the tag exists.
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -63,6 +67,7 @@ jobs:
   # distro gcc-arm-none-eabi package is explicitly not supported by this SDK.
   build:
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     container: xanderhendriks/stm32cubeide:16.0
     # A backstop, not a budget - the SDK sets 30 minutes for the same reason.
