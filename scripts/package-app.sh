@@ -10,6 +10,11 @@
 #
 # The app-manifest.json lives in app/ and is copied in; minKernelVersion is stamped into it
 # by the SDK resolver during CI, not by this script.
+#
+# The archive is written by Python rather than the `zip` binary: the ST build container does
+# not necessarily ship `zip`, and a release script that dies on a tool nobody thought about
+# only shows up on release day. The same pass validates the manifest, because a package is
+# only worth making if its manifest is one the reader will accept.
 
 set -euo pipefail
 
@@ -55,22 +60,35 @@ for extra in previews assets; do
 done
 
 mkdir -p "$DIST_DIR"
-ZIP="$DIST_DIR/${VERSION}.zip"
+ZIP="$(cd "$DIST_DIR" && pwd)/${VERSION}.zip"
 rm -f "$ZIP"
-( cd "$STAGE" && zip -r -q "$OLDPWD/$ZIP" . )
+
+python3 - "$STAGE" "$ZIP" <<'PY'
+import json
+import os
+import sys
+import zipfile
+
+stage, zip_path = sys.argv[1], sys.argv[2]
+
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+    for root, _dirs, files in os.walk(stage):
+        for name in sorted(files):
+            full = os.path.join(root, name)
+            z.write(full, os.path.relpath(full, stage))
+
+with open(os.path.join(stage, "app-manifest.json")) as fh:
+    manifest = json.loads(fh.read())
+
+if manifest.get("manifest_version") != 1:
+    sys.exit(f"manifest_version must be 1, got {manifest.get('manifest_version')!r}")
+if not manifest.get("minKernelVersion"):
+    sys.exit("minKernelVersion is missing - run the SDK resolver with --stamp")
+
+with zipfile.ZipFile(zip_path) as z:
+    for info in z.infolist():
+        print(f"  {info.file_size:>9}  {info.filename}")
+print(f"  manifest ok: manifest_version=1 minKernelVersion={manifest['minKernelVersion']}")
+PY
 
 echo "packaged: $ZIP"
-unzip -l "$ZIP" | tail -n +2 | head -n -2
-
-# What the wearer's phone checks: the manifest must be strict JSON with the version the
-# reader was built for. Cheap to verify here, expensive to discover after an upload.
-python3 - "$ZIP" <<'PY'
-import json, sys, zipfile
-with zipfile.ZipFile(sys.argv[1]) as z:
-    m = json.loads(z.read("app-manifest.json"))
-if m.get("manifest_version") != 1:
-    sys.exit(f"manifest_version must be 1, got {m.get('manifest_version')!r}")
-if not m.get("minKernelVersion"):
-    sys.exit("minKernelVersion is missing - run the SDK resolver with --stamp")
-print(f"manifest ok: manifest_version=1 minKernelVersion={m['minKernelVersion']}")
-PY
