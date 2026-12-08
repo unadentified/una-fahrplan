@@ -111,6 +111,19 @@ constexpr uint8_t kItemTitleChars = 40;
 /// its label marks a cut with dots.
 constexpr uint8_t kDetailTitleChars = 64;
 
+/// The Detail's speaker field: a talk's speakers as the bridge joins them
+/// ("Constanze Kurz, Linus Neumann"), or empty when it sent none.
+///
+/// 40, and that number is the POOL's rather than a preference. The Detail measures 172 of
+/// its 216-byte ceiling with the day and the track already in it, so 44 bytes are left and
+/// this field takes 40 of them. The wire's own PERSON record allows 64 characters, so a
+/// talk with three long names arrives longer than it fits here - and is CUT VISIBLY, with
+/// the trailing dots copyTruncMarked writes on a title, because a credit that silently
+/// loses its third speaker is the one failure this line must not have. In the repo's own
+/// 38C3 fixture a display name runs 10-30 characters, so the normal case (137 of 141 talks
+/// name two or more speakers) fits whole.
+constexpr uint8_t kSpeakerNamesChars = 40;
+
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
 // exactly 2 spare bytes before the message stops fitting the pool, and the parser has
@@ -260,14 +273,20 @@ struct Detail : public SDK::MessageBase {
     // this screen, which is the only one with room to name it: the list row shows a time
     // and a wrapped title, and the track is the same for every row when a filter is on.
     char     track[kTrackNameMax + 1];
+    /// Who is speaking, for the screen that credits them. Read from the schedule FILE by
+    /// the service (ScheduleStore::speakersFor) rather than parsed into the talk table: a
+    /// 40-character name string on each of 400 talks is 16 KB of RAM on a device whose
+    /// whole parsed programme is 42 KB, for text one screen at a time ever shows.
+    char     speakers[kSpeakerNamesChars];
 
     Detail()
         : SDK::MessageBase(DETAIL), rev(0), index(0), durMin(0), whenMin(kWhenNone),
           roomIdx(0), flags(0), day(0)
     {
-        title[0] = '\0';
-        room[0]  = '\0';
-        track[0] = '\0';
+        title[0]    = '\0';
+        room[0]     = '\0';
+        track[0]    = '\0';
+        speakers[0] = '\0';
     }
 };
 static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");
