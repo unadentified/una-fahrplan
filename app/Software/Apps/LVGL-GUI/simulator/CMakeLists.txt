@@ -66,7 +66,7 @@ target_include_directories(FahrplanLVGLSimulator PRIVATE
 target_compile_definitions(FahrplanLVGLSimulator PRIVATE
     ${UNA_SDK_DEFINES_SIMULATOR}
     ${UNA_SDK_DEFINES_GUI_LVGL}
-    APP_ID="816FD96BE4FD8BD7"
+    APP_ID="390AAE237CD87A65"
     DEV_ID="UNA Simulator"
     BUILD_VERSION="1.0.0-sim"
 )
