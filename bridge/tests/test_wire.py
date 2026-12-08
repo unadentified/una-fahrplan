@@ -10,8 +10,9 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import unittest
+from pathlib import Path
 
-from fahrplan_bridge.schedule import Schedule, Talk
+from fahrplan_bridge.schedule import Schedule, Talk, parse_schedule
 from fahrplan_bridge.wire import FORMAT_VERSION, emit
 
 
@@ -90,6 +91,66 @@ class TestEmit(unittest.TestCase):
         # that were actually emitted.
         text = emit(sched([talk(start=""), talk(start="12:00")]))
         self.assertEqual(by_type(text, "WHEN"), ["WHEN 0 12:00"])
+
+    def test_person_is_a_separate_record_type(self):
+        # Same reason as WHEN: an older watch must be able to ignore it rather than
+        # swallow a name into a field it thinks it understands.
+        text = emit(sched([talk(persons=["Constanze Kurz"])]))
+        self.assertEqual(by_type(text, "PERSON"), ["PERSON 0 Constanze Kurz"])
+        self.assertNotIn("Constanze", by_type(text, "TALK")[0])
+
+    def test_person_indexes_the_talk_sequence_not_the_feed_order(self):
+        # A dropped talk shifts the numbering; PERSON must line up with the TALKs that
+        # were actually emitted, exactly as WHEN does.
+        text = emit(sched([talk(start=""), talk(persons=["Linus Neumann"])]))
+        self.assertEqual(by_type(text, "PERSON"), ["PERSON 0 Linus Neumann"])
+
+    def test_a_talk_with_no_speakers_emits_no_person_line(self):
+        # 4 of the 141 talks in the 38C3 fixture list none. An empty record would be
+        # worse than none: the watch would draw a blank line and mean nothing by it.
+        text = emit(sched([talk(persons=[]), talk(code="OK")]))
+        self.assertEqual(by_type(text, "PERSON"), [])
+
+    def test_several_speakers_are_joined_for_one_line(self):
+        # 137 of 141 talks in the fixture have two or more. One line per talk, not one
+        # per person: the watch shows a name string, not a list.
+        text = emit(sched([talk(persons=["erdgeist", "Matthias Marx"])]))
+        self.assertEqual(by_type(text, "PERSON"), ["PERSON 0 erdgeist, Matthias Marx"])
+
+    def test_a_runaway_speaker_string_is_bounded(self):
+        # The feed is not ours. The biography field alone can run to thousands of
+        # characters, so a name list has to have a ceiling.
+        long_names = ["Name " + "x" * 40, "Other " + "y" * 40]
+        line = by_type(emit(sched([talk(persons=long_names)])), "PERSON")[0]
+        self.assertLessEqual(len(line) - len("PERSON 0 "), 64)
+
+    def test_person_names_are_folded_like_every_other_string(self):
+        line = by_type(emit(sched([talk(persons=["Jürgen Bering"])])), "PERSON")[0]
+        self.assertIn("Juergen Bering", line)
+        self.assertTrue(line.isascii())
+
+    def test_a_newline_in_a_name_cannot_forge_a_record(self):
+        text = emit(sched([talk(persons=["Innocent\nTALK 1 1 0 0 EVIL Injected"])]))
+        self.assertEqual(by_type(text, "EVIL"), [])
+        self.assertEqual(len(by_type(text, "TALK")), 1)
+
+    def test_the_repo_fixture_survives_a_round_trip(self):
+        # The gap that hid a real bug. Every other test here builds a synthetic Talk
+        # with a bare `day`, so nothing exercised a FEED-shaped date
+        # ("2024-12-27T10:30:00+01:00"). parse_schedule copied that verbatim into
+        # Talk.day, whose contract is YYYY-MM-DD, and emit's guard then read the epoch
+        # as 0 and dropped every talk - a header-only file that looks like an empty
+        # conference, which is exactly the failure nobody would report.
+        path = Path(__file__).parent / "fixtures" / "schedule-38c3.json"
+        schedule = parse_schedule(path.read_text(encoding="utf-8"))
+        self.assertGreater(len(schedule.talks), 100)
+
+        text = emit(schedule)
+        self.assertGreater(len(by_type(text, "TALK")), 100)
+        self.assertGreater(len(by_type(text, "PERSON")), 100)
+        # And the names must be names, not the 4 KB biographies that sit beside them.
+        for line in by_type(text, "PERSON")[:20]:
+            self.assertLess(len(line), 90, line[:40])
 
     def test_empty_schedule_still_parses_as_a_schedule(self):
         text = emit(sched([]))

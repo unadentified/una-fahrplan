@@ -10,6 +10,7 @@
 #include "gui/screens/HomeScreen.hpp"
 #include "gui/screens/ListScreen.hpp"
 #include "gui/screens/SettingsScreen.hpp"
+#include "gui/screens/SpeakersScreen.hpp"
 
 #define LOG_MODULE_PRX      "ScreenManager"
 #define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
@@ -102,6 +103,7 @@ Screen* ScreenManager::create(ScreenId id)
         case ScreenId::Home:     return new HomeScreen(m);
         case ScreenId::List:     return new ListScreen(m);
         case ScreenId::Detail:   return new DetailScreen(m);
+        case ScreenId::Speakers: return new SpeakersScreen(m);
         case ScreenId::Settings: return new SettingsScreen(m);
         case ScreenId::Filter:   return new FilterScreen(m);
         case ScreenId::About:    return new AboutScreen(m);

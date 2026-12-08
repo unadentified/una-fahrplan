@@ -51,4 +51,20 @@ bool buildDetail(const Schedule& s,
                  uint32_t rev,
                  fahrplan::Message::Detail& out);
 
+/// The talk's own index in the schedule file, for the filtered index the GUI works in.
+///
+/// Two numberings exist and confusing them is silent. buildDetail indexes the FILTERED
+/// sequence (that is what a list row is), while the file - and so ScheduleStore's scan for
+/// the speaker records - is keyed by the talk's position in the FILE. This is the
+/// translation, and it shares passesFilter with the builders rather than restating the rule:
+/// a second copy of "does this talk pass the filter" is exactly how the list and the detail
+/// would come to disagree about which talk index 3 is.
+///
+/// Returns false past the end of the filtered sequence, in which case `*outGlobal` is -1.
+bool resolveTalkIndex(const Schedule& s,
+                      uint8_t roomFilter,
+                      uint8_t trackFilter,
+                      uint16_t index,
+                      int* outGlobal);
+
 }  // namespace fahrplan
