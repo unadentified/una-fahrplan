@@ -46,6 +46,13 @@ private:
     /// One talk in full, by its index in the filtered sequence. Answers the detail screen.
     void pushDetail(uint16_t index);
 
+    /// The identity of the talk a Detail describes, sent alongside it. The Detail message
+    /// renders one talk and must stay inside the pool, so it no longer carries the guid;
+    /// the screen names a SAVE by the guid, so it has to arrive here. A null guid (a talk
+    /// the bridge gave none) is sent as-is: the screen then refuses the save, which is the
+    /// point - it must not invent an identity.
+    void pushDetailId(uint16_t talkIdx, const fahrplan::Guid& guid);
+
     /// One talk in full, by its index in the SCHEDULE. Answers a save, which has just
     /// changed the saved set - and so may have moved the talk's place in the list, or
     /// taken it out of the list altogether. Sending back a description addressed by the

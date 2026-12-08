@@ -341,6 +341,21 @@ void Service::pushListPage(uint16_t first)
     mKernel.comm.releaseMessage(msg);
 }
 
+void Service::pushDetailId(uint16_t talkIdx, const fahrplan::Guid& guid)
+{
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::DetailId>();
+    if (msg == nullptr) {
+        // The screen can still DRAW the talk; it just cannot name a save for it until the
+        // pool frees. Not worth failing the Detail over.
+        LOG_WARNING("message pool exhausted; detail identity not sent\n");
+        return;
+    }
+    msg->guid    = guid;
+    msg->talkIdx = talkIdx;
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+}
+
 void Service::pushDetail(uint16_t index)
 {
     auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Detail>();
@@ -352,7 +367,9 @@ void Service::pushDetail(uint16_t index)
     // The builder returns false past the end of the filtered schedule, and leaves the
     // message empty. Sending that is deliberate: the screen asked about a row it was
     // showing, and an empty answer tells it so, where silence would leave it waiting.
-    if (!buildDetail(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, index, mRev, *msg)) {
+    const bool found = buildDetail(mStore.schedule(), mUi, mRoomFilter, mTrackFilter,
+                                   mListMode, index, mRev, *msg);
+    if (!found) {
         LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
     } else {
         // The speakers, READ FROM THE FILE rather than parsed into the talk table: names
@@ -370,6 +387,12 @@ void Service::pushDetail(uint16_t index)
     }
 
     mKernel.comm.sendMessage(msg);
+    // The identity the screen names a save by, alongside the description it belongs to. The
+    // Detail message renders one talk and must stay inside the pool, so the guid travels
+    // here instead of on it. See DetailId.
+    if (found) {
+        pushDetailId(msg->talkIdx, mStore.schedule().talk(msg->talkIdx).guid);
+    }
     mKernel.comm.releaseMessage(msg);
 }
 
@@ -384,13 +407,17 @@ void Service::pushDetailAt(uint16_t talkIdx)
     // The reply says where the talk now sits (`index`), which may be nowhere - unsaving
     // the talk the wearer is looking at, while the list walks only saved talks, is a
     // thing they can do on purpose. See kNotInSequence.
-    if (!buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
-                       talkIdx, mRev, *msg)) {
+    const bool found = buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
+                                     talkIdx, mRev, *msg);
+    if (!found) {
         LOG_INFO("detail request for a talk that is not in the schedule (%u)\n",
                  static_cast<unsigned>(talkIdx));
     }
 
     mKernel.comm.sendMessage(msg);
+    if (found) {
+        pushDetailId(msg->talkIdx, mStore.schedule().talk(talkIdx).guid);
+    }
     mKernel.comm.releaseMessage(msg);
 }
 
