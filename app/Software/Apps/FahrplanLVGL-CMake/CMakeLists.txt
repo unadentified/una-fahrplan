@@ -58,6 +58,13 @@ una_app_build_service(${APP_NAME}Service.elf)
 # Build GUI (LVGL)
 set(GUI_SOURCES
     ${GUI_APP_SOURCES}
+    # The GUI calls Libs functions, not just Libs types: fahrplan::formatAhead (the
+    # relative "in 20 min" text) lives in Libs/Sources/RelativeTime.cpp and the screens
+    # call it. Omitting this list links on the host simulator - which builds the Libs
+    # separately - and fails on the arm target with "undefined reference to
+    # fahrplan::formatAhead", after compiling everything. Unused objects are dropped by
+    # -ffunction-sections/-gc-sections, so including the whole list costs nothing real.
+    ${LIBS_SOURCES}
     ${UNA_SDK_SOURCES_COMMON}
     ${UNA_SDK_SOURCES_GUI_LVGL}
 )
