@@ -102,6 +102,23 @@ jobs:
           python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --stamp app/app-manifest.json
           python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --check app/app-manifest.json
 
+      - name: Install build tools and put the toolchain on PATH
+        # The container ships the ST toolchain under /opt/st/stm32cubeide_* rather than on
+        # PATH, ships no cmake at all, and the toolchain binaries are not executable as
+        # packaged. All of this is lifted from the SDK's own apps-ci.yml, which is the only
+        # place this is written down - it is not guessable, which is why the build job is
+        # run locally before trusting it.
+        run: |
+          apt-get -o Acquire::By-Hash=yes update
+          apt-get install -y --no-install-recommends cmake python3-pip
+          TOOLS=$(find /opt/st/stm32cubeide_* -type f -name arm-none-eabi-gcc | head -n 1 | xargs dirname)
+          chmod +x "$TOOLS"/arm-none-eabi-* "$TOOLS"/make
+          echo "$TOOLS" >> "$GITHUB_PATH"
+          python3 -m pip install --break-system-packages -q \
+            -r "$UNA_SDK/Utilities/Scripts/app_packer/requirements.txt"
+          echo "toolchain: $TOOLS"
+          "$TOOLS/arm-none-eabi-gcc" --version | head -1
+
       - name: Configure
         run: |
           cmake -S app/Software/Apps/FahrplanLVGL-CMake -B build
