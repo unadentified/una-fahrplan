@@ -37,7 +37,14 @@ constexpr int32_t kValueX = 146, kValueY = 88, kValueW = 60, kValueH = 26;
 // at x=30/130, put "L1"'s first pixel and "toggle"'s last one just under the bezel. A census
 // of that band caught it; the round-safety script did not, because 3 px of text is smaller
 // than its threshold.
-constexpr int32_t kHintL1X = 36, kHintR1X = 124, kHintY = 186, kHintH = 20;
+//
+// That 168 px in a 170 px gap is a 1 px margin, and a render through the design pipeline
+// showed it was not enough: the label's glyphs sit below its origin, so the ink lands at
+// y=196..197 where the glass leaves only x=43..197 - measured 3.3 px out on the left and
+// 2.3 px on the right. Raising the band 4 px to y=182 puts the ink at y=192..193, where the
+// glass leaves x=39..201, so the pair now clears the bezel with room to spare rather than
+// relying on a pixel of luck.
+constexpr int32_t kHintL1X = 36, kHintR1X = 124, kHintY = 182, kHintH = 20;
 
 // The second row keeps the first row's two columns, so the right-hand column reads as
 // "what this row does" on both. It holds the BUTTON rather than a state: About has no
