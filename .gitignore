@@ -40,7 +40,10 @@ __pycache__/
 # what ssh-keygen writes by default now.
 id_*
 *credentials*.json
+*credentials*.json
 *keys*.json
+auth.json
+*cookies*
 
 
 # stray host-test build dirs
