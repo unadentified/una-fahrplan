@@ -1,9 +1,23 @@
 {
   "manifest_version": 1,
-  "appVersion": "1.0.0",
+  "type": [
+    "utility"
+  ],
   "name": "40C3 Fahrplan",
-  "description": "The congress programme on your wrist: the talks of the day, filtered by track or room, with the speakers behind each one.",
-  "appId": "390AAE237CD87A65",
+  "icon": "Resources/icon_60x60.png",
+  "binary": "40C3_Fahrplan_1.0.0.uapp",
+  "appVersion": "1.0.0",
   "minKernelVersion": "1.4.0",
-  "icon": "icon.png"
+  "requiredHardware": [],
+  "description": "The congress programme on your wrist: the talks of the day, filtered by track or room, with the speakers behind each one.",
+  "stravaExport": false,
+  "id": "390AAE237CD87A65",
+  "supportsLaps": false,
+  "supportsDistance": false,
+  "supportsTrack": false,
+  "supportsHeartbeat": false,
+  "supportsElevation": false,
+  "supportsStep": false,
+  "supportsSpeed": "none",
+  "customMeasures": []
 }
