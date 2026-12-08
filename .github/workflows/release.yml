@@ -140,6 +140,16 @@ jobs:
           echo "toolchain: $TOOLS"
           "$TOOLS/arm-none-eabi-gcc" --version | head -1
 
+      - name: Enforce the dependency cooldown
+        # pyelftools and Pillow arrive as RANGES (>=), so without this a build takes
+        # whatever was published most recently - including a release minutes old, which
+        # is the window in which a broken or compromised upload does its damage. pip has
+        # no --before equivalent, so the policy is checked against what was actually
+        # installed rather than requested. If this fails, pin the newest version that is
+        # old enough; do not raise the number to make it pass.
+        run: |
+          python3 -m pip freeze | python3 scripts/check-dep-age.py --min-age-days 5
+
       - name: Make the app's output directory
         # The linker writes a map file into the app OUTPUT_PATH (app/OutputLVGL). That path
         # is gitignored upstream, so it does not exist on a fresh checkout and the link
