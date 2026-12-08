@@ -12,6 +12,7 @@
 #include <string>
 
 #include "FakeFileSystem.hpp"  // from $UNA_SDK/Tests/Host/support
+#include "Limits.hpp"
 #include "UiSettings.hpp"
 #include "UiSettingsStore.hpp"
 
@@ -23,7 +24,7 @@ namespace {
 /// Guarded write: the buffer is surrounded by a sentinel so a writer that ignores
 /// its capacity is caught rather than merely producing a wrong string.
 std::size_t writeGuarded(const UiSettings& s, std::size_t cap, std::string& got) {
-    char raw[64];
+    char raw[256];
     std::memset(raw, 0x7E, sizeof raw);
     const std::size_t n = s.write(raw, cap);
     got.assign(raw, n);
@@ -110,19 +111,27 @@ TEST(ui, write_round_trips) {
     s.setMascots(false);
 
     std::string text;
-    const std::size_t n = writeGuarded(s, 64, text);
-    EXPECT_STR_EQ(text.c_str(), "mascots=off\n");
-    EXPECT_EQ(static_cast<int>(n), 12);
+    const std::size_t n = writeGuarded(s, 192, text);
+    // The whole file, both lines, in one write.
+    EXPECT_TRUE(text.compare(0, 12, "mascots=off\n") == 0);
+    EXPECT_TRUE(text.compare(12, 6, "saved=") == 0);
+    EXPECT_EQ(static_cast<int>(n), 119);
 
     UiSettings back;
     back.parse(text.c_str(), n);
     EXPECT_TRUE(!back.mascots());
+    EXPECT_EQ(back.savedCount(), 0);
 
     s.setMascots(true);
-    const std::size_t m = writeGuarded(s, 64, text);
-    EXPECT_STR_EQ(text.c_str(), "mascots=on\n");
+    s.setSaved(0, true);
+    const std::size_t m = writeGuarded(s, 192, text);
+    EXPECT_STR_EQ(text.c_str(),
+                  "mascots=on\nsaved=0100000000000000000000000000000000000000000000000000000000000000"
+                  "000000000000000000000000000000000000\n");
     back.parse(text.c_str(), m);
     EXPECT_TRUE(back.mascots());
+    EXPECT_TRUE(back.isSaved(0));
+    EXPECT_TRUE(!back.isSaved(1));
 }
 
 TEST(ui, write_never_overruns_a_short_buffer) {
@@ -135,18 +144,153 @@ TEST(ui, write_never_overruns_a_short_buffer) {
     EXPECT_TRUE(text.find("<OVERFLOW>") == std::string::npos);
 }
 
+TEST(ui, a_short_buffer_never_runs_past_the_saved_line) {
+    // The second line is the long one, so the truncation that matters is the one that
+    // happens inside it. Guarded either way: nothing may be written at or past `cap`.
+    UiSettings s;
+    for (int i = 0; i < fahrplan::kMaxTalks; i += 3) {
+        s.setSaved(i, true);
+    }
+    std::string text;
+    const std::size_t n = writeGuarded(s, 40, text);
+    EXPECT_EQ(static_cast<int>(n), 39);
+    EXPECT_TRUE(text.find("<OVERFLOW>") == std::string::npos);
+}
+
+TEST(ui, nothing_is_saved_by_default) {
+    UiSettings s;
+    EXPECT_EQ(s.savedCount(), 0);
+    EXPECT_TRUE(!s.isSaved(0));
+    EXPECT_TRUE(!s.isSaved(fahrplan::kMaxTalks - 1));
+}
+
+TEST(ui, the_saved_line_is_always_the_same_width) {
+    // Fixed width is what makes the store's buffer a constant. An app that wrote
+    // "saved=0" for an empty set, and 100 digits for a full one, would need a buffer
+    // sized by the wearer's behaviour.
+    UiSettings empty;
+    std::string a;
+    writeGuarded(empty, 192, a);
+
+    UiSettings full;
+    for (int i = 0; i < fahrplan::kMaxTalks; ++i) {
+        full.setSaved(i, true);
+    }
+    std::string b;
+    writeGuarded(full, 192, b);
+
+    EXPECT_EQ(static_cast<int>(a.size()), static_cast<int>(b.size()));
+    // Both carry a 100-character hex value, whatever is set: the value starts at the
+    // same offset and runs to the newline before the end of the file.
+    EXPECT_TRUE(b.compare(11, 6, "saved=") == 0);
+    EXPECT_EQ(static_cast<int>(b.size()), 11 + 6 + 100 + 1);
+    EXPECT_EQ(b[117], '\n');
+    EXPECT_EQ(full.savedCount(), fahrplan::kMaxTalks);
+}
+
+TEST(ui, saved_talks_survive_a_round_trip_across_byte_boundaries) {
+    UiSettings s;
+    // 7, 8, 9, 63 and 64 straddle the byte boundaries a bitmask gets wrong.
+    const int indexes[] = {0, 7, 8, 9, 63, 64, 399};
+    for (int i : indexes) {
+        s.setSaved(i, true);
+    }
+    EXPECT_EQ(s.savedCount(), 7);
+
+    std::string text;
+    const std::size_t n = writeGuarded(s, 192, text);
+
+    UiSettings back;
+    back.parse(text.c_str(), n);
+    for (int i : indexes) {
+        EXPECT_TRUE(back.isSaved(i));
+    }
+    EXPECT_EQ(back.savedCount(), 7);
+    EXPECT_TRUE(!back.isSaved(1));
+    EXPECT_TRUE(!back.isSaved(398));
+}
+
+TEST(ui, unsetting_a_bit_clears_only_that_bit) {
+    UiSettings s;
+    s.setSaved(3, true);
+    s.setSaved(4, true);
+    s.setSaved(3, false);
+    EXPECT_TRUE(!s.isSaved(3));
+    EXPECT_TRUE(s.isSaved(4));
+    EXPECT_EQ(s.savedCount(), 1);
+}
+
+TEST(ui, an_out_of_range_index_is_ignored_rather_than_written) {
+    // A newer bridge may send more talks than this build knows about. A saved index
+    // past the end is not a talk, and must not corrupt the neighbouring bits.
+    UiSettings s;
+    s.setSaved(-1, true);
+    s.setSaved(fahrplan::kMaxTalks, true);
+    s.setSaved(fahrplan::kMaxTalks + 9, true);
+    EXPECT_EQ(s.savedCount(), 0);
+    EXPECT_TRUE(!s.isSaved(0));
+    EXPECT_TRUE(!s.isSaved(fahrplan::kMaxTalks - 1));
+}
+
+TEST(ui, a_malformed_saved_value_leaves_the_set_alone) {
+    // Half a bitmask would be a set of talks the wearer never chose. Ignoring the line
+    // is the only reading that cannot invent one.
+    UiSettings s;
+    s.setSaved(2, true);
+    const char* text = "saved=01zz\n";
+    s.parse(text, std::strlen(text));
+    EXPECT_TRUE(s.isSaved(2));
+    EXPECT_EQ(s.savedCount(), 1);
+}
+
+TEST(ui, a_shorter_saved_value_clears_everything_it_does_not_reach) {
+    UiSettings s;
+    s.setSaved(300, true);
+    const char* text = "saved=01\n";
+    s.parse(text, std::strlen(text));
+    EXPECT_TRUE(s.isSaved(0));      // 0x01: talk 0
+    EXPECT_TRUE(!s.isSaved(8));
+    EXPECT_EQ(s.savedCount(), 1);
+}
+
+TEST(ui, reading_a_set_replaces_the_previous_one) {
+    // The store parses over a live object, so a parse must be a REPLACEMENT and not a
+    // merge - otherwise unsaving a talk and restarting the app would bring it back.
+    UiSettings s;
+    s.setSaved(5, true);
+    const char* text = "saved=0000000000000000000000000000000000000000000000000000000000000000000000"
+                       "000000000000000000000000000000\n";
+    s.parse(text, std::strlen(text));
+    EXPECT_EQ(s.savedCount(), 0);
+}
+
+TEST(ui, the_saved_line_sits_beside_the_mascots_line) {
+    // Both settings in one file, in either order, must both apply: the file is a
+    // settings file, not a single setting.
+    UiSettings s;
+    const char* text = "saved=0100000000000000000000000000000000000000000000000000000000000000000000000000"
+                       "000000000000000000000000\nmascots=off\n";
+    s.parse(text, std::strlen(text));
+    EXPECT_TRUE(!s.mascots());
+    EXPECT_TRUE(s.isSaved(0));
+    EXPECT_EQ(s.savedCount(), 1);
+}
+
 TEST(ui, store_saves_and_loads_through_the_file_system) {
     FakeFileSystem fs;
     UiSettingsStore store;
 
     UiSettings s;
     s.setMascots(false);
+    s.setSaved(11, true);
     EXPECT_TRUE(store.save(fs, s));
-    EXPECT_STR_EQ(fs.fileContents(kUiSettingsPath).c_str(), "mascots=off\n");
+    EXPECT_TRUE(fs.fileContents(kUiSettingsPath).compare(0, 12, "mascots=off\n") == 0);
 
     UiSettings loaded;
     EXPECT_TRUE(store.load(fs, loaded));
     EXPECT_TRUE(!loaded.mascots());
+    EXPECT_TRUE(loaded.isSaved(11));
+    EXPECT_EQ(loaded.savedCount(), 1);
 }
 
 TEST(ui, store_missing_file_is_not_a_failure) {

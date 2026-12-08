@@ -115,6 +115,21 @@ public:
     /// Filter the schedule to one track, or kAllTracks for no filter.
     void setTrack(uint8_t track);
 
+    /// Save a talk to the wearer's day, or take it out of it. Named by the talk's index
+    /// in the SCHEDULE (Detail::talkIdx), not by its place in the list: opening a talk,
+    /// backing out and opening another moves the list but never the talk, and a save has
+    /// to name the talk.
+    void setSaved(uint16_t talkIdx, bool on);
+
+    /// Which set the list walks: the programme, or the wearer's own saved talks.
+    void setListMode(uint8_t mode);
+
+    /// The mode the GUI last ASKED for. A request echo rather than a second copy of the
+    /// state: the service owns the mode and every page it sends states the one it was
+    /// built with (ListPage::mode), which is what a screen draws from. This exists so a
+    /// screen can notice that the page it is holding was built for the other view.
+    uint8_t listMode() const { return mListMode; }
+
     void handleKeyEvent(uint8_t key);
 
 protected:
@@ -154,6 +169,9 @@ private:
 
     /// Item of the held page the detail screen shows. See selected().
     uint16_t mSelected = 0;
+
+    /// The list mode the GUI last asked for. See listMode().
+    uint8_t mListMode = fahrplan::Message::kListModeAll;
 };
 
 #endif // MODEL_HPP

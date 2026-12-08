@@ -32,7 +32,11 @@ bool UiSettingsStore::load(IFileSystem& fs, UiSettings& out) {
 }
 
 bool UiSettingsStore::save(IFileSystem& fs, const UiSettings& in) {
-    char text[64];
+    // Big enough for the whole file: the mascots line, the saved bitmask's 100 hex
+    // characters, and the newlines. `write` reports a short write rather than
+    // overflowing, so this is a ceiling and not an assumption - but it has to be the
+    // real ceiling, or every save would be reported as truncated.
+    char text[192];
     const std::size_t len = in.write(text, sizeof text);
     if (len == 0) {
         return false;
