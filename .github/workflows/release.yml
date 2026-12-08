@@ -110,7 +110,7 @@ jobs:
         # run locally before trusting it.
         run: |
           apt-get -o Acquire::By-Hash=yes update
-          apt-get install -y --no-install-recommends cmake python3-pip
+          apt-get install -y --no-install-recommends cmake python3-pip git
           TOOLS=$(find /opt/st/stm32cubeide_* -type f -name arm-none-eabi-gcc | head -n 1 | xargs dirname)
           # make lives in a different directory under /opt/st than the compiler, which is
           # why the SDK searches for it separately: without it CMake fails with
@@ -132,8 +132,16 @@ jobs:
         run: mkdir -p app/OutputLVGL
 
       - name: Configure
+        # A release takes its version from the tag that triggered it. Without git in the
+        # container the SDK's version script falls back to 0.0.0-dev, and without this
+        # flag a tag release would still build as that default.
         run: |
-          cmake -S app/Software/Apps/FahrplanLVGL-CMake -B build
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            cmake -S app/Software/Apps/FahrplanLVGL-CMake -B build \
+                  -DBUILD_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            cmake -S app/Software/Apps/FahrplanLVGL-CMake -B build
+          fi
 
       - name: Build
         run: cmake --build build -j"$(nproc)"
