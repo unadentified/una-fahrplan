@@ -37,12 +37,16 @@ $(printf '  %s\n' "${UAPPS[@]}")"
 UAPP="${UAPPS[0]}"
 VERSION=$(basename "$UAPP" .uapp)
 
-# The icon is required by the portal. It may be beside the output or under Resources.
+# The portal requires an icon. It may sit beside the build output or under Resources; the
+# app ships its icon at 60x60 and 30x30, so match those names too rather than assuming a
+# canonical icon.png exists.
 ICON=""
-for candidate in "$OUT_DIR/icon.png" app/Resources/icon.png app/Resources/icon_240x240.png; do
+for candidate in "$OUT_DIR/icon.png" app/Resources/icon.png \
+                 app/Resources/icon_240x240.png app/Resources/icon_60x60.png \
+                 app/Resources/icon_30x30.png; do
     [ -f "$candidate" ] && { ICON="$candidate"; break; }
 done
-[ -n "$ICON" ] || die "no icon.png found (looked in '$OUT_DIR' and app/Resources)"
+[ -n "$ICON" ] || die "no icon found (looked in '$OUT_DIR' and app/Resources)"
 
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
@@ -79,6 +83,16 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
 
 with open(os.path.join(stage, "app-manifest.json")) as fh:
     manifest = json.loads(fh.read())
+
+# The manifest names the version the phone shows, and the .uapp's filename carries the
+# version the tooling built. If they disagree the store lists one thing and the watch
+# installs another, which is the kind of mismatch nobody notices until it matters.
+uapps = [f for f in os.listdir(stage) if f.endswith(".uapp")]
+if len(uapps) == 1:
+    built = os.path.splitext(uapps[0])[0].rsplit("_", 1)[-1]
+    declared = manifest.get("appVersion")
+    if declared and declared != built:
+        print(f"  WARNING: manifest appVersion={declared} but the .uapp is {built}")
 
 if manifest.get("manifest_version") != 1:
     sys.exit(f"manifest_version must be 1, got {manifest.get('manifest_version')!r}")
