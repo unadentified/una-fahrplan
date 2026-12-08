@@ -739,6 +739,25 @@ TEST(detail, the_message_holds_a_whole_track_and_fits_the_pool) {
     EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), fahrplan::kTrackNameMax);
 }
 
+TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
+    // The track field was cut to 21 characters to hold the talk's guid, which truncated a
+    // real 26-character track on the watch - "Ethics, Society & Politics" is 26 and came
+    // through as 21. The guid is off this message now, so the whole track arrives. This is
+    // the regression the whole change exists to undo, so it is pinned rather than assumed.
+    const char* doc =
+        "FAHRPLAN 1\n"
+        "ROOM 0 Saal 1\n"
+        "TRACK 0 Ethics, Society & Politics\n"
+        "TALK 2000 60 0 0 ABC Some Talk\n";
+    Schedule s;
+    s.parse(doc, std::strlen(doc));
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, d));
+    EXPECT_STR_EQ(d.track, "Ethics, Society & Politics");
+}
+
 TEST(saved, a_talk_with_no_identity_is_never_marked_saved) {
     // The saved set is keyed by GUID, and a talk the bridge gave none cannot be in it. The
     // screen draws its pill from the detail's flag, so the builder must report such a talk
