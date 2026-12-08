@@ -99,26 +99,34 @@
   </section>
 
   <section>
-    <h2>Why this, and not a reload loop</h2>
+    <h2>What actually matters (researched, not guessed)</h2>
     <div class="warn">
-      <p><strong>Reload timing does not buy you a better position.</strong> The shop puts
-      everyone who arrives before the sale into a <em>randomised</em> queue. A faster
-      connection or an earlier arrival does not move you up it — that is the whole point of
-      the design, and it is a fairer shop because of it.</p>
+      <p><strong>A reload does NOT lose your place.</strong> The queue is custom CCC code
+      (<code>/__qxstatic/waiting.js</code>, cookie <code>__QXSESSION</code>) and tracks you by
+      that <em>cookie</em> — not by IP, not by a token in the URL. The cookie persists per
+      browser profile, so reloading resumes the same position. An earlier version of this page
+      said the opposite; that was wrong.</p>
     </div>
-    <p>What actually costs people a ticket is <strong>refreshing after they are already in
-    the queue</strong>. The queue is tracked per session; a reload can drop you to the back
-    of it. So the perfect timing is:</p>
-    <p>1. Be <strong>on the page before T-0</strong> — so the randomised draw includes you.
-    <br>2. Let the page load <strong>exactly once</strong> at T-0, from a clean state.
-    <br>3. Then <strong>do not touch it</strong>. Not F5, not Ctrl-R, not the bookmark.</p>
-    <p class="ok">That is what this bookmarklet automates: a single well-timed arrival, then
-    a guard that stops you sabotaging yourself. Everything else — a reload loop, a
-    “fastest-click” script — either does nothing or makes your position worse.</p>
+    <p>From the CCC's own ticket page, verbatim:</p>
+    <pre>Quality beats quantity: reloading at the correct time matters, whereas the only
+result of hammering the ticket shop with reloads is a sad and dying ticket shop
+server.</pre>
+    <p>So the real failure modes are <strong>not</strong> the ones people fear:</p>
     <div class="warn">
-      <p><strong>And there is a captcha.</strong> CCC puts a unique challenge in front of
-      the queue specifically so that scripts cannot enter it. Nothing here tries to solve,
-      skip or defeat that — you still have to be the human who passes it.</p>
+      <p><strong>The session is dropped if it does not check in for 60 seconds.</strong> The
+      page polls <code>?__qxjsonapi=1</code> every 10 s and the server drops sessions that go
+      quiet for a minute. So: <strong>do not close the tab, do not let the laptop sleep, do
+      not switch to a profile that has its own queue cookie.</strong> That is what loses a
+      place — not a refresh.</p>
+    </div>
+    <p class="ok">The three things that genuinely matter: <strong>be there before the sale
+    starts</strong> (so the draw includes you), <strong>keep the tab open and awake</strong>,
+    and <strong>reload at the right moment rather than repeatedly</strong> — which is all a
+    single well-timed load is.</p>
+    <div class="warn">
+      <p><strong>On the captcha:</strong> no official CCC page mentions one, and I should not
+      have stated it as fact earlier — that came from a forum comment, not the source. Treat
+      it as unverified. Nothing here attempts to solve any challenge regardless.</p>
     </div>
   </section>
 
