@@ -6,10 +6,21 @@ cmake_minimum_required(VERSION 3.21)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/build")
 
 # App configuration
+#
+# APP_NAME is the build identifier, not the name on the watch. The SDK uses it as a CMake
+# target name (${APP_NAME}Service.elf, ${APP_NAME}GUI.elf) and passes it unquoted, so a
+# space here would split one target into two arguments. The name a wearer sees is
+# APP_USER_NAME, which una-app.cmake hands to app_merging.py as -name. The two are
+# separate on purpose: the identifier stays short and space-free, the display name reads
+# however it should.
 set(APP_NAME "Fahrplan")
+set(APP_USER_NAME "40C3 Fahrplan")
 set(APP_TYPE "Utility")
 set(DEV_ID "UNA")
-set(APP_ID "816FD96BE4FD8BD7")
+# The app's identity, passed through to app_merging.py as -appid. It is the same value the
+# manifest and the simulator carry, and all three are changed together or the built app
+# and its manifest describe different apps.
+set(APP_ID "390AAE237CD87A65")
 set(RESOURCES_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../../Resources")
 # Its own output directory, beside the TouchGFX build's Output/: the app
 # manifest there is per app.
