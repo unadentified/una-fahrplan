@@ -18,6 +18,7 @@
 
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SnapshotBuilder.hpp"
+#include "SavedMigration.hpp"
 
 #include <cstdio>
 
@@ -69,6 +70,7 @@ Service::Service(SDK::Kernel& kernel)
     , mListMode(fahrplan::Message::kListModeAll)
     , mLastStatusPushed(0xFF)
     , mStatusPushed(false)
+    , mMigrationAnswered(false)
 {
     // Monotonic UTC: an RTC correction cannot make "now" jump backwards into a talk
     // that has already ended.
@@ -199,6 +201,27 @@ void Service::run()
                     break;
                 }
 
+                case fahrplan::Message::SET_MIGRATION: {
+                    // The wearer's answer to the offer. Only acceptance rewrites anything;
+                    // declining leaves the title-keyed saves exactly as they were.
+                    const bool accept =
+                        static_cast<fahrplan::Message::SetMigration*>(msg)->accept != 0;
+                    if (accept) {
+                        const int migrated = fahrplan::applyMigration(mStore.schedule(), mUi);
+                        if (!mUiStore.save(mKernel.fs, mUi)) {
+                            LOG_WARNING("could not save the preferences after migration\n");
+                        }
+                        LOG_INFO("migrated %d saved talks to guids\n", migrated);
+                        // The saved set changed from titles to guids; refresh what shows it.
+                        pushSnapshot(true);
+                    } else {
+                        LOG_INFO("migration declined; the title-keyed saves are kept\n");
+                    }
+                    mMigrationAnswered = true;
+                    pushMigrationOffer();  // present -> 0, which dismisses the screen
+                    break;
+                }
+
                 case fahrplan::Message::REQUEST_LIST:
                     pushListPage(static_cast<fahrplan::Message::RequestList*>(msg)->first);
                     break;
@@ -250,6 +273,9 @@ void Service::onStartGUI()
     pushSnapshot(true);
     pushStatus();
     pushTracks();
+    // After the programme is loaded: an offer can only be computed once the schedule and
+    // the saved set are both in hand.
+    pushMigrationOffer();
     mTick.start();
 }
 
@@ -477,4 +503,29 @@ void Service::pushStatus()
 
     mLastStatusPushed = code;
     mStatusPushed = true;
+}
+
+void Service::pushMigrationOffer()
+{
+    // An OFFER, computed fresh: a guid-bearing programme has arrived and title-keyed saves
+    // exist. mMigrationAnswered is the session latch, set once the wearer accepts or
+    // declines, so a decline is not re-asked on every tick. Nothing is migrated here - the
+    // message only describes what WOULD happen, and the counts are what the wearer is shown
+    // ("2 carried over, 1 could not be matched").
+    fahrplan::MigrationOffer offer;
+    if (!mMigrationAnswered) {
+        offer = fahrplan::computeMigrationOffer(mStore.schedule(), mUi);
+    }
+
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::MigrationOffer>();
+    if (msg == nullptr) {
+        return;
+    }
+    msg->rev       = ++mRev;
+    msg->present   = offer.any() ? 1 : 0;
+    msg->matched   = static_cast<uint8_t>(offer.matched   > 255 ? 255 : offer.matched);
+    msg->unmatched = static_cast<uint8_t>(offer.unmatched > 255 ? 255 : offer.unmatched);
+
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
 }

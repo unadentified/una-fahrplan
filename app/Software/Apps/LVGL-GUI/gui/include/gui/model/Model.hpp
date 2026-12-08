@@ -70,6 +70,12 @@ public:
     const fahrplan::Guid& detailGuid() const { return mDetailGuid; }
     uint16_t detailGuidTalkIdx() const { return mDetailGuidTalkIdx; }
 
+    /// The pending migration offer. `present` is false when there is nothing to ask about
+    /// (no title-keyed saves, no guid-bearing programme, or the question is answered).
+    bool    migrationPresent() const { return mOfferPresent; }
+    uint8_t migrationMatched() const { return mOfferMatched; }
+    uint8_t migrationUnmatched() const { return mOfferUnmatched; }
+
     /**
      * @brief The schedule's tracks, for the filter picker.
      *
@@ -133,6 +139,11 @@ public:
     /// Which set the list walks: the programme, or the wearer's own saved talks.
     void setListMode(uint8_t mode);
 
+    /// Answer the migration offer. Accept (1) has the service rewrite the matched
+    /// title-keyed saves as guids; decline (0) keeps them exactly as they were.
+    void acceptMigration();
+    void declineMigration();
+
     /// The mode the GUI last ASKED for. A request echo rather than a second copy of the
     /// state: the service owns the mode and every page it sends states the one it was
     /// built with (ListPage::mode), which is what a screen draws from. This exists so a
@@ -164,6 +175,12 @@ private:
     /// The identity of the talk the last Detail described. See detailGuid().
     fahrplan::Guid mDetailGuid {};
     uint16_t       mDetailGuidTalkIdx = fahrplan::Message::kNotInSequence;
+
+    // The last migration offer the service sent. Copied out of the message, which is
+    // released as soon as the handler returns.
+    bool    mOfferPresent   = false;
+    uint8_t mOfferMatched   = 0;
+    uint8_t mOfferUnmatched = 0;
 
     // The track table, accumulated from the pages the service pushes. Fixed size, and
     // copied out of each message, because a message is released the moment the handler
