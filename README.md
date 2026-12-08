@@ -38,7 +38,6 @@ update mechanism. The wearer's own state — saved talks, preferences — lives 
 `UiSettingsStore`, separately from the programme, so an update cannot lose it.
 
 - `bridge/fahrplan_bridge/schedule.py` — parses the c3voc/pretalx feed
-- `bridge/fahrplan_bridge/titles.py` — splits a talk title into a headline and a lower line
 - `scripts/embed-schedule.py` — the wire text, as C
 - `DATA-SOURCE.md` — the feed's endpoints and exact shape, all verified live
 - `bridge/tests/` — unit tests, including one that parses the **real 38C3 feed**
