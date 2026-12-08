@@ -11,6 +11,7 @@
 #include <string>
 
 #include "FakeFileSystem.hpp"  // from $UNA_SDK/Tests/Host/support
+#include "Messages.hpp"   // kSpeakerNamesChars: the app's field size, not a second copy of it
 #include "ScheduleStore.hpp"
 
 using namespace fahrplan;
@@ -219,7 +220,31 @@ TEST(store, the_answer_is_bounded_by_the_cap_it_is_given) {
     char small[8];
     EXPECT_TRUE(store.speakersFor(fs, 1, small, sizeof small));
     EXPECT_EQ(std::strlen(small), static_cast<size_t>(7));
-    EXPECT_STR_EQ(small, "erdgeis");
+    EXPECT_STR_EQ(small, "erdg...");
+}
+
+TEST(store, a_name_list_too_long_for_the_field_marks_the_cut) {
+    // The wire allows 64 characters of names (kSpeakersMax in wire.py) and the app's field
+    // holds 40, so a talk with three speakers arrives longer than it fits. The cut has to
+    // be VISIBLE: a credit that quietly loses its third speaker is the one failure this
+    // line must not have, and it would look exactly like a talk that has two.
+    FakeFileSystem fs;
+    fs.seedFile(ScheduleStore::path(),
+                "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
+                "TALK 2000 60 0 0 ABC One\n"
+                "PERSON 0 Constanze Kurz, Linus Neumann, Raquel Renno Nunes\n");
+    ScheduleStore store;
+    store.load(fs);
+
+    char out[fahrplan::Message::kSpeakerNamesChars];
+    EXPECT_TRUE(store.speakersFor(fs, 0, out, sizeof out));
+    EXPECT_EQ(std::strlen(out), static_cast<size_t>(39));
+    EXPECT_STR_EQ(out + 36, "...");
+
+    // And a list that FITS is not marked - the dots mean "there is more", never decoration.
+    char roomy[64];
+    EXPECT_TRUE(store.speakersFor(fs, 0, roomy, sizeof roomy));
+    EXPECT_STR_EQ(roomy, "Constanze Kurz, Linus Neumann, Raquel Renno Nunes");
 }
 
 TEST(store, an_index_that_only_prefixes_another_is_not_confused) {

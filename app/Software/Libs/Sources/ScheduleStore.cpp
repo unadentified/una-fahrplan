@@ -134,6 +134,15 @@ std::size_t copyPersonNames(const char* line, char* out, std::size_t cap) {
         --n;                       // the bridge does not send one; a hand-made file might
     }
     out[n] = '\0';
+    // A cut marks itself, the way a cut title does (copyTruncMarked). The wire allows 64
+    // characters of names and this field holds 40, so a three-speaker talk can arrive
+    // longer than it fits - and a credit that silently loses its third speaker is the one
+    // failure this line must not have.
+    if (*p != '\0' && n >= 3) {
+        out[n - 3] = '.';
+        out[n - 2] = '.';
+        out[n - 1] = '.';
+    }
     return n;
 }
 

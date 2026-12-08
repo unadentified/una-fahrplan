@@ -415,6 +415,49 @@ TEST(snapshotTrack, the_detail_carries_the_day_and_the_track)
 // while the field itself stayed at the message's default, so the GUI read kAllTracks for
 // every page and the list could not name the track it was showing. It compiled, and the
 // rest of this file passed. Pin the field down so it cannot rot again.
+// --- The speaker credit ---------------------------------------------------------
+//
+// Two numberings meet here and confusing them is silent: buildDetail (and every list row)
+// counts the FILTERED sequence, while a PERSON record in the file is keyed by the talk's
+// position in the PROGRAMME. A talk opened from a filtered list would otherwise be
+// credited to whoever happens to sit at that position in the whole file - a wrong name,
+// drawn confidently.
+TEST(snapshotSpeakers, the_filtered_index_resolves_to_the_file_index) {
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    // Track 5 filtered: index 0 of the filtered sequence is the security talk, which is
+    // the SECOND talk in the file.
+    int global = -1;
+    EXPECT_TRUE(resolveTalkIndex(s, fahrplan::Message::kAllRooms, 5, 0, &global));
+    EXPECT_EQ(global, 1);
+
+    // buildDetail agrees about which talk that index is - this is the assertion that fails
+    // if the translation and the builder ever disagree about the numbering.
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, 5, 0, 1, d));
+    EXPECT_STR_EQ(d.title, "Breaking The Cipher");
+    EXPECT_STR_EQ(s.talk(global).title, "Breaking The Cipher");
+
+    // Past the end of the filtered sequence: no index, and -1 rather than a stale one.
+    EXPECT_TRUE(!resolveTalkIndex(s, fahrplan::Message::kAllRooms, 5, 1, &global));
+    EXPECT_EQ(global, -1);
+}
+
+TEST(snapshotSpeakers, the_names_are_the_services_to_fill_not_the_builders) {
+    // The builder is pure - no filesystem - so it cannot read the names; it only has to
+    // make sure a REUSED message does not answer with the previous talk's speakers.
+    Schedule s;
+    s.parse(kTrackDoc, std::strlen(kTrackDoc));
+
+    Detail d;
+    std::strncpy(d.speakers, "Someone Else", sizeof d.speakers - 1);
+    d.speakers[sizeof d.speakers - 1] = '\0';
+
+    EXPECT_TRUE(buildDetail(s, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, 0, 1, d));
+    EXPECT_STR_EQ(d.speakers, "");
+}
+
 TEST(snapshotTrack, the_page_reports_the_filter_it_was_built_with)
 {
     Schedule s;
