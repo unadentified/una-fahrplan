@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fahrplan app icon - the source for icon_60x60.png and icon_30x30.png.
+
+  Rendered with:
+      convert -background none icon.svg -resize 60x60 -strip -type Palette -colors 16 \
+          icon_60x60.png
+      convert icon_60x60.png -filter point -resize 30x30 -strip -type Palette -colors 16 \
+          icon_30x30.png
+
+  i.e. the 30px is a NEAREST-NEIGHBOUR halving of the 60px, not an independent render.
+  That is exact here because every coordinate is even - and it has to be: rasterising the
+  SVG at 30px resamples and produced 11 colours with blurred bar edges, where this gives
+  the intended 3.
+
+  In the official 40C3 style. The guide's key colours are [0, A, B] - #75B54B green,
+  #DFEED5 pale green, #031202 near-black - and it calls A + B + one more colour
+  "Tricolore... this year's classic". This uses exactly those three, with green (colour 0)
+  as the ground.
+
+  The mark is a TIMETABLE: a time column beside session bars, with the current session in
+  the highlight colour. That is what a Fahrplan is, and it is deliberate about the size it
+  has to work at - the previous icon was an open book whose page text was drawn as ~1px
+  hairlines, which average away to grey mush at 30x30. The guide's own guidance is "less is
+  more" and that highlights exist "to visualize important elements", so there are three
+  chunky bars and exactly ONE highlight.
+
+  The ground is the GREEN, not the near-black, and that was decided by looking rather than
+  by taste: composited on a dark launcher, a near-black tile is invisible - only the bars
+  show, with no icon boundary - while the green reads immediately at both 30 and 60 px.
+
+  Everything is a rectangle: no curves, so it rasterises exactly and stays on the pixel
+  grid at both sizes. Colour values are the guide's exact sRGB rather than the
+  panel-quantised ones the app draws with, because the launcher renders this, not the app;
+  on the watch's 64-colour panel #75B54B snaps to #55AA55 and #DFEED5 to near-white.
+
+  Styleguide: CC0 1.0 - events.ccc.de/congress/2026/infos/styleguide
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60">
+  <!-- Ground. Bleeds 2px past the viewBox so the edge clips hard rather than being
+       antialiased against nothing, which chipped the corners of the first attempt. -->
+  <rect x="-2" y="-2" width="64" height="64" fill="#75B54B"/>
+
+  <!-- The time column: three marks, one per session row. -->
+  <g fill="#031202">
+    <rect x="8" y="14" width="8" height="8"/>
+    <rect x="8" y="26" width="8" height="8"/>
+    <rect x="8" y="38" width="8" height="8"/>
+
+    <!-- Session bars. Uneven lengths so it reads as a programme, not a menu. -->
+    <rect x="22" y="14" width="30" height="8"/>
+    <rect x="22" y="38" width="26" height="8"/>
+  </g>
+
+  <!-- The current session, in the highlight colour. -->
+  <rect x="22" y="26" width="22" height="8" fill="#DFEED5"/>
+</svg>
