@@ -32,7 +32,8 @@ target_include_directories(schedule_test PRIVATE ${TEST_INCLUDE_DIRS})
 
 add_executable(nownext_test nownext_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
-    ${LIBS_SOURCES}/NowNext.cpp)
+    ${LIBS_SOURCES}/NowNext.cpp
+    ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(nownext_test PRIVATE ${TEST_INCLUDE_DIRS})
 
 # The store touches IFileSystem, so it needs the SDK headers and the SDK's own
@@ -41,6 +42,7 @@ target_include_directories(nownext_test PRIVATE ${TEST_INCLUDE_DIRS})
 if(DEFINED ENV{UNA_SDK})
     add_executable(schedulestore_test schedulestore_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
+    ${LIBS_SOURCES}/Guid.cpp
     ${LIBS_SOURCES}/ScheduleStore.cpp
     # The programme is compiled into the app now, so these symbols come from the generated
     # file rather than from a pushed one. Without it the link fails with
@@ -62,6 +64,7 @@ add_executable(snapshot_test snapshot_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/NowNext.cpp
     ${LIBS_SOURCES}/SnapshotBuilder.cpp
+    ${LIBS_SOURCES}/Guid.cpp
     ${LIBS_SOURCES}/UiSettings.cpp)
 
 # The relative-time ladder. Pure arithmetic, and the one place a five-digit "in 28273 min"
