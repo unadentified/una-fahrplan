@@ -166,9 +166,12 @@ jobs:
         run: ./scripts/package-app.sh app/OutputLVGL dist
 
       - name: Show what was produced
+        # `unzip` is absent from this container (exit 127 on the job's third real run,
+        # with the zip already built). The packager zips with Python for the same reason;
+        # list the archive the same way rather than depending on another binary.
         run: |
           ls -la dist/
-          unzip -l dist/*.zip
+          python3 -m zipfile -l dist/*.zip
 
       - uses: actions/upload-artifact@v4
         with:
