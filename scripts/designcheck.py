@@ -24,7 +24,8 @@ import zlib
 
 # --- The device, from DEVICE.md. Kept in step by hand; the numbers are the contract. ---
 W = H = 240
-RADIUS = 108.0          # Ø216 glass
+RADIUS = 108.0          # Ø216: the CONTENT circle the app lays out inside
+GLASS_RADIUS = 119.0    # Ø238: the glass the watch actually shows
 # The panel stores 2 bits per channel, and the simulator writes each level back out
 # scaled to a full byte: (level & 0x03) * 85. So the four levels APPEAR in a render as
 # 0x00, 0x55, 0xAA, 0xFF. (The app's own constants use the 0x40 step, which is the
@@ -129,7 +130,7 @@ def check(path, verbose=True):
     w, h, rows = decode_png(path)
     if (w, h) != (W, H):
         raise NotAFrame(f"{path}: {w}x{h}, not a {W}x{H} frame")
-    fails, warns = [], []
+    fails, warns, notes = [], [], []
 
     # --- 1. Off-panel colour: every channel must be a hardware level ---
     off_level = {}
@@ -147,25 +148,45 @@ def check(path, verbose=True):
 
     # --- 2. Content outside the glass ---
     #
-    # Reported as a WARNING with its extent, not a failure. The button arcs are bezel
-    # chrome that legitimately sits at the very edge, and a script cannot tell chrome
-    # from content - deciding that is judgement, which is the model's job. What a script
-    # CAN do is measure how far out it goes and hand over the number.
-    outside, xs, ys = 0, [], []
+    # TWO circles, and this rule used to conflate them.
+    #
+    # The GLASS is Ø238: the bezel overlaps the display edge by 1 px per side, as the SDK's
+    # own simulator says (`WatchHAL::kGlassRadius = 119.0f`, "the screen hole's radius (238
+    # px across)"; `Utilities/Simulator/Skins/make_skins.py`: `HOLE_ON_SCREEN = 238`). Ink
+    # beyond r=119 is genuinely hidden by the bezel - that is what this rule is for.
+    #
+    # Between the content circle (r=108, Ø216) and the glass is the platform's own rim
+    # band. The button arcs sit at r=110-116 (`Buttons.cpp`: kButtonRadius=113), the wheel's
+    # slot is 240 px wide with a 220 px lens, and the platform's own faces draw their rims at
+    # r~108.66 (`Docs/writing-a-clockface.md`). Calling that band "content sliding under the
+    # bezel" held the platform to a circle the platform does not use, and it fired on every
+    # frame.
+    #
+    # Both are reported with their extent, not failed: a script cannot tell chrome from
+    # content - deciding that is judgement, which is the model's job. What a script CAN do is
+    # measure how far out it goes and hand over the number.
+    under_bezel, rim_band, rmax = 0, 0, 0.0
     for y in range(h):
         dy = y + 0.5 - h / 2
         for x in range(w):
             dx = x + 0.5 - w / 2
-            if dx * dx + dy * dy > RADIUS * RADIUS:
-                if px(rows, x, y) != centre:
-                    outside += 1
-                    xs.append(x); ys.append(y)
-    if outside:
-        rmax = max(((x + 0.5 - w / 2) ** 2 + (y + 0.5 - h / 2) ** 2) ** 0.5
-                   for x, y in zip(xs, ys))
-        frac = outside / (w * h) * 100
-        warns.append(f"{outside} px ({frac:.2f}%) outside the Ø216 glass, reaching "
-                     f"r={rmax:.1f} - chrome, or content sliding under the bezel?")
+            rr = dx * dx + dy * dy
+            if rr <= RADIUS * RADIUS or px(rows, x, y) == centre:
+                continue
+            rmax = max(rmax, rr ** 0.5)
+            if rr > GLASS_RADIUS * GLASS_RADIUS:
+                under_bezel += 1
+            else:
+                rim_band += 1
+    if under_bezel:
+        frac = under_bezel / (w * h) * 100
+        warns.append(f"{under_bezel} px ({frac:.2f}%) outside the Ø238 glass, reaching "
+                     f"r={rmax:.1f} - under the bezel, and the watch does not show it")
+    if rim_band:
+        notes.append(f"{rim_band} px between the Ø216 content circle and the Ø238 glass "
+                     f"(to r={rmax:.1f}) - the platform's own rim band: the button arcs at "
+                     f"r=110-116 and the wheel's 220 px lens live here, and the bezel does "
+                     f"not reach it. Outside the app's layout circle, on the watch.")
 
     # --- 3. Ink extent: how much of the circle the design actually uses ---
     ink = [(x, y) for y in range(0, h, 2) for x in range(0, w, 2)
@@ -179,7 +200,8 @@ def check(path, verbose=True):
         # A design that fills the circle badly is a warning, not a failure - "cramped"
         # and "empty" are judgement calls, and judgement is the model's job.
         if span_x < 150:
-            warns.append(f"ink uses only {span_x}px of the 216px width - is it too empty?")
+            warns.append(f"ink uses only {span_x}px of the {2 * RADIUS:.0f}px content "
+                         f"circle - is it too empty?")
 
     # --- 4. Contrast of the real rendered pairs ---
     #
@@ -284,7 +306,8 @@ def check(path, verbose=True):
     print(f"  {path}")
     for f in fails: print(f"    FAIL  {f}")
     for wn in warns: print(f"    warn  {wn}")
-    if not fails and not warns: print("    ok")
+    for nt in notes: print(f"    note  {nt}")
+    if not fails and not warns and not notes: print("    ok")
     return not fails
 
 
