@@ -78,6 +78,13 @@ void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::Lis
     dst.total      = src.total;
     dst.roomFilter = src.roomFilter;
     dst.trackFilter = src.trackFilter;  // see copySnapshot: a field-by-field copy rots
+    // ...and it rotted again here, exactly as that comment predicts: `mode` was added to
+    // the message and not to this copy, so the GUI's page read kListModeAll however the
+    // service had built it. The list then drew the wrong view - the "my day" header (which
+    // reads the mode from the model, not from the page) said MY DAY while the rows beneath
+    // it were marked up as the programme. It compiled, the suite passed, and the render
+    // looked plausible; only a pixel check of the tip line found it.
+    dst.mode       = src.mode;
     dst.count      = src.count;
     // Item is a plain aggregate - no base class, no atomics - so it can be assigned
     // wholesale. The field-by-field version this replaces silently dropped the display
@@ -158,6 +165,17 @@ void Model::requestTracks()
 void Model::setTrack(uint8_t track)
 {
     SDK::send_msg<fahrplan::Message::SetTrack>(mKernel, track);
+}
+
+void Model::setSaved(uint16_t talkIdx, bool on)
+{
+    SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, talkIdx, static_cast<uint8_t>(on ? 1 : 0));
+}
+
+void Model::setListMode(uint8_t mode)
+{
+    mListMode = mode;
+    SDK::send_msg<fahrplan::Message::SetListMode>(mKernel, mode);
 }
 
 void Model::handleKeyEvent(uint8_t key)

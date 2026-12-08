@@ -343,6 +343,9 @@ void ListScreen::onListPage(const ListPage& page)
     const uint8_t trackFilter = page.trackFilter;
     const bool    filtered    = (trackFilter != fahrplan::Message::kAllTracks);
     const char*   trackName   = filtered ? mModel.trackName(trackFilter) : nullptr;
+    // Which set this page walks, taken from the PAGE and not from the request: the two
+    // travel as separate messages, and a page is the authority on what it contains.
+    const bool    savedMode   = (page.mode == fahrplan::Message::kListModeSaved);
 
     for (uint16_t i = 0; i < n; ++i) {
         const ListPage::Item& it = page.items[i];
@@ -371,6 +374,18 @@ void ListScreen::onListPage(const ListPage& page)
             std::snprintf(when, sizeof mWhens[i], "on now");
         }
 
+        // In the whole programme, a saved talk says so on its own row. This is the answer
+        // to "which of these have I already picked?" while reading the programme, and the
+        // tip is the only channel a row has that is not already carrying its title - the
+        // wheel's other styles (an icon, a toggle) are for a different kind of widget.
+        //
+        // Not shown in "my day": every row there is saved, so a mark on each one would be
+        // noise, and the header already names the view.
+        if (!savedMode && (it.flags & fahrplan::Message::ITEM_SAVED) != 0) {
+            const std::size_t used = std::strlen(when);
+            std::snprintf(when + used, sizeof mWhens[i] - used, " - saved");
+        }
+
         // Title on the selected line, time as the hint underneath it. The hint is what
         // makes a list of bare titles decidable at a glance.
         //
@@ -393,7 +408,25 @@ void ListScreen::onListPage(const ListPage& page)
         mItems[0].style   = SDK::LVGL::WheelMenu::Item::Style::Simple;
         mItems[0].tip     = nullptr;
         mItems[0].itemTip = nullptr;
-        if (mTotal == 0 && trackName != nullptr) {
+        if (savedMode) {
+            // An empty day is not a sync fault and not an empty programme: the schedule
+            // loaded and the wearer has not picked anything yet. So it says WHICH of those
+            // it is, and the hint says how to change it - the one moment the app can teach
+            // the save without a manual is the moment there is nothing to save yet.
+            //
+            // Style::Tip, not Simple, and that is a real distinction rather than a detail:
+            // Simple draws the text ALONE, so the hint set below it was never rendered -
+            // an empty view that explained nothing, caught by the render review after the
+            // code read as though it did. Tip is the style that draws a second line, and
+            // it is the same one the rows use for their time, so the hint lands where a
+            // row's time does with no new geometry.
+            mItems[0].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
+            std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
+            mItems[0].text       = mTexts[0];
+            mItems[0].centerFont = &hack_regular_16;
+            std::snprintf(mWhens[0], sizeof mWhens[0], "R1 saves a talk");
+            mItems[0].tip        = mWhens[0];
+        } else if (mTotal == 0 && trackName != nullptr) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
             // filter excluded all of it, so "Nothing yet" would send the wearer looking
             // for a sync fault instead of changing the filter. Name the filter - in the
@@ -421,7 +454,7 @@ void ListScreen::onListPage(const ListPage& page)
     mMenu->select(static_cast<uint16_t>(mWantIndex));
     mWantIndex = 0;
 
-    showTrackFilter();
+    showHeader();
 }
 
 void ListScreen::onStatus(const fahrplan::Message::Status& st)
@@ -434,9 +467,17 @@ void ListScreen::onStatus(const fahrplan::Message::Status& st)
     lv_label_set_text(mStatusLabel, mStatusBuf);
 }
 
-void ListScreen::showTrackFilter()
+void ListScreen::showHeader()
 {
     if (mTrackLabel == nullptr) {
+        return;
+    }
+
+    // "My day" first, because in that view the filters are not in force - the saved talks
+    // are the wearer's own selection, whatever room or track the programme is filtered to.
+    // Stating a filter there would describe a narrowing that is not being applied.
+    if (mModel.listMode() == fahrplan::Message::kListModeSaved) {
+        lv_label_set_text(mTrackLabel, "MY DAY");
         return;
     }
 
@@ -469,7 +510,7 @@ void ListScreen::rebuild()
         ensureMenu();
         mMenu->refresh();
     }
-    showTrackFilter();   // the filter can change without the page changing
+    showHeader();   // the view can change without the page changing
 }
 
 void ListScreen::requestAround(uint16_t filteredIndex)

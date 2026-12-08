@@ -1,0 +1,22 @@
+# The saved-talks flow: programme -> save -> back -> my day -> unsave -> empty day.
+0       battery 82
+2600    screenshot 70-home-programme
++700    click R1
++1300   screenshot 71-list-all
++700    click R1
++1400   screenshot 72-detail-not-saved
++700    click R1
++1400   screenshot 73-detail-saved
++700    click R2
++1300   screenshot 74-list-all-marked
++700    click R2
++1000   screenshot 75-home-again
++500    click L2
++1400   screenshot 76-my-day
++700    click R1
++1400   screenshot 77-detail-from-day-saved
++700    click R1
++1400   screenshot 78-detail-unsaved-in-day
++700    click R2
++1400   screenshot 79-my-day-empty
++600    exit

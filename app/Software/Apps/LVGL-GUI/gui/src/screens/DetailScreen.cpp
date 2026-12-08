@@ -29,6 +29,15 @@ namespace {
 constexpr lv_coord_t kTextW = 190;
 constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
 
+// The save state's pill, in the band above the time. The circle is 216 across centred at
+// (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
+// row (y=52) that is 84 px, which leaves x=36..204 - so a 96 px pill at x=72 clears the
+// bezel by 36 px on each side. Same construction as Home's pill, and the same reason.
+constexpr lv_coord_t kSavedX = 72;
+constexpr lv_coord_t kSavedY = 30;
+constexpr lv_coord_t kSavedW = 96;
+constexpr lv_coord_t kSavedH = 22;
+
 /// The longest prefix of `src` that fits `width` px in `fit`'s CURRENT font, cut at a
 /// space so a line never ends mid-word. Writes it to `out` and returns its length.
 ///
@@ -98,6 +107,15 @@ void DetailScreen::build()
 {
     Draw::applyScreen(mRoot);
 
+    // The save state, first and above everything: it is the one thing on this screen the
+    // wearer can CHANGE, and on a watch the answer to "did that work?" has to be where the
+    // eye already is. Box before label, because LVGL draws in creation order.
+    mSavedBox = Draw::box(mRoot, kSavedX, kSavedY, kSavedW, kSavedH, Palette::kSurface,
+                          LV_RADIUS_CIRCLE);
+    mSavedLabel = Draw::label(mRoot, &hack_regular_16, "", kSavedX, kSavedY + 3, kSavedW,
+                              LV_TEXT_ALIGN_CENTER, Palette::kText);
+    lv_obj_set_height(mSavedLabel, kSavedH);
+
     // The time leads, small and dim: it is how a wearer finds this talk again in the
     // list, so it is the label they arrived with rather than the thing they came to read.
     mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 54, kTextW,
@@ -141,17 +159,17 @@ void DetailScreen::build()
     mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 196, kTextW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
-    // R2 is the way out (white) and R1 now has an act - the speaker credit, which the
-    // owner asked for as a submenu OF the talk rather than a line on this screen. R1 is
-    // amber on every other screen ("act"), so it is the button a wearer already reads as
-    // "do the thing here"; L1 and L2 stay dark, as before.
+    // Two acts on a talk, on two buttons, because the two branches that added them disagreed
+    // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
+    // on Settings) and L1 opens a VIEW (the track picker there, and the picker again from the
+    // list). Saving is a state change the service owns, so it is R1; the speakers are a view
+    // behind the talk, so they are L1. Both arcs are amber, because both are acts.
     //
-    // There is no text hint for it: this screen's bands are already full (the title alone
-    // can reach three lines) and the app's other screens name an act only when there is a
-    // free band to name it in. The amber arc is the signal, and the credit is one press
-    // away on all 141 talks of the real programme.
+    // There is no text hint for either: this screen's bands are already full (the title alone
+    // can reach three lines) and the app's other screens name an act only when there is a free
+    // band to name it in. The amber arcs are the signal.
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 }
 
@@ -160,6 +178,7 @@ void DetailScreen::onShow()
     // Ask for the talk the list was showing. This screen holds no talk of its own and
     // cannot: the full title only exists in the service's schedule.
     mRequested = mModel.selected();
+    mTalkIdx   = fahrplan::Message::kNotInSequence;  // and it does not know WHICH talk yet
     mModel.requestDetail(mRequested);
 
     // Until the answer lands, say so rather than leaving the previous talk on screen -
@@ -176,12 +195,23 @@ void DetailScreen::onHide()
 void DetailScreen::onKey(uint8_t code)
 {
     switch (code) {
-        case Btn::R1:
+        case Btn::L1:
             // The speaker credit, as a submenu: this screen is about the talk, and the
             // names are the one thing it has no room for. The submenu reads the speakers
             // the service sent with the SAME detail message - no second request, no second
             // copy of the talk in flight.
             ScreenManager::instance().goTo(ScreenId::Speakers);
+            break;
+
+        case Btn::R1:
+            // Save this talk to the wearer's day, or take it out of it. The DESIRED state
+            // travels rather than a toggle, so the service cannot be asked to flip
+            // something it has already flipped - and the pill does not move here: it
+            // moves when the service says so, which is what makes a failed write visible
+            // instead of assumed.
+            if (mTalkIdx != fahrplan::Message::kNotInSequence) {
+                mModel.setSaved(mTalkIdx, !saved());
+            }
             break;
 
         case Btn::R2:
@@ -212,13 +242,27 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
 {
     // Ignore an answer to a question we are no longer asking: a reply can be in flight
     // when the wearer has already gone back and opened a different row.
-    if (d.index != mRequested) {
+    //
+    // Matched on talkIdx once there is one, because a save is answered in the schedule's
+    // numbering and the list's numbering may have moved underneath it - in "my day",
+    // unsaving the talk being read takes it out of the view being read from, and the reply
+    // then carries kNotInSequence rather than a position that now holds another talk. The
+    // first answer is the exception: it is the reply to `mRequested`, which is a filtered
+    // index, and the screen has no talkIdx to compare until it arrives.
+    if (mTalkIdx == fahrplan::Message::kNotInSequence) {
+        if (d.index != mRequested) {
+            return;
+        }
+    } else if (d.talkIdx != mTalkIdx) {
         return;
     }
+    mTalkIdx = d.talkIdx;
 
     if (d.title[0] == '\0') {
         // The service answered "no such talk" - the index was past the end of the filtered
         // schedule. Better to say that than to leave "Loading..." forever.
+        lv_label_set_text(mSavedLabel, "");
+        lv_obj_add_flag(mSavedBox, LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(mWhenLabel, "");
         lv_label_set_text(mTitleLabel, "Talk not found");
         lv_label_set_text(mTitleRest, "");
@@ -265,4 +309,34 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     // with no tracks, or a bridge older than the field, should show nothing here rather
     // than an empty-looking label where a value is expected.
     lv_label_set_text(mTrackLabel, d.track[0] != '\0' ? d.track : "");
+
+    showSaved();
+}
+
+bool DetailScreen::saved() const
+{
+    return (mModel.detail().flags & fahrplan::Message::ITEM_SAVED) != 0;
+}
+
+void DetailScreen::showSaved()
+{
+    // The state comes from the MODEL - the last thing the service said - and never from the
+    // button press. A save that failed to reach the service, or that the service refused,
+    // therefore shows as it is rather than as the wearer hoped.
+    const bool on = saved();
+
+    lv_obj_remove_flag(mSavedBox, LV_OBJ_FLAG_HIDDEN);
+    std::snprintf(mSavedBuf, sizeof mSavedBuf, "%s", on ? "SAVED" : "NOT SAVED");
+    lv_label_set_text(mSavedLabel, mSavedBuf);
+
+    // Teal for "on" and the receding surface for "off" - the same two fills Home's NOW
+    // pill and room badge use, because a pill that is always the same colour stops saying
+    // anything. Black type on the light fill, white on the dark one, which is Home's rule
+    // too: it is the one pairing that stays legible on this panel both ways round
+    // (7.3:1 and 6.0:1). The dim grey used for secondary text would be 2.8:1 on the dark
+    // fill, and on a state pill the WORD is the state - it is not the place to be quiet.
+    lv_obj_set_style_bg_color(mSavedBox, Draw::rgb(on ? Palette::kNow : Palette::kSurface),
+                             LV_PART_MAIN);
+    lv_obj_set_style_text_color(mSavedLabel, Draw::rgb(on ? Palette::kDark : Palette::kText),
+                                LV_PART_MAIN);
 }

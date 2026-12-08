@@ -28,6 +28,8 @@
 
 #include "SDK/GUI/LVGL/Buttons.hpp"
 
+#include "Messages.hpp"
+
 class DetailScreen : public Screen
 {
 public:
@@ -50,6 +52,23 @@ private:
     /// "13:36" from minutes since local midnight; empty when the bridge sent none.
     static void formatWhen(char* out, std::size_t n, uint16_t whenMin);
 
+    /// Whether the talk on screen is in the wearer's day, read from the service's last
+    /// answer rather than from the button press.
+    bool saved() const;
+
+    /// Draw the save state: the pill's word and its colour, in the app's state language
+    /// (a filled pill is a state that is ON, a dark one a state that is not).
+    void showSaved();
+
+    /// The save state, as a pill above the time.
+    ///
+    /// The top band is the one place on this screen that is free: measured, the circle
+    /// still spans x=72..168 at y=30, and the time label starts at y=54. So the state goes
+    /// where the app already puts a state - a filled pill, exactly as Home carries NOW /
+    /// NEXT / DONE - rather than as a marker bolted onto a line of prose.
+    lv_obj_t* mSavedBox   = nullptr;
+    lv_obj_t* mSavedLabel = nullptr;
+
     lv_obj_t* mWhenLabel  = nullptr;  ///< the time, small, at the top
     lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
     lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
@@ -67,6 +86,17 @@ private:
     /// The filtered index this screen asked about, so an answer to a different question
     /// (the wearer backed out and opened another row) can be ignored.
     uint16_t mRequested = 0;
+
+    /// WHICH talk this screen is showing, by its index in the schedule - the numbering
+    /// that does not move when the saved set changes. kNotInSequence until the first
+    /// answer arrives, which is also how "I do not know it yet" is spelled: there is no
+    /// real talk with that index, so it can never be mistaken for one.
+    uint16_t mTalkIdx = fahrplan::Message::kNotInSequence;
+
+    /// The pill, and the two words it can hold. Both are members: LVGL re-reads the text
+    /// it is given on the next redraw, so a buffer that died with the function that made
+    /// it would render as whatever the stack held next.
+    char mSavedBuf[24] {};
 
     char mWhenBuf[20] {};
     char mRoomBuf[48] {};

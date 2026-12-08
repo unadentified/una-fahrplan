@@ -63,8 +63,19 @@ inline constexpr uint32_t kShadow = 0x404040;
 // alone. Naming roles rather than hues is how that survives a palette change -
 // and how a reader tells a decision from a hardcoded value.
 
-/// The one thing the eye should land on. Green, the guide's primary.
-inline constexpr uint32_t kHighlight = kPrimary;
+/// The one thing the eye should land on.
+///
+/// Neutral, not the guide's primary green - and that is a Tricolore decision, not a
+/// palette one. The guide's signature is A (neutral) + B (dark) + ONE colour of your
+/// choice. With green here the screens carried two accents at once - green for state,
+/// teal for "now" - and four of the six reviewed screens showed both. Teal survives
+/// because it is the one carrying structure (the selection band, the "now" pill), and
+/// because green's hue sits closer to the SDK's orange button arcs, which the app cannot
+/// restyle: Buttons::set takes an enum, not a colour.
+///
+/// This also gets the guide's own de-emphasis device for free - a pill inverts rather
+/// than greys, black type on a light fill.
+inline constexpr uint32_t kHighlight = kNeutral;
 /// Content rather than chrome.
 inline constexpr uint32_t kText = kNeutral;
 /// Secondary text: readable, but not competing.

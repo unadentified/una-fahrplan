@@ -63,6 +63,26 @@ bool passesFilter(const fahrplan::Talk& t, int room, int track) {
     return true;
 }
 
+// The one place "is this talk in the sequence the list is walking" is decided: the room
+// and track filters, AND the mode. Separate from passesFilter because the detail needs
+// both questions answered: "is this talk in the programme under these filters" (a
+// property of the talk) and "is it in the list right now" (a property of the view).
+//
+// The saved mode is deliberately NOT composed with the filters - a saved talk is in
+// "my day" whatever room or track the programme filters say. The saved set is the
+// wearer's own selection; narrowing it by a filter they set on the programme would show
+// them an empty day and no reason why.
+bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int room, int track,
+                std::size_t idx, bool savedMode)
+{
+    if (savedMode) {
+        return ui.isSaved(static_cast<int>(idx));
+    }
+    return passesFilter(t, room, track);
+}
+
+bool savedModeOf(uint8_t mode) { return mode == fahrplan::Message::kListModeSaved; }
+
 }  // namespace
 
 void buildSnapshot(const Schedule& s,
@@ -125,8 +145,10 @@ void buildSnapshot(const Schedule& s,
 }
 
 void buildListPage(const Schedule& s,
+                   const UiSettings& ui,
                    uint8_t roomFilter,
                    uint8_t trackFilter,
+                   uint8_t mode,
                    uint16_t first,
                    uint32_t rev,
                    fahrplan::Message::ListPage& out) {
@@ -141,19 +163,24 @@ void buildListPage(const Schedule& s,
     // the active filter) got "all tracks" every time. A builder that filters by a field
     // has to state it as well as use it.
     out.trackFilter = trackFilter;
+    // The mode the page was built with, reported back for the same reason the filters
+    // are: a page that filters by a field has to state it as well as use it, or the
+    // screen cannot tell which view it is drawing.
+    out.mode       = mode;
     out.first      = first;
     out.count      = 0;
     out.total      = 0;
 
     const int filter = toFilterIndex(roomFilter);
     const int track  = toTrackIndex(trackFilter);
+    const bool saved = savedModeOf(mode);
 
     uint16_t matched = 0;  // position within the FILTERED sequence
     uint8_t  filled  = 0;  // items written into this page
 
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (!passesFilter(t, filter, track)) continue;
+        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
 
         if (matched >= first && filled < kListPageItems) {
             ListPage::Item& it = out.items[filled];
@@ -162,7 +189,11 @@ void buildListPage(const Schedule& s,
             // -1 becomes 0 rather than 255: a talk with no room should render as "no
             // room", and 255 already means "all rooms" in this field's vocabulary.
             it.roomIdx    = static_cast<uint8_t>(t.roomIdx < 0 ? 0 : t.roomIdx);
-            it.flags      = 0;
+            // The saved mark travels with every row, in both modes: it costs nothing (the
+            // byte was already there for per-talk flags) and it lets the whole-programme
+            // list show WHICH of the talks in front of the wearer are already in their
+            // day, without a second round trip per row.
+            it.flags      = ui.isSaved(i) ? static_cast<uint8_t>(ITEM_SAVED) : 0;
             copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
             // The GUI cannot derive it from the epoch - formatting a local time needs
@@ -179,15 +210,103 @@ void buildListPage(const Schedule& s,
 }
 
 bool buildDetail(const Schedule& s,
+                 const UiSettings& ui,
                  uint8_t roomFilter,
                  uint8_t trackFilter,
+                 uint8_t mode,
                  uint16_t index,
                  uint32_t rev,
                  fahrplan::Message::Detail& out) {
+    const int talkIdx = talkIndexAt(s, ui, roomFilter, trackFilter, mode, index);
+    if (talkIdx < 0) {
+        // Past the end of the sequence: `out` stays EMPTY rather than describing the wrong
+        // talk. The caller still sends it - the screen asked about a row it was showing,
+        // and an empty answer tells it so where silence would leave it waiting.
+        using namespace fahrplan::Message;
+        out.rev      = rev;
+        out.index    = index;
+        out.talkIdx  = kNotInSequence;
+        out.durMin   = 0;
+        out.whenMin  = kWhenNone;
+        out.roomIdx  = 0;
+        out.flags    = 0;
+        out.day      = 0;
+        out.title[0] = '\0';
+        out.room[0]  = '\0';
+        out.track[0] = '\0';
+        return false;
+    }
+    return buildDetailAt(s, ui, roomFilter, trackFilter, mode,
+                         static_cast<uint16_t>(talkIdx), rev, out);
+}
+
+int talkIndexAt(const Schedule& s,
+                const UiSettings& ui,
+                uint8_t roomFilter,
+                uint8_t trackFilter,
+                uint8_t mode,
+                uint16_t filteredIndex) {
+    const int filter = toFilterIndex(roomFilter);
+    const int track  = toTrackIndex(trackFilter);
+    const bool saved = savedModeOf(mode);
+
+    uint16_t matched = 0;
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const Talk& t = s.talk(i);
+        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (matched == filteredIndex) {
+            return i;
+        }
+        ++matched;
+    }
+    return -1;
+}
+
+int filteredIndexOf(const Schedule& s,
+                    const UiSettings& ui,
+                    uint8_t roomFilter,
+                    uint8_t trackFilter,
+                    uint8_t mode,
+                    int talkIdx) {
+    if (talkIdx < 0 || talkIdx >= s.talkCount()) {
+        return -1;
+    }
+    const int filter = toFilterIndex(roomFilter);
+    const int track  = toTrackIndex(trackFilter);
+    const bool saved = savedModeOf(mode);
+
+    uint16_t matched = 0;
+    for (int i = 0; i <= talkIdx; ++i) {
+        const Talk& t = s.talk(i);
+        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (i == talkIdx) {
+            return static_cast<int>(matched);
+        }
+        ++matched;
+    }
+    return -1;
+}
+
+bool buildDetailAt(const Schedule& s,
+                   const UiSettings& ui,
+                   uint8_t roomFilter,
+                   uint8_t trackFilter,
+                   uint8_t mode,
+                   uint16_t talkIdx,
+                   uint32_t rev,
+                   fahrplan::Message::Detail& out) {
     using namespace fahrplan::Message;
 
+    // The talk's place in the list, which may be nowhere: unsaving a talk while the list
+    // walks only saved talks takes it out of the sequence the wearer is looking at, and
+    // saying so (kNotInSequence) is better than naming a position that now holds a
+    // different talk.
+    const int place = filteredIndexOf(s, ui, roomFilter, trackFilter, mode,
+                                      static_cast<int>(talkIdx));
+
     out.rev      = rev;
-    out.index    = index;
+    out.index    = (place < 0) ? kNotInSequence : static_cast<uint16_t>(place);
+    out.talkIdx  = talkIdx;
     out.durMin   = 0;
     out.whenMin  = kWhenNone;
     out.roomIdx  = 0;
@@ -202,41 +321,37 @@ bool buildDetail(const Schedule& s,
     // must not answer with the previous talk's speakers.
     out.speakers[0] = '\0';
 
-    const int filter = toFilterIndex(roomFilter);
-    const int track  = toTrackIndex(trackFilter);
-
-    uint16_t matched = 0;  // position within the FILTERED sequence, as buildListPage counts
-    for (int i = 0; i < s.talkCount(); ++i) {
-        const Talk& t = s.talk(i);
-        if (!passesFilter(t, filter, track)) continue;
-
-        if (matched == index) {
-            copyTruncMarked(out.title, kDetailTitleChars, t.title);
-            if (t.roomIdx >= 0) {
-                copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
-                out.roomIdx = static_cast<uint8_t>(t.roomIdx);
-            }
-            // The track, which the feed carried and this screen never showed. A talk with
-            // no track (an older bridge, or a programme that has none) leaves it empty and
-            // the screen omits the field rather than printing a stray separator.
-            if (t.trackIdx >= 0) {
-                copyTrunc(out.track, sizeof out.track, s.trackName(t.trackIdx));
-            }
-            // The day, when the bridge counted one. 0 means "the programme has one day, or
-            // the bridge is older than this field", and the screen then shows the time
-            // alone rather than a "Day 0".
-            out.day = t.day;
-            out.durMin = t.durationMin;
-            // Same reason the page carries it: formatting a local time needs the tz
-            // database the watch does not have, so the bridge's minutes travel.
-            const int whenMin = t.whenMinutes();
-            out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
-            return true;
-        }
-        ++matched;
+    if (talkIdx >= static_cast<uint16_t>(s.talkCount())) {
+        return false;  // no such talk
     }
 
-    return false;  // past the end: `out` stays empty rather than describing the wrong talk
+    const Talk& t = s.talk(talkIdx);
+    copyTruncMarked(out.title, kDetailTitleChars, t.title);
+    if (t.roomIdx >= 0) {
+        copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
+        out.roomIdx = static_cast<uint8_t>(t.roomIdx);
+    }
+    // The track, which the feed carried and this screen never showed. A talk with
+    // no track (an older bridge, or a programme that has none) leaves it empty and
+    // the screen omits the field rather than printing a stray separator.
+    if (t.trackIdx >= 0) {
+        copyTrunc(out.track, sizeof out.track, s.trackName(t.trackIdx));
+    }
+    // The day, when the bridge counted one. 0 means "the programme has one day, or
+    // the bridge is older than this field", and the screen then shows the time
+    // alone rather than a "Day 0".
+    out.day    = t.day;
+    out.durMin = t.durationMin;
+    // Same reason the page carries it: formatting a local time needs the tz
+    // database the watch does not have, so the bridge's minutes travel.
+    const int whenMin = t.whenMinutes();
+    out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
+    // The saved mark, so the screen that can change it can also draw it. Read from the
+    // same set the list pages over, so the row and the screen it opens cannot disagree.
+    if (ui.isSaved(talkIdx)) {
+        out.flags |= ITEM_SAVED;
+    }
+    return true;
 }
 
 bool resolveTalkIndex(const Schedule& s,

@@ -47,10 +47,14 @@ endif()
 
 # The snapshot builder emits the app's own message structs, which derive from
 # SDK::MessageBase, so it needs the SDK headers too - but no runtime, and no filesystem.
+# UiSettings.cpp joins the list because the list page and the detail are built against the
+# wearer's saved set: "my day" is a property of the sequence the list walks, not something
+# the GUI can add afterwards, and the module is SDK-free like the rest of this layer.
 add_executable(snapshot_test snapshot_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/NowNext.cpp
-    ${LIBS_SOURCES}/SnapshotBuilder.cpp)
+    ${LIBS_SOURCES}/SnapshotBuilder.cpp
+    ${LIBS_SOURCES}/UiSettings.cpp)
 
 # The relative-time ladder. Pure arithmetic, and the one place a five-digit "in 28273 min"
 # could reappear without any single file looking wrong.
