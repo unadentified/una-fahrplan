@@ -360,7 +360,20 @@ bool Schedule::parse(const char* data, std::size_t len) {
         // Anything else is ignored, so a newer bridge can add records freely.
     }
 
-    return sawHeader && loaded();
+    // "Do I understand this?" is the question a parser answers, and a version banner we
+    // know is the whole of it. Whether the programme contains any TALKS is a different
+    // question, and one the caller can ask at any time via talkCount() - so it does not
+    // belong in this result.
+    //
+    // This used to be `sawHeader && loaded()`, which made a well-formed programme that
+    // happens to carry no talks a PARSE FAILURE. That is precisely the state the app ships
+    // in before the congress publishes its feed (see scripts/bake-schedule.py), so the one
+    // programme most expected was the one the parser rejected: "the programme is not out
+    // yet" could not be expressed as a valid programme, only as a fault.
+    //
+    // The version check above is untouched. Reading a future format with today's rules
+    // could produce a plausible-but-wrong programme, and that is still refused outright.
+    return sawHeader;
 }
 
 int Schedule::talkIndexAfter(int64_t epoch) const {
