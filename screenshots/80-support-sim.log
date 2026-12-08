@@ -1,0 +1,46 @@
+ 116446486 -I- FahrplanSvc::Service::58            : service constructed
+[sim] automated run: headless, script /scratch/fp-about-qr.txt, output in /scratch/fp-about-qr-out/
+ 116446494 -I- LvglHost::init::81                  : Headless: no window.
+ 116446494 -I- LvglPort::init::131                 : LVGL 9.5.0 ready, 240x240, stripe 30 rows
+ 116446495 -I- ScreenManager::switchNow::88        : LVGL pool: 5736/78816 B used, peak 7%, frag 44%
+ 116446495 -I- Model::onStart::146                 : started
+ 116446495 -I- Model::onResume::159                : resumed
+ 116446495 -I- Inst.Sensor.Layer::init::48         : 
+---------------------------------------------------------
+|   For Simulation Wrist detect use 5 Key in keyboard. |
+---------------------------------------------------------
+ 116446495 -I- FahrplanSvc::run::96                : service running
+ 116446495 -I- FahrplanSvc::onStartGUI::174        : gui started
+ 116446495 -W- FahrplanSvc::load::225              : load failed: no schedule file (gui start)
+[sim] t=0 line 1: battery 82
+ 116446614 -I- ScreenManager::switchNow::88        : LVGL pool: 7976/78448 B used, peak 14%, frag 42%
+[sim] t=2600 line 2: screenshot 01-home
+[sim] screenshot /scratch/fp-about-qr-out/01-home.png
+[sim] t=3000 line 3: click L1
+ 116449778 -I- ScreenManager::switchNow::88        : LVGL pool: 8336/78368 B used, peak 17%, frag 42%
+[sim] t=3800 line 4: screenshot 02-settings
+[sim] screenshot /scratch/fp-about-qr-out/02-settings.png
+[sim] t=4300 line 5: click L2
+ 116451083 -I- ScreenManager::switchNow::88        : LVGL pool: 9336/78208 B used, peak 18%, frag 41%
+[sim] t=5100 line 6: screenshot 03-about
+[sim] screenshot /scratch/fp-about-qr-out/03-about.png
+[sim] t=5600 line 7: click L1
+[sim] t=6400 line 8: screenshot 04-support
+[sim] screenshot /scratch/fp-about-qr-out/04-support.png
+[sim] t=6900 line 9: click L1
+[sim] t=7700 line 10: screenshot 05-about-again
+[sim] screenshot /scratch/fp-about-qr-out/05-about-again.png
+[sim] t=8100 line 11: click R2
+ 116454814 -I- ScreenManager::switchNow::88        : LVGL pool: 8448/78288 B used, peak 18%, frag 42%
+[sim] t=8900 line 12: screenshot 06-settings-back
+[sim] screenshot /scratch/fp-about-qr-out/06-settings-back.png
+[sim] t=9200 line 13: exit
+ 116455788 -I- Model::onSuspend::166               : suspended
+ 116455788 -I- Model::onStop::171                  : stopped
+[sim] LVGL pool: peak 14816 B against the watch's 40960 B (LV_MEM_SIZE). This is a 64-bit build, so the peak overstates the watch's; a 32-bit build measures the watch's.
+ 116455788 -D- Mock.System::exit::66               : status = 0
+ 116455838 -I- FahrplanSvc::onStopGUI::188         : gui stopped
+ 116455838 -I- FahrplanSvc::run::105               : stopping
+ 116455838 -I- main::main::98                      : Simulator finished
+ 116455839 -W- App.DualAppComm::clearGuiQueue::192 : Clear GUI Message 0x03030000, PID 0x00000002.
+ 116455839 -I- App.DualAppComm::clearAllQueues::217: Queues cleared

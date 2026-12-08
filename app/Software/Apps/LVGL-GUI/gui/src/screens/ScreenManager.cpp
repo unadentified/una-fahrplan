@@ -3,6 +3,7 @@
 #include "lvgl.h"
 
 #include "gui/model/Model.hpp"
+#include "gui/screens/AboutScreen.hpp"
 #include "gui/screens/BootScreen.hpp"
 #include "gui/screens/DetailScreen.hpp"
 #include "gui/screens/FilterScreen.hpp"
@@ -103,6 +104,7 @@ Screen* ScreenManager::create(ScreenId id)
         case ScreenId::Detail:   return new DetailScreen(m);
         case ScreenId::Settings: return new SettingsScreen(m);
         case ScreenId::Filter:   return new FilterScreen(m);
+        case ScreenId::About:    return new AboutScreen(m);
     }
     return nullptr;
 }

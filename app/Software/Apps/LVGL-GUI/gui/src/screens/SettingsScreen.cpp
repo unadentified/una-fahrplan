@@ -19,14 +19,15 @@ namespace Btn   = SDK::GUI::Button;
 
 namespace {
 
-// Inside the 216 px circle, top to bottom: a title, a divider, the row, what the row
-// means, and the button hint at the foot. At y=44 the circle leaves 153 px and at
-// y=190 it leaves 164, so every band is comfortably inside it.
-constexpr int32_t kTitleX = 20, kTitleY = 44, kTitleW = 200;
-constexpr int32_t kDividerX = 70, kDividerY = 80, kDividerW = 100;
+// Inside the 216 px circle, top to bottom: a title, a divider, two rows, what the rows
+// mean, and the button hints at the foot. Two rows rather than one moved the stack up
+// by 8 px: at y=40 the circle leaves 160 px and at y=192 it leaves 161, so every band
+// is still comfortably inside it.
+constexpr int32_t kTitleX = 20, kTitleY = 40, kTitleW = 200;
+constexpr int32_t kDividerX = 70, kDividerY = 72, kDividerW = 100;
 
-constexpr int32_t kRowX = 34, kRowY = 100, kRowW = 100;
-constexpr int32_t kValueX = 146, kValueY = 96, kValueW = 60, kValueH = 26;
+constexpr int32_t kRowX = 34, kRowY = 92, kRowW = 100;
+constexpr int32_t kValueX = 146, kValueY = 88, kValueW = 60, kValueH = 26;
 
 // The hints are one label per button, so each carries that button's arc colour: both acts
 // are amber, and both hints take it. The vision review asked for exactly this - naming a
@@ -37,6 +38,18 @@ constexpr int32_t kValueX = 146, kValueY = 96, kValueW = 60, kValueH = 26;
 // of that band caught it; the round-safety script did not, because 3 px of text is smaller
 // than its threshold.
 constexpr int32_t kHintL1X = 36, kHintR1X = 124, kHintY = 186, kHintH = 20;
+
+// The second row keeps the first row's two columns, so the right-hand column reads as
+// "what this row does" on both. It holds the BUTTON rather than a state: About has no
+// state to show, and the alternative - a third hint label at the foot, beside L1 and
+// R1 - does not fit inside the circle at that height: three 76 px strings are 228 px
+// against the 170 px the glass leaves there, which is why the acts are two rows and
+// not three columns.
+constexpr int32_t kAboutX = 34, kAboutY = 122, kAboutW = 100;
+// Wider than the pill above it, and offset left by the same 10 px, so "L2 open" fits
+// without moving the column: the review read a bare "L2" as a value, and the foot hints
+// name a verb ("R1 toggle"), so this one does too.
+constexpr int32_t kAboutHintX = 136, kAboutHintY = 122, kAboutHintW = 80;
 
 // A filled block is read at a glance on a 64-colour panel where a word is read letter
 // by letter, so the pill carries the state and the word only confirms it.
@@ -85,13 +98,20 @@ void SettingsScreen::build()
     lv_obj_set_height(mRowLabel, 22);
     lv_obj_set_height(mValueText, kValueH);
 
-    // The hints name L1 and R1 in ONE grammar: <key> <verb>, the form the picker uses
+    // The hints name the acts in ONE grammar: <key> <verb>, the form the picker uses
     // ("L1/L2 scroll"). L1's used to sit alone at y=136 as a sentence - "L1 picks a track" -
     // which read as a caption for the MASCOTS row above it and matched neither of the two
     // hints beside it. R2 is not named on any other screen here, because back is the one
-    // input a wearer does not have to be told, so it gives up its place and the two acts
-    // share the row.
+    // input a wearer does not have to be told, so it gives up its place.
     //
+    // The second row. "ABOUT" is the app's own name for the screen behind it, and the
+    // hint beside it names the button in that button's arc colour, exactly as the foot
+    // hints do - one vocabulary for "which button" everywhere on this screen.
+    mAboutLabel = Draw::label(mRoot, &hack_regular_16, "ABOUT", kAboutX, kAboutY,
+                              kAboutW, LV_TEXT_ALIGN_CENTER, Palette::kText);
+    mAboutHint = Draw::label(mRoot, &hack_italic_14, "L2 open", kAboutHintX, kAboutHintY,
+                             kAboutHintW, LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
+
     // The label NAMES the arc, so it wears the arc's own colour rather than the app's
     // nearest palette entry: the SDK's Buttons draws AMBER as Color::YELLOW_DARK
     // (0xC08000), one blue level below Palette::kOrange (0xC08040, the guide's amber
@@ -104,13 +124,18 @@ void SettingsScreen::build()
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
 
     lv_obj_set_height(mHintL1, kHintH);
+    lv_obj_set_height(mAboutLabel, 22);
+    lv_obj_set_height(mAboutHint, 16);
     lv_obj_set_height(mHintR1, kHintH);
     lv_obj_set_height(mTitle, 24);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    // L1 opens the track picker, so it gets the act colour. It was left dark, which made
-    // the only route to the picker the one input the screen did not point at.
-    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
+    // Both acts take the act colour. L1 was left dark by one branch and L2 by the other,
+    // and in each case the only route to the screen behind the button was the one input
+    // the screen did not point at. Three amber arcs on Settings now name three acts:
+    // L1 filter, L2 about, R1 toggle. R2 stays white because back is the one input a
+    // wearer does not have to be told.
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::AMBER,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
     redraw();
@@ -139,6 +164,12 @@ void SettingsScreen::onKey(uint8_t code)
             // already relies on. Settings has a free button and is where a filter belongs
             // anyway.
             ScreenManager::instance().goTo(ScreenId::Filter);
+            break;
+
+        case Btn::L2:
+            // About is reached from here for the same reason the picker is: it is a
+            // screen about the app, and this is the screen about the app.
+            ScreenManager::instance().goTo(ScreenId::About);
             break;
 
         case Btn::R2:

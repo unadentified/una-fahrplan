@@ -25,6 +25,7 @@ enum class ScreenId : uint8_t {
     Detail,   ///< one talk in full: the title the list row cannot hold
     Settings, ///< the app's own preferences
     Filter,   ///< the track picker: filter the programme to one track
+    About,    ///< what the app is: version, data credit, artwork credit
 };
 
 class ScreenManager

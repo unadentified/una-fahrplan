@@ -3,10 +3,13 @@
  * @file    SettingsScreen.hpp
  * @brief   The app's own preferences, on one screen, reached with L1 from Home.
  *
- * One row today - the boot-screen mascots - and deliberately built as a screen
- * rather than as a hidden chord, because a preference nobody can find is a
- * preference that does not exist. When a second one arrives it is another row here,
- * not another chord.
+ * Two rows: the boot-screen mascots, and ABOUT, which opens the credits screen
+ * (L2). Deliberately built as a screen rather than as hidden chords, because a
+ * preference nobody can find is a preference that does not exist - and the row
+ * this file was written to be ready for is exactly the one that arrived.
+ *
+ * Only the mascots row talks to the service: it shows a value the service owns.
+ * ABOUT has no value, so it carries the button that opens it instead.
  *
  * The value shown is read from the service's last snapshot, never from local state:
  * the service owns the preference and persists it, so what the pill says is what
@@ -50,6 +53,8 @@ private:
     lv_obj_t* mValueBox  = nullptr;
     lv_obj_t* mValueText = nullptr;
     lv_obj_t* mHintL1    = nullptr;  ///< "L1 filter", in the amber the L1 arc is drawn
+    lv_obj_t* mAboutLabel = nullptr; ///< "ABOUT": the screen the L2 act opens
+    lv_obj_t* mAboutHint  = nullptr; ///< "L2 open", in the amber the L2 arc is drawn
     // Two labels: each button's name in that button's arc colour. See kHintR1X.
     lv_obj_t* mHintR1    = nullptr;
 
