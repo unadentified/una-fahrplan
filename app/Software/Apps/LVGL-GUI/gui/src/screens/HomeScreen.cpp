@@ -156,11 +156,26 @@ void HomeScreen::onShow()
     // Ask for a fresh answer rather than drawing whatever is left over: the snapshot
     // is cheap and arriving one revision behind after a screen switch looks broken.
     mModel.requestState();
+
+    // The migration offer is made once, at start, and may have arrived before Home was
+    // the active screen - so check for it here as well as in onMigrationOffer. Answering
+    // clears it (Model::accept/declineMigration), so this cannot bounce back.
+    if (mModel.migrationPresent()) {
+        ScreenManager::instance().goTo(ScreenId::Migration);
+        return;
+    }
     redraw();
 }
 
 void HomeScreen::onHide()
 {
+}
+
+void HomeScreen::onMigrationOffer()
+{
+    if (mModel.migrationPresent()) {
+        ScreenManager::instance().goTo(ScreenId::Migration);
+    }
 }
 
 void HomeScreen::onKey(uint8_t code)

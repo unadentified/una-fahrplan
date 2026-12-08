@@ -34,6 +34,7 @@ constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one 
 constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the track list
 constexpr SDK::MessageType::Type SET_SAVED       = 0x00000009;  // mark a talk saved (or unsave it)
 constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the list walks
+constexpr SDK::MessageType::Type SET_MIGRATION  = 0x0000000B;  // answer the migration offer
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -42,6 +43,7 @@ constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for th
 constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full title
 constexpr SDK::MessageType::Type TRACKS    = 0x00000014;  // a page of track names
 constexpr SDK::MessageType::Type DETAIL_IDENTITY = 0x00000015;  // the guid of the last Detail's talk
+constexpr SDK::MessageType::Type MIGRATION_OFFER = 0x00000016;  // offer to carry title saves to guids
 
 // --- Enums ---
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
@@ -221,6 +223,17 @@ struct SetListMode : public SDK::MessageBase {
 };
 static_assert(sizeof(SetListMode) <= 216, "SetListMode exceeds the message pool");
 
+// GUI -> Service: the wearer's answer to the migration offer. `accept` 1 rewrites the
+// matched title-keyed saves as guid-keyed ones and drops their title keys; 0 leaves them
+// exactly as they were. The act is the wearer's own - nothing migrates without this
+// message, which is the whole point of OFFERING rather than applying.
+struct SetMigration : public SDK::MessageBase {
+    uint8_t accept;
+
+    explicit SetMigration(uint8_t a) : SDK::MessageBase(SET_MIGRATION), accept(a) {}
+};
+static_assert(sizeof(SetMigration) <= 216, "SetMigration exceeds the message pool");
+
 struct RequestList : public SDK::MessageBase {
     uint16_t first;  // index of the first talk to include
     RequestList() : SDK::MessageBase(REQUEST_LIST), first(0) {}
@@ -397,6 +410,22 @@ struct DetailId : public SDK::MessageBase {
         : SDK::MessageBase(DETAIL_IDENTITY), guid(g), talkIdx(idx) {}
 };
 static_assert(sizeof(DetailId) <= 216, "DetailId exceeds the message pool");
+
+// Service -> GUI: an OFFER to carry title-keyed saves over to real guids, after a
+// guid-bearing programme has arrived while title-keyed saves existed. `present` is 0 when
+// there is nothing to offer (the screen then stays away). `matched`/`unmatched` are what
+// the wearer is shown, so a save that could NOT be matched is reported rather than
+// silently lost.
+struct MigrationOffer : public SDK::MessageBase {
+    uint32_t rev;
+    uint8_t  present;    // 1 when there is something to ask about
+    uint8_t  matched;    // saves that match a talk which now has a guid
+    uint8_t  unmatched;  // saves that do not
+
+    MigrationOffer()
+        : SDK::MessageBase(MIGRATION_OFFER), rev(0), present(0), matched(0), unmatched(0) {}
+};
+static_assert(sizeof(MigrationOffer) <= 216, "MigrationOffer exceeds the message pool");
 
 // GUI -> Service: describe one talk of the filtered schedule, by its filtered index.
 // The boot-screen mascots, as the settings screen toggles them. The service owns the

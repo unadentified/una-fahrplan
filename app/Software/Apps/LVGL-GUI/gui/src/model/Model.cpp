@@ -179,6 +179,20 @@ void Model::setListMode(uint8_t mode)
     SDK::send_msg<fahrplan::Message::SetListMode>(mKernel, mode);
 }
 
+void Model::acceptMigration()
+{
+    // Clear the local copy at once, so returning to Home does not bounce straight back
+    // here while the service's present=0 answer is still in flight.
+    mOfferPresent = false;
+    SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(1));
+}
+
+void Model::declineMigration()
+{
+    mOfferPresent = false;
+    SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(0));
+}
+
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));
@@ -285,6 +299,16 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             mStatusRev = msg->rev;
             copyStatus(mStatus, *msg);
             listener->onStatus(mStatus);
+        } break;
+
+        case fahrplan::Message::MIGRATION_OFFER: {
+            auto* msg = static_cast<fahrplan::Message::MigrationOffer*>(message);
+            // Copied out field by field, like every message that outlives its handler: the
+            // screen draws the counts long after this returns.
+            mOfferPresent   = msg->present != 0;
+            mOfferMatched   = msg->matched;
+            mOfferUnmatched = msg->unmatched;
+            listener->onMigrationOffer();
         } break;
 
         default:
