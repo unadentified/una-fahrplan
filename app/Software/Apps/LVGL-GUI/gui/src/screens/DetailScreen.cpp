@@ -24,8 +24,9 @@ namespace Btn   = SDK::GUI::Button;
 
 namespace {
 
-// The panel is 216 px across. A wrapped title gets 190 px of it, which keeps every line
-// inside the bezel rather than only the middle one.
+// The layout circle is 216 px across - the app's own content circle, inside a Ø238 glass
+// (DEVICE.md). A wrapped title gets 190 px of it, which keeps every line inside the
+// circle rather than only the middle one.
 constexpr lv_coord_t kTextW = 190;
 constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
 
