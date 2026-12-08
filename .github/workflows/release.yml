@@ -1,0 +1,132 @@
+name: Release app
+
+# Builds the app into the zip the UNA app portal accepts, and attaches it to a GitHub
+# release. Push a tag (`v1.2.3`) to run it; `workflow_dispatch` runs it by hand without
+# publishing, which is what you want for a pre-release check.
+#
+# The last step is MANUAL and cannot be automated away: apps.unawatch.com is a web
+# portal, and the SDK's own deploy doc describes uploading the zip on the app's Version
+# tab. This workflow produces exactly that zip and parks it on the release, so publishing
+# is "download, upload, done" rather than "remember how to build it".
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # The SDK is public, so CI clones it rather than vendoring it. Pin the ref: an SDK that
+  # moves under a release build is how a rebuild stops reproducing.
+  UNA_SDK_REF: main
+
+jobs:
+  # ---------------------------------------------------------------- tests
+  # The host suite needs no toolchain and takes seconds, so nothing gets as far as a
+  # release artifact without it passing. .uapp cannot be built here - that needs arm-none-eabi.
+  test:
+    runs-on: ubuntu-latest
+    container: python:3.11-slim
+    timeout-minutes: 15
+    steps:
+      - name: Setup
+        run: |
+          apt-get -o Acquire::By-Hash=yes update
+          apt-get install -y --no-install-recommends cmake g++ make
+
+      - uses: actions/checkout@v5
+
+      - name: Build and run the host suite
+        run: |
+          cmake -S app/Tests/Host -B app/Tests/Host/build
+          cmake --build app/Tests/Host/build -j"$(nproc)"
+          cd app/Tests/Host/build
+          total=0; failed=0
+          for t in *_test; do
+            line=$(./"$t" 2>&1 | tail -1)
+            echo "$t: $line"
+            n=$(echo "$line" | sed -n 's/Results: \([0-9]*\) passed, \([0-9]*\) failed.*/\1 \2/p')
+            total=$((total + ${n% *})); failed=$((failed + ${n#* }))
+          done
+          echo "host suite: $total passed, $failed failed"
+          test "$failed" -eq 0
+
+      - name: Bridge suite
+        run: |
+          cd bridge
+          python3 -m unittest discover -s tests -t .
+
+  # ---------------------------------------------------------------- packaging
+  # The container the SDK's own apps-ci.yml uses: the ST toolchain is preinstalled, and a
+  # distro gcc-arm-none-eabi package is explicitly not supported by this SDK.
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    container: xanderhendriks/stm32cubeide:16.0
+    # A backstop, not a budget - the SDK sets 30 minutes for the same reason.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # una_app_setup_version reads git history
+
+      - name: Clone the SDK
+        run: |
+          git clone --depth 1 --branch "$UNA_SDK_REF" \
+            https://github.com/UNAWatch/una-sdk.git "$RUNNER_TEMP/una-sdk"
+          echo "UNA_SDK=$RUNNER_TEMP/una-sdk" >> "$GITHUB_ENV"
+          python3 "$RUNNER_TEMP/una-sdk/Utilities/Scripts/app_packer/min_kernel_version.py" --print
+
+      - name: Stamp the manifest's kernel floor
+        # minKernelVersion is an ABI-derived floor and must not be hand-set. The resolver
+        # raises it to the floor for the SDK we just cloned and keeps any higher value.
+        run: |
+          python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --stamp app/app-manifest.json
+          python3 "$UNA_SDK/Utilities/Scripts/app_packer/min_kernel_version.py" --check app/app-manifest.json
+
+      - name: Configure
+        run: |
+          cmake -S app/Software/Apps/FahrplanLVGL-CMake -B build
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Package the portal zip
+        run: ./scripts/package-app.sh app/OutputLVGL dist
+
+      - name: Show what was produced
+        run: |
+          ls -la dist/
+          unzip -l dist/*.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-package
+          path: dist/*.zip
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------- release
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-package
+          path: dist
+
+      - name: Attach the package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          echo "### Package ready" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the zip from this release, then upload it at" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://apps.unawatch.com on the app's **Version** tab." >> "$GITHUB_STEP_SUMMARY"
