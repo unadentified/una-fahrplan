@@ -29,15 +29,15 @@ public:
     /// written; the caller keeps its in-memory value either way.
     bool save(SDK::Interface::IFileSystem& fs, const UiSettings& in);
 
-    /// Bytes read at most. The file is a handful of lines; anything longer is not
-    /// ours and is read as far as this, which the parser tolerates.
-    ///
-    /// 256 holds the worst case with room to spare: `mascots=on` (11) plus the saved
-    /// bitmask at its fixed 100 hex characters plus `saved=` and the newlines (~112) is
-    /// about 124 bytes, whatever the wearer has saved.
-    static constexpr std::size_t kMaxBytes = 256;
+    /// Bytes read or written at most. One line per saved talk, so the file's size now
+    /// grows with the wearer's set: the ceiling is the whole file at the cap, which
+    /// UiSettings owns, so the two cannot drift. The parser tolerates a file cut short.
+    static constexpr std::size_t kMaxBytes = UiSettings::kMaxFileBytes;
 
 private:
+    /// One buffer for both directions. Loading and saving never overlap - the same
+    /// store is used sequentially - so a second full-size buffer would be 13 KB of RAM
+    /// spent on nothing.
     char mBuffer[kMaxBytes] {};
 };
 

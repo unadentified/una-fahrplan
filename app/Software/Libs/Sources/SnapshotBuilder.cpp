@@ -73,10 +73,14 @@ bool passesFilter(const fahrplan::Talk& t, int room, int track) {
 // wearer's own selection; narrowing it by a filter they set on the programme would show
 // them an empty day and no reason why.
 bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int room, int track,
-                std::size_t idx, bool savedMode)
+                bool savedMode)
 {
     if (savedMode) {
-        return ui.isSaved(static_cast<int>(idx));
+        // The saved set holds IDENTITIES, so a talk is in "my day" when its guid is in
+        // the set - never when its position is. A talk with no identity cannot be in the
+        // set at all: there is nothing to match, and hasIdentity() says so rather than
+        // letting a zero guid compare equal to another identity-less talk.
+        return t.hasIdentity() && ui.isSaved(t.guid);
     }
     return passesFilter(t, room, track);
 }
@@ -180,7 +184,7 @@ void buildListPage(const Schedule& s,
 
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved)) continue;
 
         if (matched >= first && filled < kListPageItems) {
             ListPage::Item& it = out.items[filled];
@@ -192,8 +196,10 @@ void buildListPage(const Schedule& s,
             // The saved mark travels with every row, in both modes: it costs nothing (the
             // byte was already there for per-talk flags) and it lets the whole-programme
             // list show WHICH of the talks in front of the wearer are already in their
-            // day, without a second round trip per row.
-            it.flags      = ui.isSaved(i) ? static_cast<uint8_t>(ITEM_SAVED) : 0;
+            // day, without a second round trip per row. The mark is the talk's GUID in the
+            // saved set, so a talk with no identity is simply never marked.
+            it.flags      = (t.hasIdentity() && ui.isSaved(t.guid))
+                                ? static_cast<uint8_t>(ITEM_SAVED) : 0;
             copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
             // The GUI cannot derive it from the epoch - formatting a local time needs
@@ -226,6 +232,7 @@ bool buildDetail(const Schedule& s,
         out.rev      = rev;
         out.index    = index;
         out.talkIdx  = kNotInSequence;
+        out.guid     = Guid {};
         out.durMin   = 0;
         out.whenMin  = kWhenNone;
         out.roomIdx  = 0;
@@ -253,7 +260,7 @@ int talkIndexAt(const Schedule& s,
     uint16_t matched = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved)) continue;
         if (matched == filteredIndex) {
             return i;
         }
@@ -278,7 +285,7 @@ int filteredIndexOf(const Schedule& s,
     uint16_t matched = 0;
     for (int i = 0; i <= talkIdx; ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved)) continue;
         if (i == talkIdx) {
             return static_cast<int>(matched);
         }
@@ -307,6 +314,7 @@ bool buildDetailAt(const Schedule& s,
     out.rev      = rev;
     out.index    = (place < 0) ? kNotInSequence : static_cast<uint16_t>(place);
     out.talkIdx  = talkIdx;
+    out.guid     = Guid {};
     out.durMin   = 0;
     out.whenMin  = kWhenNone;
     out.roomIdx  = 0;
@@ -327,6 +335,9 @@ bool buildDetailAt(const Schedule& s,
 
     const Talk& t = s.talk(talkIdx);
     copyTruncMarked(out.title, kDetailTitleChars, t.title);
+    // The talk's identity travels, so the screen that can change the saved mark can name
+    // the talk it means even after the programme behind it is revised.
+    out.guid = t.guid;
     if (t.roomIdx >= 0) {
         copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
         out.roomIdx = static_cast<uint8_t>(t.roomIdx);
@@ -348,7 +359,8 @@ bool buildDetailAt(const Schedule& s,
     out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
     // The saved mark, so the screen that can change it can also draw it. Read from the
     // same set the list pages over, so the row and the screen it opens cannot disagree.
-    if (ui.isSaved(talkIdx)) {
+    // Keyed by the talk's identity: a talk with no guid can never be in the set.
+    if (t.hasIdentity() && ui.isSaved(t.guid)) {
         out.flags |= ITEM_SAVED;
     }
     return true;

@@ -15,6 +15,7 @@
 
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
+#include "Guid.hpp"
 #include "Limits.hpp"
 
 #pragma pack(push, 4)
@@ -144,15 +145,27 @@ constexpr uint8_t kDetailTitleChars = 64;
 /// The Detail's speaker field: a talk's speakers as the bridge joins them
 /// ("Constanze Kurz, Linus Neumann"), or empty when it sent none.
 ///
-/// 40, and that number is the POOL's rather than a preference. The Detail measures 172 of
-/// its 216-byte ceiling with the day and the track already in it, so 44 bytes are left and
-/// this field takes 40 of them. The wire's own PERSON record allows 64 characters, so a
-/// talk with three long names arrives longer than it fits here - and is CUT VISIBLY, with
-/// the trailing dots copyTruncMarked writes on a title, because a credit that silently
-/// loses its third speaker is the one failure this line must not have. In the repo's own
-/// 38C3 fixture a display name runs 10-30 characters, so the normal case (137 of 141 talks
-/// name two or more speakers) fits whole.
+/// 40, and that number is the POOL's rather than a preference: the Detail carries ONE
+/// talk, so there is room for a credit the list page has none for. The wire's own PERSON
+/// record allows 64 characters, so a talk with three long names arrives longer than it
+/// fits here - and is CUT VISIBLY, with the trailing dots copyTruncMarked writes on a
+/// title, because a credit that silently loses its third speaker is the one failure this
+/// line must not have. In the repo's own 38C3 fixture a display name runs 10-30 characters,
+/// so the normal case (137 of 141 talks name two or more speakers) fits whole. When the
+/// Detail gained the talk's 16-byte identity, the room for it came out of the track field
+/// below, NOT this one - a credit is the last thing to shrink.
 constexpr uint8_t kSpeakerNamesChars = 40;
+
+/// The Detail's track field, and where the talk's identity comes from.
+///
+/// kTrackNameMax (32) is the wire's ceiling for a track name, set by the parser. The
+/// Detail carries ONE talk, and when it gained the 16-byte guid a save is named by, the
+/// pool - a hard ceiling, not a preference - no longer had room for a full 32-char track
+/// AND the identity. The room comes from HERE rather than from the title or the speakers
+/// because a track name is by far the shortest string on the message: 38C3's tracks are
+/// "CCC", "Security", "Hardware", so a 20-character field holds them whole and the cut
+/// almost never fires. When it does, it is marked with dots like every other cut.
+constexpr uint8_t kDetailTrackChars = kTrackNameMax - 11;  // 21 -> the guid's 12 bytes back
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
@@ -181,22 +194,21 @@ static_assert(sizeof(SetTrack) <= 216, "SetTrack exceeds the message pool");
 
 // GUI -> Service: mark one talk saved, or unmark it.
 //
-// Identified by its index in the SCHEDULE (its position in the file), not by its
-// position in the list the wearer is looking at. The list's numbering depends on the
-// filters and on the mode, so it moves - and it moves precisely when the wearer unsaves
-// the talk they are looking at, which would make the reply describe a different talk.
-// The schedule's own numbering is the talk's identity, and the Detail message carries it
-// back for exactly this echo.
+// Identified by its GUID, not by its index in the schedule. A schedule position is not
+// an identity: the feed is revised, and a talk that is dropped or moved shifts every
+// later position, so an index-keyed save would silently come to name a different talk.
+// The guid is derived from the talk itself (a UUID v5), so it survives a revision - which
+// is the whole reason the saved set is keyed by identity and not by place.
 //
 // The desired STATE travels, not a "toggle": a message delivered twice then sets the
 // same value twice, where a toggle would undo itself.
 struct SetSaved : public SDK::MessageBase {
-    uint16_t talkIdx;
-    uint8_t  on;
+    Guid    guid;
+    uint8_t on;
 
-    SetSaved() : SDK::MessageBase(SET_SAVED), talkIdx(0), on(0) {}
-    SetSaved(uint16_t idx, uint8_t state)
-        : SDK::MessageBase(SET_SAVED), talkIdx(idx), on(state) {}
+    SetSaved() : SDK::MessageBase(SET_SAVED), guid(), on(0) {}
+    SetSaved(const Guid& g, uint8_t state)
+        : SDK::MessageBase(SET_SAVED), guid(g), on(state) {}
 };
 static_assert(sizeof(SetSaved) <= 216, "SetSaved exceeds the message pool");
 
@@ -320,11 +332,15 @@ static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
 struct Detail : public SDK::MessageBase {
     uint32_t rev;
     uint16_t index;    // filtered index this describes, so a stale reply is recognisable
-    // The talk's index in the SCHEDULE - its identity, where `index` above is only its
-    // current place in the list. The detail screen is where a talk is saved, and a save
-    // has to name the talk in a numbering that does not move when the saved set changes;
-    // this is that numbering, echoed straight back in SetSaved.
+    // The talk's index in the SCHEDULE - its place in THIS programme, where `index`
+    // above is only its current place in the list. Kept for the list/detail agreement
+    // and for the reply-matching a screen does; the SAVE, though, is named by the guid
+    // below, because a place is not an identity.
     uint16_t talkIdx;
+    // The talk's identity, echoed straight back in SetSaved. The screen names a save by
+    // this rather than by talkIdx: the index is the talk's position in a programme that
+    // can be revised, and a saved mark has to survive exactly that revision.
+    Guid     guid;
     uint16_t durMin;
     uint16_t whenMin;
     uint8_t  roomIdx;
@@ -338,7 +354,9 @@ struct Detail : public SDK::MessageBase {
     // The track the talk belongs to. It was in the schedule all along and never reached
     // this screen, which is the only one with room to name it: the list row shows a time
     // and a wrapped title, and the track is the same for every row when a filter is on.
-    char     track[kTrackNameMax + 1];
+    // Sized by kDetailTrackChars, not the wire's kTrackNameMax: see that constant - this
+    // field gave the pool the room for the talk's guid.
+    char     track[kDetailTrackChars];
     /// Who is speaking, for the screen that credits them. Read from the schedule FILE by
     /// the service (ScheduleStore::speakersFor) rather than parsed into the talk table: a
     /// 40-character name string on each of 400 talks is 16 KB of RAM on a device whose
@@ -346,7 +364,7 @@ struct Detail : public SDK::MessageBase {
     char     speakers[kSpeakerNamesChars];
 
     Detail()
-        : SDK::MessageBase(DETAIL), rev(0), index(0), talkIdx(0), durMin(0),
+        : SDK::MessageBase(DETAIL), rev(0), index(0), talkIdx(0), guid(), durMin(0),
           whenMin(kWhenNone), roomIdx(0), flags(0), day(0)
     {
         title[0]    = '\0';
