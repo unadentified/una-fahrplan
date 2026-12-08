@@ -23,6 +23,7 @@ enum class ScreenId : uint8_t {
     Home,     ///< what is on now, and what is next
     List,     ///< the upcoming talks
     Detail,   ///< one talk in full: the title the list row cannot hold
+    Speakers, ///< who is speaking: the credit, as a submenu of one talk
     Settings, ///< the app's own preferences
     Filter,   ///< the track picker: filter the programme to one track
 };
