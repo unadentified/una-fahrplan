@@ -15,6 +15,7 @@
 
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
+#include "Limits.hpp"
 
 #pragma pack(push, 4)
 
@@ -28,17 +29,23 @@ constexpr SDK::MessageType::Type REQUEST_LIST  = 0x00000003;  // ask for one pag
 constexpr SDK::MessageType::Type RELOAD        = 0x00000004;  // re-read the file from disk
 constexpr SDK::MessageType::Type REQUEST_DETAIL = 0x00000005;  // ask for one talk in full
 constexpr SDK::MessageType::Type SET_MASCOTS    = 0x00000006;  // the boot-screen mascots on/off
+constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one track
+constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the track list
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
 constexpr SDK::MessageType::Type LIST_PAGE = 0x00000011;
 constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for the error line
 constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full title
+constexpr SDK::MessageType::Type TRACKS    = 0x00000014;  // a page of track names
 
 // --- Enums ---
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
 // unambiguous: a room index is never negative, and -1 as a uint8_t is 255 anyway.
 constexpr uint8_t kAllRooms = 255;
+// The track sentinel. Its own constant rather than reusing kAllRooms: the two filters
+// are independent, and one name for both invites a caller to set the wrong one.
+constexpr uint8_t kAllTracks = 255;
 
 enum SnapshotFlags : uint8_t {
     FLAG_NOTHING_NOW      = 1 << 0,
@@ -52,30 +59,57 @@ enum SnapshotFlags : uint8_t {
 
 // How many titles a list page carries. Fixed by the pool ceiling, not by preference.
 //
-// 3, not 5, and that is a deliberate trade of ROWS for CHARACTERS. The arithmetic:
-// a page is 216 bytes, each item costs (8 + cap + 2) rounded to 4, and the page header
-// is ~42. At 5 items the cap can only be 22 characters - and a congress talk title runs
-// to about 38, so every row truncates. At 3 items the cap can be the FULL kTitleChars
-// (40), which fits a whole title on two wrapped lines of the 66px row.
+// 3, not 5, and that is a deliberate trade of ROWS for CHARACTERS. The arithmetic: an
+// item costs (8 + title + 2) rounded to 4, the page header is ~44, so at 5 items a title
+// could only be 22 characters - and a congress talk title runs to about 38. At 3 items
+// the cap can be the FULL kTitleChars (40), which fits a whole title on two wrapped lines
+// of the 66px row.
 //
 // So: 3 rows that each show a readable title, instead of 5 that each cut it in half.
 // Garmin's own guidance for round watches is to keep text short "or have it flow across
 // multiple pages" - this is that, and the list scrolls to the rest.
+//
+// PROVENANCE OF THE 216-BYTE CEILING - because 216 is the APP's number, not the kernel's.
+//
+// The kernel's message pools go up to 256 bytes, per the SDK itself:
+//   Examples/Apps/ClockfacePeak/Software/Libs/Header/Commands.hpp:210
+//     "The kernel's message pools top out at 256 bytes", with static_asserts at 256.
+//   Examples/Apps/ClockfaceConsole/Software/Libs/Header/Commands.hpp:129 says the same.
+//   Docs/Examples/Alarm-Architecture.md:452 places a 134-byte message in "Pool 3 (256)".
+// Measured on the host, sizeof(ListPage) as it stands is 208 bytes (64-bit; ~200 in the
+// watch's 32-bit layout, which is the "200 of 216" this comment used to cite unverified).
+//
+// So the cap is CONSERVATIVE by about 40 bytes against the documented ceiling, and 4 items
+// at the full 40 characters would come to ~252 - inside 256. Whether to take that is
+// UNVERIFIED in both directions, and the simulator cannot settle it: its allocator is a
+// plain new[] with no pool at all (SDK Docs/Simulator.md:585 - "The simulator's message
+// pool has no size limit, so a message too large for the watch's pools still arrives in
+// the simulator"). Raising the cap on simulator evidence alone would be shipping an
+// unverified claim on a device nobody here can test, so it stays at 216 until someone can
+// check it on hardware. The 312 below is the 64-bit figure for 5 items.
 constexpr uint8_t kListPageItems = 3;
 constexpr uint8_t kTitleChars    = 40;
 constexpr uint8_t kRoomChars     = 20;
-// 24 -> 22: the page has to fit the pool ceiling and the display time costs 2 bytes
-// per item (see kItemWhenChars). This is the cheap end of the trade: the list screen
-// A page item carries only enough of a title to RECOGNISE a talk. This is bounded by
-// the message pool, not by taste: ListPage is capped at 216 bytes by the static_assert
-// below, and five items at kTitleChars (40) overflow it (312 > 216). The full title
-// reaches the screen that can show it through a separate single-talk message - see
-// Message::Detail - because one 40-char title fits where five do not.
-// The FULL title, matching kTitleChars. Bounded by the pool: with kListPageItems at 3
-// a 40-char title fits the page (200 of 216 bytes); at 5 it did not (312), which is why
-// this was 22. If you raise kListPageItems, this must come down again - the two are one
-// decision, and the static_assert below is what will tell you.
+// A page item carries only enough of a title to RECOGNISE a talk. Bounded by the pool
+// ceiling described above, not by taste: five items at kTitleChars (40) overflow it
+// (312 > 216). The full title reaches the screen that can show it through a separate
+// single-talk message - see Message::Detail - because one 40-char title fits where five
+// do not.
+// The FULL title, matching kTitleChars. With kListPageItems at 3 a 40-char title fits the
+// page; at 5 it did not, which is why this was once 22. If you raise kListPageItems, this
+// must come down again - the two are one decision, and the static_assert below is what
+// will tell you.
 constexpr uint8_t kItemTitleChars = 40;
+
+/// The Detail's title field. Bigger than kTitleChars because there is room: the Detail
+/// message is one talk, not a page of them, and it measured 148 of its 216-byte ceiling
+/// with the track and the day already added. At kTitleMax (64) - the wire's own ceiling,
+/// so nothing longer can arrive - it comes to 172 bytes.
+///
+/// The point of the size is that this screen can show a whole title. The Snapshot keeps
+/// its 40 because it carries TWO titles (current and next) and has no room to grow, and
+/// its label marks a cut with dots.
+constexpr uint8_t kDetailTitleChars = 64;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
@@ -94,6 +128,13 @@ struct SetRoom : public SDK::MessageBase {
     explicit SetRoom(uint8_t r) : SDK::MessageBase(SET_ROOM), room(r) {}
 };
 static_assert(sizeof(SetRoom) <= 216, "SetRoom exceeds the message pool");
+
+struct SetTrack : public SDK::MessageBase {
+    uint8_t track;  // kAllTracks for no filter
+    SetTrack() : SDK::MessageBase(SET_TRACK), track(kAllTracks) {}
+    explicit SetTrack(uint8_t t) : SDK::MessageBase(SET_TRACK), track(t) {}
+};
+static_assert(sizeof(SetTrack) <= 216, "SetTrack exceeds the message pool");
 
 struct RequestList : public SDK::MessageBase {
     uint16_t first;  // index of the first talk to include
@@ -119,6 +160,7 @@ struct Snapshot : public SDK::MessageBase {
     uint16_t startsInMin;
     int16_t remainingMin;
     uint8_t roomFilter;
+    uint8_t trackFilter;
     uint8_t flags;
     uint8_t progressPct;
     uint8_t runningNow;
@@ -131,7 +173,8 @@ struct Snapshot : public SDK::MessageBase {
     Snapshot()
         : SDK::MessageBase(SNAPSHOT)
         , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
-        , remainingMin(0), roomFilter(kAllRooms), flags(0), progressPct(0), runningNow(0)
+        , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), flags(0)
+        , progressPct(0), runningNow(0)
     {
         currentTitle[0] = '\0';
         currentRoom[0]  = '\0';
@@ -144,6 +187,33 @@ static_assert(sizeof(Snapshot) <= 216, "Snapshot exceeds the message pool");
 // The list screen's data, one page at a time: the pool is far too small to carry the
 // whole programme, and paging also means the GUI only ever allocates for what is on
 // screen.
+// How many track names one TRACKS message carries.
+//
+// Paged for the same reason the talk list is: the track table holds up to kMaxTracks
+// (24) names of kTrackNameMax (32) characters, which is 792 bytes - far past the pool.
+// Four per message keeps it comfortably inside the ceiling and matches how the list
+// already paces itself, so a picker scrolls the same way the talk list does.
+constexpr uint8_t kTracksPerPage = 4;
+
+struct RequestTracks : public SDK::MessageBase {
+    uint8_t first;  // index of the first track name to include
+    RequestTracks() : SDK::MessageBase(REQUEST_TRACKS), first(0) {}
+    explicit RequestTracks(uint8_t f) : SDK::MessageBase(REQUEST_TRACKS), first(f) {}
+};
+static_assert(sizeof(RequestTracks) <= 216, "RequestTracks exceeds the message pool");
+
+struct Tracks : public SDK::MessageBase {
+    uint8_t first;  // index of names[0] within the schedule's track table
+    uint8_t total;  // how many tracks the schedule has in all
+    uint8_t count;  // names actually filled
+    char names[kTracksPerPage][kTrackNameMax + 1];
+
+    Tracks() : SDK::MessageBase(TRACKS), first(0), total(0), count(0) {
+        for (uint8_t i = 0; i < kTracksPerPage; ++i) names[i][0] = '\0';
+    }
+};
+static_assert(sizeof(Tracks) <= 216, "Tracks exceeds the message pool");
+
 struct ListPage : public SDK::MessageBase {
     struct Item {
         uint32_t startEpoch;
@@ -158,11 +228,12 @@ struct ListPage : public SDK::MessageBase {
     uint16_t first;   // index of items[0] within the filtered schedule
     uint16_t total;   // how many talks the filter matches in total
     uint8_t  roomFilter;
+    uint8_t  trackFilter;
     uint8_t  count;   // items actually filled
     Item items[kListPageItems];
 
     ListPage() : SDK::MessageBase(LIST_PAGE), rev(0), first(0), total(0),
-                 roomFilter(kAllRooms), count(0) {}
+                 roomFilter(kAllRooms), trackFilter(kAllTracks), count(0) {}
 };
 static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
 
@@ -179,15 +250,24 @@ struct Detail : public SDK::MessageBase {
     uint16_t whenMin;
     uint8_t  roomIdx;
     uint8_t  flags;
-    char     title[kTitleChars];   // the FULL title
+    // The conference day, 1-based, or 0 when the bridge sent none. The Detail is the screen
+    // that claims to show one talk in full, and on a four-day conference "11:30" alone
+    // cannot say which day it belongs to.
+    uint8_t  day;
+    char     title[kDetailTitleChars];   // the WHOLE title, up to the wire's own ceiling
     char     room[kRoomChars];     // the room's name, not its index
+    // The track the talk belongs to. It was in the schedule all along and never reached
+    // this screen, which is the only one with room to name it: the list row shows a time
+    // and a wrapped title, and the track is the same for every row when a filter is on.
+    char     track[kTrackNameMax + 1];
 
     Detail()
         : SDK::MessageBase(DETAIL), rev(0), index(0), durMin(0), whenMin(kWhenNone),
-          roomIdx(0), flags(0)
+          roomIdx(0), flags(0), day(0)
     {
         title[0] = '\0';
         room[0]  = '\0';
+        track[0] = '\0';
     }
 };
 static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");

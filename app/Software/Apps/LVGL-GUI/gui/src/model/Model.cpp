@@ -6,6 +6,7 @@
  */
 
 #include <cstring>
+#include <cstdio>
 
 #include "gui/model/Model.hpp"
 #include "gui/model/ModelListener.hpp"
@@ -35,6 +36,12 @@ void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Message::Sna
     dst.startsInMin    = src.startsInMin;
     dst.remainingMin   = src.remainingMin;
     dst.roomFilter     = src.roomFilter;
+    // trackFilter has to be NAMED here as well. This copy is field by field, so a field
+    // added to the message is silently dropped until it is listed - and it was: the GUI
+    // read kAllTracks for ever, which made the picker's active marker, the stale-page
+    // guard and the list's hint all agree that nothing was filtered while the service was
+    // filtering. See the note on the items loop below: wholesale assignment is the cure.
+    dst.trackFilter    = src.trackFilter;
     dst.flags          = src.flags;
     dst.progressPct    = src.progressPct;
     dst.runningNow     = src.runningNow;
@@ -54,6 +61,11 @@ void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail&
     dst.flags   = src.flags;
     std::memcpy(dst.title, src.title, sizeof dst.title);
     std::memcpy(dst.room, src.room, sizeof dst.room);
+    // The same rot as the two copies above: a field added to the message is dropped here
+    // until it is named, and the detail screen then showed an empty track line while the
+    // service had sent the name. Third time in this file - name every field.
+    std::memcpy(dst.track, src.track, sizeof dst.track);
+    dst.day = src.day;
 }
 
 void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::ListPage& src)
@@ -62,6 +74,7 @@ void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::Lis
     dst.first      = src.first;
     dst.total      = src.total;
     dst.roomFilter = src.roomFilter;
+    dst.trackFilter = src.trackFilter;  // see copySnapshot: a field-by-field copy rots
     dst.count      = src.count;
     // Item is a plain aggregate - no base class, no atomics - so it can be assigned
     // wholesale. The field-by-field version this replaces silently dropped the display
@@ -132,6 +145,16 @@ void Model::requestDetail(uint16_t index)
 void Model::setMascots(bool on)
 {
     SDK::send_msg<fahrplan::Message::SetMascots>(mKernel, static_cast<uint8_t>(on ? 1 : 0));
+}
+
+void Model::requestTracks()
+{
+    SDK::send_msg<fahrplan::Message::RequestTracks>(mKernel, static_cast<uint8_t>(0));
+}
+
+void Model::setTrack(uint8_t track)
+{
+    SDK::send_msg<fahrplan::Message::SetTrack>(mKernel, track);
 }
 
 void Model::handleKeyEvent(uint8_t key)
@@ -206,6 +229,21 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             // see the reply even when the service's rev has not moved since it asked.
             mHaveDetail = (mDetail.title[0] != '\0');
             listener->onDetail(mDetail);
+        } break;
+
+        case fahrplan::Message::TRACKS: {
+            auto* msg = static_cast<fahrplan::Message::Tracks*>(message);
+            // Accumulate rather than replace. The table arrives as several pages, each
+            // naming its own offset, so writing at first+i leaves the pages that did not
+            // change intact - which is what makes a re-push after a reload safe.
+            for (uint8_t i = 0; i < msg->count; ++i) {
+                const int idx = static_cast<int>(msg->first) + i;
+                if (idx < 0 || idx >= fahrplan::kMaxTracks) continue;
+                std::snprintf(mTrackNames[idx], sizeof mTrackNames[idx], "%s", msg->names[i]);
+            }
+            mTrackTotal = (msg->total > fahrplan::kMaxTracks) ? fahrplan::kMaxTracks : msg->total;
+            mHaveTracks = true;
+            listener->onTracks();
         } break;
 
         case fahrplan::Message::STATUS: {

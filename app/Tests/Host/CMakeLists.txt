@@ -51,6 +51,13 @@ add_executable(snapshot_test snapshot_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/NowNext.cpp
     ${LIBS_SOURCES}/SnapshotBuilder.cpp)
+
+# The relative-time ladder. Pure arithmetic, and the one place a five-digit "in 28273 min"
+# could reappear without any single file looking wrong.
+add_executable(relativetime_test relativetime_test.cpp
+    ${LIBS_SOURCES}/RelativeTime.cpp)
+target_include_directories(relativetime_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header)
 target_include_directories(snapshot_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
     $ENV{UNA_SDK}/Libs/Header)

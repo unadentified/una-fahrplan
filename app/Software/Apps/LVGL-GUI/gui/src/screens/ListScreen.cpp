@@ -16,7 +16,10 @@
 
 #include "gui/Assets.hpp"
 #include "gui/Palette.hpp"
+#include "gui/TextFit.hpp"
 #include "gui/screens/ScreenManager.hpp"
+
+#include "RelativeTime.hpp"
 
 namespace Draw  = SDK::LVGL::Draw;
 namespace Color = SDK::GUI::Color;
@@ -38,6 +41,15 @@ namespace {
 // circle at the row's height. Hack is monospace at ~9.6 px/char for 16 px type.
 constexpr int32_t kTitleBudget = 200;
 constexpr int32_t kCharPx = 10;   // rounded up from 9.6: better to break a little early
+
+// The track header, drawn above the wheel. At y=36 the glass spans x=52..188, so a 140 px
+// box centred at x=120 leaves a real margin; Hack Italic 14 advances ~8.4 px/char, so the
+// budget is 16 characters. Measured, the wheel never draws the row above its lens, so this
+// band is free - see mTrackLabel.
+constexpr lv_coord_t kTrackX     = 50;
+constexpr lv_coord_t kTrackY     = 36;
+constexpr lv_coord_t kTrackW     = 140;
+constexpr int        kTrackChars = 16;
 
 void wrapTitle(char* dst, std::size_t cap, const char* src)
 {
@@ -148,6 +160,15 @@ void ListScreen::build()
     // Inset hard: at y=208 the circle only leaves about x=62..178.
     mStatusLabel = Draw::label(mRoot, &hack_regular_16, "", 62, 208, 116,
                                LV_TEXT_ALIGN_CENTER, Palette::kAlert);
+
+    // The active filter, stated above the wheel. Green is the app's "in force" colour -
+    // the picker marks its active row with it - and the teal lens stays what it always
+    // was, the CURSOR. One highlight cannot mean both, so they are separate channels.
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
+                              LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
+
+    // The header measures at the face it draws with, so a "fits" answer is the real one.
+    mFit.init(mRoot, &hack_italic_14);
 }
 
 const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
@@ -281,9 +302,16 @@ void ListScreen::onKey(uint8_t code)
 
 void ListScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 {
-    // Talk count changes with the room filter, so a page fetched before a filter
-    // change is no longer the page we think we have. Drop it and ask again.
-    if (snap.roomFilter != mModel.listPage().roomFilter && mHavePage) {
+    // Talk count changes with EITHER filter, so a page fetched before a filter change is
+    // no longer the page we think we have. Drop it and ask again.
+    //
+    // Both axes have to be tested. This guard originally watched the room filter alone,
+    // and the track filter moves the count in exactly the same way - so picking a track
+    // left the wheel showing the previous track's talks, and the selected row's tip (see
+    // onListPage) kept naming the track the wearer had just moved away from. It compiled
+    // and the suite passed either way, which is why it took a render to see.
+    if (mHavePage && (snap.roomFilter != mModel.listPage().roomFilter ||
+                      snap.trackFilter != mModel.listPage().trackFilter)) {
         mHavePage  = false;
         mWantIndex = 0;
         mModel.requestList(0);
@@ -301,6 +329,20 @@ void ListScreen::onListPage(const ListPage& page)
     if (n > kMaxItems) {
         n = kMaxItems;  // the message cannot carry more, but do not trust it blindly
     }
+
+    // The active filter, resolved once. The selected row's tip names it (kTipChars): this
+    // is the ONLY place on this screen a filter can be shown, because the wheel's rows are
+    // 66 px with no gap and three of them fill the circle (kWheelY 87, kItemH 66), so a
+    // separate indicator would have to cover a row. The tip is already the secondary line
+    // on the row the wearer is looking at, which makes it the honest home for it.
+    // The filter THIS page was built with, taken from the page rather than from the
+    // snapshot. The two travel as separate messages and the page can be filled before the
+    // snapshot that describes the same change has been handled - which is exactly what
+    // happened: the tip stayed bare while the page was already correctly filtered. A page
+    // is the authority on what it contains, so ask it.
+    const uint8_t trackFilter = page.trackFilter;
+    const bool    filtered    = (trackFilter != fahrplan::Message::kAllTracks);
+    const char*   trackName   = filtered ? mModel.trackName(trackFilter) : nullptr;
 
     for (uint16_t i = 0; i < n; ++i) {
         const ListPage::Item& it = page.items[i];
@@ -323,7 +365,7 @@ void ListScreen::onListPage(const ListPage& page)
             if (mins == 0) {
                 std::snprintf(when, sizeof mWhens[i], "now");
             } else {
-                std::snprintf(when, sizeof mWhens[i], "in %u min", static_cast<unsigned>(mins));
+                fahrplan::formatAhead(when, sizeof mWhens[i], mins);
             }
         } else {
             std::snprintf(when, sizeof mWhens[i], "on now");
@@ -342,12 +384,26 @@ void ListScreen::onListPage(const ListPage& page)
         mItems[i].text       = mTexts[i];
         mItems[i].tip        = when;
         mItems[i].centerFont = &hack_regular_16;  // see kListTitleChars above
+        // No filter in the tip: mTrackLabel above the wheel states it once, for every row
+        // and for the whole time the filter is on. Carrying it here as well was the first
+        // attempt, and it read as a duplicate the moment the header existed.
     }
 
     if (n == 0) {
-        mItems[0].style = SDK::LVGL::WheelMenu::Item::Style::Simple;
-        mItems[0].text  = (mTotal == 0) ? "Nothing yet" : "End of list";
-        mItems[0].tip   = nullptr;
+        mItems[0].style   = SDK::LVGL::WheelMenu::Item::Style::Simple;
+        mItems[0].tip     = nullptr;
+        mItems[0].itemTip = nullptr;
+        if (mTotal == 0 && trackName != nullptr) {
+            // A filter that matches nothing is NOT "no data". The schedule loaded and the
+            // filter excluded all of it, so "Nothing yet" would send the wearer looking
+            // for a sync fault instead of changing the filter. Name the filter - in the
+            // body face, because the 40 px heading face overruns 240 px at this length.
+            std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
+            mItems[0].text       = mTexts[0];
+            mItems[0].centerFont = &hack_regular_16;
+        } else {
+            mItems[0].text = (mTotal == 0) ? "Nothing yet" : "End of list";
+        }
         n = 1;
     }
 
@@ -364,6 +420,8 @@ void ListScreen::onListPage(const ListPage& page)
     }
     mMenu->select(static_cast<uint16_t>(mWantIndex));
     mWantIndex = 0;
+
+    showTrackFilter();
 }
 
 void ListScreen::onStatus(const fahrplan::Message::Status& st)
@@ -376,6 +434,32 @@ void ListScreen::onStatus(const fahrplan::Message::Status& st)
     lv_label_set_text(mStatusLabel, mStatusBuf);
 }
 
+void ListScreen::showTrackFilter()
+{
+    if (mTrackLabel == nullptr) {
+        return;
+    }
+
+    // The filter the SERVICE has confirmed, not what this page happened to hold. The two
+    // can differ for a moment after a pick, and the header has to end up agreeing with
+    // what the list is actually showing, whichever message lands last.
+    const uint8_t filter = mModel.trackFilter();
+    if (filter == fahrplan::Message::kAllTracks) {
+        // "All tracks" rather than an empty line. The header's job is to say what the list is
+        // filtered to, and "everything" is a state too - an empty band reads as "this screen
+        // has no such concept". It also matches the picker, whose committed value reads the
+        // same when nothing is chosen.
+        lv_label_set_text(mTrackLabel, "All tracks");
+        return;
+    }
+
+    // Fitted to the box by the font itself, so a long track name ellipsises rather than
+    // being clipped mid-glyph - a count of characters is not a width on this display.
+    char buf[kTrackW];
+    mFit.fit(buf, sizeof buf, mModel.trackName(filter), kTrackW);
+    lv_label_set_text(mTrackLabel, buf);
+}
+
 void ListScreen::rebuild()
 {
     // The wheel keeps a pointer to mItems and re-renders its slots from it, so a
@@ -385,6 +469,7 @@ void ListScreen::rebuild()
         ensureMenu();
         mMenu->refresh();
     }
+    showTrackFilter();   // the filter can change without the page changing
 }
 
 void ListScreen::requestAround(uint16_t filteredIndex)

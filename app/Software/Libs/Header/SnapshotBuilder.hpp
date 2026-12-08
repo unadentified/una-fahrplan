@@ -25,13 +25,15 @@ void buildSnapshot(const Schedule& s,
                    bool inputTruncated,
                    bool stale,
                    uint32_t rev,
-                   fahrplan::Message::Snapshot& out);
+                   fahrplan::Message::Snapshot& out,
+                   uint8_t trackFilter = fahrplan::Message::kAllTracks);
 
 // Fills one page of the list screen. `first` indexes the FILTERED sequence (so page 2
 // starts after skipping the talks the filter excludes), which is what the GUI's scroll
 // position actually refers to.
 void buildListPage(const Schedule& s,
                    uint8_t roomFilter,
+                   uint8_t trackFilter,
                    uint16_t first,
                    uint32_t rev,
                    fahrplan::Message::ListPage& out);
@@ -44,6 +46,7 @@ void buildListPage(const Schedule& s,
 // would be worse than one showing none.
 bool buildDetail(const Schedule& s,
                  uint8_t roomFilter,
+                 uint8_t trackFilter,
                  uint16_t index,
                  uint32_t rev,
                  fahrplan::Message::Detail& out);

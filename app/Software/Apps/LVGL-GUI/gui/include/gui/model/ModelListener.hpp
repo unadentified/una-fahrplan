@@ -22,6 +22,7 @@ struct Snapshot;
 struct ListPage;
 struct Status;
 struct Detail;
+struct Tracks;
 }  // namespace Message
 }  // namespace fahrplan
 
@@ -39,6 +40,10 @@ public:
     virtual void onStatus(const fahrplan::Message::Status&) {}
     /// One talk in full. Empty (title[0] == '\0') when the request was past the end.
     virtual void onDetail(const fahrplan::Message::Detail&) {}
+    /// A page of the track table arrived. Takes no argument on purpose: the message is
+    /// released as soon as the handler returns, so a listener must not keep it. The
+    /// accumulated table is on the Model, where it is copied.
+    virtual void onTracks() {}
 
 protected:
     Model* model;
