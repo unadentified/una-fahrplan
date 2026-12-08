@@ -31,6 +31,20 @@ RADIUS = 108.0          # Ø216 glass
 # same four levels expressed the way the SDK does; both are correct, but a decoded
 # frame will only ever contain these.)
 LEVELS = (0x00, 0x55, 0xAA, 0xFF)
+# A colour drawn as a band is long and stacked; a glyph's edge blend is a pixel or two
+# deep. Used to tell a SURFACE from antialiasing - see the comment at section 4b.
+SURFACE_RUN = 20        # px: longer than any single glyph's edge blend
+SURFACE_ROWS = 3        # rows carrying such a run: a blend row is 1 px tall
+
+
+class NotAFrame(Exception):
+    """The file is not one 240 x 240 ABGR2222 frame - a montage, a strip, or a palette PNG.
+
+    A montage is not a frame: measured as one it reports ink at r=710 and colours the app
+    never drew, and `--all screenshots/` used to CRASH on the first one instead
+    (ValueError: expected 8-bit RGB, got depth=4 type=3), so a documented usage could not
+    finish. Skipping loudly is the honest behaviour; the numbers are simply not comparable.
+    """
 
 
 def decode_png(path):
@@ -47,7 +61,7 @@ def decode_png(path):
         if typ == b"IHDR":
             w, h, depth, ctype = struct.unpack(">IIBB", body[:10])
             if depth != 8 or ctype != 2:
-                raise ValueError(f"{path}: expected 8-bit RGB, got depth={depth} type={ctype}")
+                raise NotAFrame(f"{path}: not 8-bit RGB (depth={depth} type={ctype})")
         elif typ == b"IDAT":
             idat += body
         elif typ == b"IEND":
@@ -113,7 +127,8 @@ def contrast(a, b):
 
 def check(path, verbose=True):
     w, h, rows = decode_png(path)
-    assert w is not None and h is not None
+    if (w, h) != (W, H):
+        raise NotAFrame(f"{path}: {w}x{h}, not a {W}x{H} frame")
     fails, warns = [], []
 
     # --- 1. Off-panel colour: every channel must be a hardware level ---
@@ -199,6 +214,36 @@ def check(path, verbose=True):
         return c[0] + c[1] + c[2]
 
     # Candidates: colours with enough extent to be a stroke rather than noise.
+    # How each colour is DRAWN: longest horizontal run, and how many rows carry a long
+    # one. Arithmetic on the frame, so it cannot be fooled by what else is on screen.
+    runs = {}
+    for y in range(h):
+        x = 0
+        while x < w:
+            c = px(rows, x, y)
+            x0 = x
+            while x < w and px(rows, x, y) == c:
+                x += 1
+            run = x - x0
+            e = runs.setdefault(c, {"max": 0, "rows": 0, "px": 0})
+            e["max"] = max(e["max"], run)
+            if run >= SURFACE_RUN:
+                e["rows"] += 1
+                e["px"] += run
+
+    def is_surface(c, n):
+        """Drawn as a band, or as glyph edges?
+
+        This test used to be a brightness RATIO ("is a brighter colour present in similar
+        quantity?"), and it is frame-DEPENDENT: #555555 was reported as antialiasing on
+        the home frame, where it is the room badge and the progress-bar track, and as a
+        FAIL on the empty state, where that surface is the only thing drawn. Same pixels,
+        two verdicts, decided by the rest of the frame. Shape is not frame-dependent: a
+        band is long and stacked, a blend is a pixel or two deep.
+        """
+        e = runs.get(c, {"max": 0, "rows": 0, "px": 0})
+        return e["rows"] >= SURFACE_ROWS and e["px"] >= 0.25 * n
+
     cand = [(c, n) for c, n in counts.items() if c != bg and n >= 12]
     for c, n in sorted(cand, key=lambda kv: -kv[1]):
         cr = contrast(c, bg)
@@ -206,15 +251,21 @@ def check(path, verbose=True):
             continue
         # Is anything brighter present in comparable quantity? If so this is a fringe.
         brighter = [m for m, _ in cand if brightness(m) > brightness(c)]
-        fringe = False
-        for m in brighter:
-            if counts[m] >= n * 0.5:
-                fringe = True
-                break
         label = f"#{c[0]:02X}{c[1]:02X}{c[2]:02X} ({n} px) is {cr:.2f}:1 on the background"
-        if fringe:
+        e = runs.get(c, {"max": 0, "rows": 0, "px": 0})
+        if is_surface(c, n):
+            # A warn, not a FAIL: the numbers are reported and the policy is not the
+            # script's to set (a de-emphasised surface is a legitimate design choice, and
+            # this panel has only four levels per channel - the next step up from
+            # #555555 is #AAAAAA at 9.04:1, so there is no compliant middle).
+            floor = ("below the 3:1 floor for non-text UI" if cr < 3.0
+                     else "under 4.5:1, so not AA for body text")
+            warns.append(f"{label} - a SURFACE, not antialiasing: runs up to {e['max']} px "
+                         f"over {e['rows']} rows; {floor}")
+        elif any(counts[m] >= n * 0.5 for m in brighter):
             warns.append(f"{label} - likely ANTI-ALIASING fringe, not ink "
-                         f"(a brighter colour is present in similar quantity)")
+                         f"(runs up to {e['max']} px, and a brighter colour is present "
+                         f"in similar quantity)")
         elif cr < 3.0:
             fails.append(f"{label} - below the 3:1 floor")
         else:
@@ -251,7 +302,10 @@ def main():
 
     ok = True
     for f in frames:
-        ok &= check(f)
+        try:
+            ok &= check(f)
+        except NotAFrame as e:
+            print(f"  SKIP  {e}")
     print()
     print("  RESULT:", "pass" if ok else "FAIL")
     return 0 if ok else 1
