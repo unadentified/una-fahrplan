@@ -727,22 +727,27 @@ TEST(saved, the_mark_follows_the_guid_across_a_programme_that_dropped_a_talk) {
     EXPECT_TRUE((page.items[0].flags & fahrplan::Message::ITEM_SAVED) != 0);
 }
 
-TEST(saved, the_detail_carries_the_guid_a_save_names) {
-    // The screen names a save by the guid the detail carried; a save that arrived with a
-    // null guid would name no talk. So the builder has to put the identity on the message.
-    Schedule s = load();
-    Detail d;
-    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
-                            fahrplan::Message::kListModeAll, 2, 1, d));
-    EXPECT_STR_EQ(d.title, "After The Break");
-    EXPECT_TRUE(d.guid == guidOf(2));
+TEST(detail, the_message_holds_a_whole_track_and_fits_the_pool) {
+    // The pool ceiling is the whole reason the track field's width is a named constant:
+    // the Detail once carried the talk's 16-byte guid and paid for it out of THIS field.
+    // The guid is gone - identity belongs on the message that NAMES the talk, not the one
+    // that RENDERS it - so the track is whole again and the message still fits. The
+    // static_assert in Messages.hpp is the compile-time tripwire; this pins the two numbers
+    // it derived, so a future shrink shows up as a failing test and not only as a silent
+    // truncation on the watch.
+    EXPECT_TRUE(sizeof(fahrplan::Message::Detail) <= 216);
+    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), fahrplan::kTrackNameMax);
+}
 
-    // A talk the bridge gave no guid carries a null one, so the screen refuses the save
-    // rather than storing a placeholder.
+TEST(saved, a_talk_with_no_identity_is_never_marked_saved) {
+    // The saved set is keyed by GUID, and a talk the bridge gave none cannot be in it. The
+    // screen draws its pill from the detail's flag, so the builder must report such a talk
+    // as unsaved however it is asked - not invent an identity for it.
     const char* noIdent = "FAHRPLAN 1\nROOM 0 R\nTALK 2000 60 0 0 ABC No Identity\n";
     Schedule ng = load(noIdent);
     Detail d2;
     EXPECT_TRUE(buildDetail(ng, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                             fahrplan::Message::kListModeAll, 0, 1, d2));
-    EXPECT_TRUE(d2.guid.isNull());
+    EXPECT_STR_EQ(d2.title, "No Identity");
+    EXPECT_TRUE((d2.flags & fahrplan::Message::ITEM_SAVED) == 0);
 }
