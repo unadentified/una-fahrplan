@@ -88,9 +88,10 @@ private:
     uint16_t mRequested = 0;
 
     /// WHICH talk this screen is showing, by its index in the schedule - the numbering
-    /// that does not move when the saved set changes. kNotInSequence until the first
-    /// answer arrives, which is also how "I do not know it yet" is spelled: there is no
-    /// real talk with that index, so it can never be mistaken for one.
+    /// the LIST uses, kept for the reply matching below. kNotInSequence until the first
+    /// answer arrives, which is also how "I do not know it yet" is spelled. A save does not
+    /// name the talk by this (a revision moves it); it is the key that matches an answer
+    /// (here, and the DetailId carrying the save's identity) to the talk on screen.
     uint16_t mTalkIdx = fahrplan::Message::kNotInSequence;
 
     /// The pill, and the two words it can hold. Both are members: LVGL re-reads the text

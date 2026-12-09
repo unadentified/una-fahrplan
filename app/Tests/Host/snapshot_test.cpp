@@ -23,6 +23,9 @@ namespace {
 
 // Same timeline as the now/next tests, so the two files can be read together:
 //   A 2000..5600 room 0 | B 2500..4300 room 1 | C 6000..7800 room 0 | D 8000..9800 room 0
+// Each talk carries a GUID: the saved set is keyed by identity, so a saved-mode test
+// without guids would be a test of nothing. The guids are distinct and the last two
+// digits name the talk, which is what guidHexOf() below relies on.
 const char* kDoc =
     "FAHRPLAN 1\n"
     "CONF 38c3 1000 10000 Europe/Berlin\n"
@@ -31,7 +34,11 @@ const char* kDoc =
     "TALK 2000 60 0 0 ABC Opening Keynote\n"
     "TALK 2500 30 1 0 DEF Parallel Track\n"
     "TALK 6000 30 0 0 GHI After The Break\n"
-    "TALK 8000 30 0 0 JKL Closing\n";
+    "TALK 8000 30 0 0 JKL Closing\n"
+    "GUID 0 11111111111111111111111111111111\n"
+    "GUID 1 22222222222222222222222222222222\n"
+    "GUID 2 33333333333333333333333333333333\n"
+    "GUID 3 44444444444444444444444444444444\n";
 
 Schedule load(const char* doc = kDoc) {
     Schedule s;
@@ -495,10 +502,32 @@ TEST(snapshotTrack, the_page_reports_the_filter_it_was_built_with)
 
 namespace {
 
+/// The guid kDoc stamps on talk @p i, as its 32-hex form. A table rather than a helper
+/// that formats a number, so the test file and kDoc cannot drift: both spell the identity
+/// out. Out of range is the empty string, which parses to a null guid and can never be
+/// saved - a bad index in a test then fails loudly instead of silently matching talk 0.
+const char* guidHexOf(int i) {
+    static const char* const kGuids[] = {
+        "11111111111111111111111111111111",
+        "22222222222222222222222222222222",
+        "33333333333333333333333333333333",
+        "44444444444444444444444444444444",
+    };
+    return (i >= 0 && i < 4) ? kGuids[i] : "";
+}
+
+Guid guidOf(int i) {
+    Guid g;
+    parseGuid(guidHexOf(i), g);
+    return g;
+}
+
+/// A saved set holding the guids of the named talks - the wearer's marks, expressed as
+/// the identities the store actually keeps.
 UiSettings savedTalks(std::initializer_list<int> indexes) {
     UiSettings ui;
     for (int i : indexes) {
-        ui.setSaved(i, true);
+        ui.setSaved(guidOf(i), true);
     }
     return ui;
 }
@@ -610,7 +639,7 @@ TEST(saved, unsaving_in_my_day_leaves_the_talk_with_no_place_in_the_list) {
     // talk, and a screen told "0" would highlight the wrong row.
     Schedule s = load();
     UiSettings ui = savedTalks({1, 3});
-    ui.setSaved(3, false);           // unsaved from this very screen
+    ui.setSaved(guidOf(3), false);           // unsaved from this very screen
 
     Detail d;
     EXPECT_TRUE(buildDetailAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
@@ -631,7 +660,7 @@ TEST(saved, saving_from_the_programme_view_keeps_the_index_it_was_opened_at) {
                               fahrplan::Message::kListModeAll, 2, 1, d));
     EXPECT_EQ(d.index, 2);
 
-    ui.setSaved(2, true);
+    ui.setSaved(guidOf(2), true);
     EXPECT_TRUE(buildDetailAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                               fahrplan::Message::kListModeAll, 2, 2, d));
     EXPECT_EQ(d.index, 2);
@@ -667,4 +696,77 @@ TEST(saved, the_position_and_the_talk_are_two_views_of_one_sequence) {
                               fahrplan::Message::kListModeSaved, 1), -1);
     EXPECT_EQ(talkIndexAt(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                           fahrplan::Message::kListModeSaved, 9), -1);
+}
+
+TEST(saved, the_mark_follows_the_guid_across_a_programme_that_dropped_a_talk) {
+    // The whole reason the saved set is keyed by identity. The wearer saved "After The
+    // Break" (talk 2); a revision drops the first talk, so every later talk shifts up a
+    // slot. An index-keyed mark would now point at "Closing" - a different talk,
+    // silently, with nothing on screen to say so. The guid keeps it on the talk chosen.
+    UiSettings ui;
+    ui.setSaved(guidOf(2), true);   // guidOf(2) is kDoc's "After The Break"
+
+    const char* revised =
+        "FAHRPLAN 1\n"
+        "CONF 38c3 1000 10000 Europe/Berlin\n"
+        "ROOM 0 Saal 1\n"
+        "ROOM 1 Saal 2\n"
+        "TALK 2500 30 1 0 DEF Parallel Track\n"
+        "TALK 6000 30 0 0 GHI After The Break\n"   // now index 1, not 2
+        "TALK 8000 30 0 0 JKL Closing\n"
+        "GUID 0 22222222222222222222222222222222\n"
+        "GUID 1 33333333333333333333333333333333\n"
+        "GUID 2 44444444444444444444444444444444\n";
+    Schedule s = load(revised);
+
+    ListPage page;
+    buildListPage(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page);
+    EXPECT_EQ(page.total, 1);                            // exactly the one saved talk
+    EXPECT_STR_EQ(page.items[0].title, "After The Break");  // and it is the right one
+    EXPECT_TRUE((page.items[0].flags & fahrplan::Message::ITEM_SAVED) != 0);
+}
+
+TEST(detail, the_message_holds_a_whole_track_and_fits_the_pool) {
+    // The pool ceiling is the whole reason the track field's width is a named constant:
+    // the Detail once carried the talk's 16-byte guid and paid for it out of THIS field.
+    // The guid is gone - identity belongs on the message that NAMES the talk, not the one
+    // that RENDERS it - so the track is whole again and the message still fits. The
+    // static_assert in Messages.hpp is the compile-time tripwire; this pins the two numbers
+    // it derived, so a future shrink shows up as a failing test and not only as a silent
+    // truncation on the watch.
+    EXPECT_TRUE(sizeof(fahrplan::Message::Detail) <= 216);
+    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), fahrplan::kTrackNameMax);
+}
+
+TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
+    // The track field was cut to 21 characters to hold the talk's guid, which truncated a
+    // real 26-character track on the watch - "Ethics, Society & Politics" is 26 and came
+    // through as 21. The guid is off this message now, so the whole track arrives. This is
+    // the regression the whole change exists to undo, so it is pinned rather than assumed.
+    const char* doc =
+        "FAHRPLAN 1\n"
+        "ROOM 0 Saal 1\n"
+        "TRACK 0 Ethics, Society & Politics\n"
+        "TALK 2000 60 0 0 ABC Some Talk\n";
+    Schedule s;
+    s.parse(doc, std::strlen(doc));
+
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, d));
+    EXPECT_STR_EQ(d.track, "Ethics, Society & Politics");
+}
+
+TEST(saved, a_talk_with_no_identity_is_never_marked_saved) {
+    // The saved set is keyed by GUID, and a talk the bridge gave none cannot be in it. The
+    // screen draws its pill from the detail's flag, so the builder must report such a talk
+    // as unsaved however it is asked - not invent an identity for it.
+    const char* noIdent = "FAHRPLAN 1\nROOM 0 R\nTALK 2000 60 0 0 ABC No Identity\n";
+    Schedule ng = load(noIdent);
+    Detail d2;
+    EXPECT_TRUE(buildDetail(ng, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, d2));
+    EXPECT_STR_EQ(d2.title, "No Identity");
+    EXPECT_TRUE((d2.flags & fahrplan::Message::ITEM_SAVED) == 0);
 }

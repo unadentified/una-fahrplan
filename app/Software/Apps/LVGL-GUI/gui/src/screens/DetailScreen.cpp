@@ -210,8 +210,19 @@ void DetailScreen::onKey(uint8_t code)
             // something it has already flipped - and the pill does not move here: it
             // moves when the service says so, which is what makes a failed write visible
             // instead of assumed.
-            if (mTalkIdx != fahrplan::Message::kNotInSequence) {
-                mModel.setSaved(mTalkIdx, !saved());
+            //
+            // A save is named by the GUID, not the schedule index: the index is the talk's
+            // place in a programme that can be revised, and the mark has to survive that.
+            // The guid does NOT ride on the Detail message - that message RENDERS the talk
+            // and must fit the pool - so it arrives alongside, on a DetailId, and is taken
+            // only when it names the talk on screen (mTalkIdx). A talk with no identity, or
+            // an identity that has not arrived, has a null guid and simply cannot be saved;
+            // the button does nothing rather than storing a placeholder that would later
+            // match some other identity-less talk.
+            if (mTalkIdx != fahrplan::Message::kNotInSequence
+                && mModel.detailGuidTalkIdx() == mTalkIdx
+                && !mModel.detailGuid().isNull()) {
+                mModel.setSaved(mModel.detailGuid(), !saved());
             }
             break;
 

@@ -9,6 +9,7 @@
 #include "gui/screens/FilterScreen.hpp"
 #include "gui/screens/HomeScreen.hpp"
 #include "gui/screens/ListScreen.hpp"
+#include "gui/screens/MigrationScreen.hpp"
 #include "gui/screens/SettingsScreen.hpp"
 #include "gui/screens/SpeakersScreen.hpp"
 
@@ -106,6 +107,7 @@ Screen* ScreenManager::create(ScreenId id)
         case ScreenId::Speakers: return new SpeakersScreen(m);
         case ScreenId::Settings: return new SettingsScreen(m);
         case ScreenId::Filter:   return new FilterScreen(m);
+        case ScreenId::Migration: return new MigrationScreen(m);
         case ScreenId::About:    return new AboutScreen(m);
     }
     return nullptr;

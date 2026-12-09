@@ -32,12 +32,11 @@ bool UiSettingsStore::load(IFileSystem& fs, UiSettings& out) {
 }
 
 bool UiSettingsStore::save(IFileSystem& fs, const UiSettings& in) {
-    // Big enough for the whole file: the mascots line, the saved bitmask's 100 hex
-    // characters, and the newlines. `write` reports a short write rather than
-    // overflowing, so this is a ceiling and not an assumption - but it has to be the
-    // real ceiling, or every save would be reported as truncated.
-    char text[192];
-    const std::size_t len = in.write(text, sizeof text);
+    // Into the shared buffer: the mascots line, then one line per saved guid. `write`
+    // reports a short write rather than overflowing, so this is a ceiling and not an
+    // assumption - but it has to be the real ceiling, or every save would be reported
+    // as truncated.
+    const std::size_t len = in.write(mBuffer, kMaxBytes);
     if (len == 0) {
         return false;
     }
@@ -53,7 +52,7 @@ bool UiSettingsStore::save(IFileSystem& fs, const UiSettings& in) {
     }
 
     std::size_t wrote = 0;
-    const bool ok = file->write(text, len, wrote);
+    const bool ok = file->write(mBuffer, len, wrote);
     file->close();
 
     return ok && wrote == len;

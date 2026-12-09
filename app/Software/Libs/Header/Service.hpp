@@ -46,6 +46,13 @@ private:
     /// One talk in full, by its index in the filtered sequence. Answers the detail screen.
     void pushDetail(uint16_t index);
 
+    /// The identity of the talk a Detail describes, sent alongside it. The Detail message
+    /// renders one talk and must stay inside the pool, so it no longer carries the guid;
+    /// the screen names a SAVE by the guid, so it has to arrive here. A null guid (a talk
+    /// the bridge gave none) is sent as-is: the screen then refuses the save, which is the
+    /// point - it must not invent an identity.
+    void pushDetailId(uint16_t talkIdx, const fahrplan::Guid& guid);
+
     /// One talk in full, by its index in the SCHEDULE. Answers a save, which has just
     /// changed the saved set - and so may have moved the talk's place in the list, or
     /// taken it out of the list altogether. Sending back a description addressed by the
@@ -60,6 +67,11 @@ private:
     // would leave that row unable to name a track the picker had not scrolled to yet.
     void pushTracks();
     void pushStatus();
+
+    /// Offers the migration of title-keyed saves to guids, if a guid-bearing programme has
+    /// arrived while such saves exist. Sends present=0 when there is nothing to offer (or
+    /// the wearer has already answered this session), which keeps the screen away.
+    void pushMigrationOffer();
 
     /// Reads the app's own preferences. Called when the GUI starts, i.e. before the
     /// first snapshot goes out, so the boot screen never has to guess.
@@ -124,4 +136,9 @@ private:
     // Last status pushed, so an unchanged error is not re-sent every tick.
     uint8_t mLastStatusPushed;
     bool mStatusPushed;
+
+    // The migration offer, once the wearer has answered it this session. Session-only:
+    // a decline is not written to the file, so the wearer is asked again next launch
+    // (they may have changed their mind) but is not re-asked the moment they say no.
+    bool mMigrationAnswered;
 };

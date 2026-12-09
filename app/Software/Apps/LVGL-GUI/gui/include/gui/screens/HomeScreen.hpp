@@ -40,6 +40,10 @@ public:
     void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
     void onStatus(const fahrplan::Message::Status& st) override;
 
+    /// The service offered to carry title-keyed saves over to the official feed's guids.
+    /// Home routes to the confirm screen: the offer is only ever made once, at start.
+    void onMigrationOffer() override;
+
 protected:
     void build() override;
 

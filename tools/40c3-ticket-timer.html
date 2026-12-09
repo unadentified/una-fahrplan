@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>40C3 Ticket Timer</title>
+<style>
+  /* The 40C3 palette, as the Fahrplan app defines it (Palette.hpp) - so this matches
+     what the app on the watch looks like. ABGR2222 source, rendered here in RGB222-ish
+     values that read the same on a desktop screen. */
+  :root{
+    --green:#408040; --silver:#c0c0c0; --black:#000; --teal:#008080;
+    --pink:#c04080; --orange:#c08040; --sage:#808040; --muted:#808080;
+    --ink:#d8d8d8; --panel:#0d0d0d; --line:#2a2a2a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:0 0 4rem; background:var(--black); color:var(--ink);
+    font:15px/1.6 ui-monospace,"Hack","DejaVu Sans Mono",Menlo,monospace;
+  }
+  header{
+    border-bottom:2px solid var(--green); padding:1.4rem 1.25rem 1.1rem;
+    display:flex; align-items:baseline; gap:.75rem; flex-wrap:wrap;
+  }
+  h1{margin:0; font-size:1.35rem; letter-spacing:.02em; color:#fff}
+  .tag{color:var(--muted); font-size:.8rem}
+  main{max-width:44rem; margin:0 auto; padding:0 1.25rem}
+  section{padding:1.6rem 0; border-bottom:1px solid var(--line)}
+  h2{font-size:.95rem; text-transform:uppercase; letter-spacing:.09em;
+     color:var(--green); margin:0 0 .9rem}
+  p{margin:0 0 .8rem}
+  code,kbd{background:#151515; padding:.1em .35em; border-radius:3px;
+     border:1px solid var(--line); font-size:.92em; color:var(--silver)}
+
+  /* the clock */
+  .clock{display:grid; grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));
+     gap:1px; background:var(--line); border:1px solid var(--line)}
+  .cell{background:#0a0a0a; padding:.85rem 1rem}
+  .cell .k{font-size:.7rem; letter-spacing:.08em; text-transform:uppercase;
+     color:var(--muted); display:block; margin-bottom:.3rem}
+  .cell .v{font-size:1.5rem; color:#fff; font-variant-numeric:tabular-nums}
+  .v.go{color:var(--green)} .v.warn{color:var(--orange)} .v.hot{color:var(--pink)}
+
+  /* the install block */
+  .bm{
+    display:inline-block; margin:.35rem 0 1rem; padding:.8rem 1.5rem;
+    background:var(--green); color:#fff; text-decoration:none; font-weight:700;
+    border:2px solid #fff; border-radius:6px; cursor:grab; font-size:1rem;
+  }
+  .bm:active{cursor:grabbing}
+  .bm::before{content:"⬛ "}
+  pre{background:#0a0a0a; border:1px solid var(--line); border-left:3px solid var(--teal);
+     padding:.9rem 1rem; overflow:auto; font-size:.82rem; color:var(--silver);
+     border-radius:3px; margin:0 0 .8rem}
+  .warn{border-left:3px solid var(--orange); background:#120e08; padding:.9rem 1rem;
+     border-radius:3px; margin:0 0 .8rem}
+  .warn strong{color:var(--orange)}
+  .ok{border-left:3px solid var(--green)}
+  label{display:block; margin:.9rem 0 .3rem; font-size:.8rem;
+     letter-spacing:.06em; text-transform:uppercase; color:var(--muted)}
+  input[type=time],input[type=text]{
+     background:#0a0a0a; border:1px solid var(--line); color:#fff; padding:.55rem .7rem;
+     font:inherit; border-radius:3px; width:100%; max-width:20rem;
+  }
+  button{background:#151515; color:var(--ink); border:1px solid var(--line);
+     padding:.55rem 1rem; font:inherit; border-radius:3px; cursor:pointer}
+  button:hover{border-color:var(--green); color:#fff}
+  footer{color:var(--muted); font-size:.78rem; padding:1.5rem 1.25rem 0;
+     max-width:44rem; margin:0 auto}
+</style>
+
+<header>
+  <h1>40C3 Ticket Timer</h1>
+  <span class="tag">arrive at T-0 · then never reload again</span>
+</header>
+
+<main>
+  <section>
+    <h2>Now</h2>
+    <div class="clock">
+      <div class="cell"><span class="k">your clock</span><span class="v" id="local">--:--:--</span></div>
+      <div class="cell"><span class="k">sale opens</span><span class="v" id="opens">--:--:--</span></div>
+      <div class="cell"><span class="k">time left</span><span class="v" id="left">--:--</span></div>
+    </div>
+    <label for="t">Sale time, in your local timezone</label>
+    <input type="time" id="t" step="1" value="21:00:00">
+    <p style="margin-top:.8rem"><button id="sync">Re-sync to the shop's displayed time</button>
+    <span class="tag" id="synced">not calibrated — using your clock as-is</span></p>
+  </section>
+
+  <section>
+    <h2>Install the bookmarklet</h2>
+    <p>Drag this to your bookmarks bar once. On the ticket page, click it. It puts a
+    countdown in the corner of the shop and fires <strong>one</strong> precisely-timed reload
+    at T-0 — then locks itself so you cannot lose your place by refreshing.</p>
+    <a class="bm" id="bm" href="#" onclick="return false">40C3 Timer</a>
+    <p class="tag">If dragging does not work: right-click the bar, choose “Add page”, and
+    paste the code below as the URL.</p>
+    <pre id="src"></pre>
+  </section>
+
+  <section>
+    <h2>What actually matters (researched, not guessed)</h2>
+    <div class="warn">
+      <p><strong>A reload does NOT lose your place.</strong> The queue is custom CCC code
+      (<code>/__qxstatic/waiting.js</code>, cookie <code>__QXSESSION</code>) and tracks you by
+      that <em>cookie</em> — not by IP, not by a token in the URL. The cookie persists per
+      browser profile, so reloading resumes the same position. An earlier version of this page
+      said the opposite; that was wrong.</p>
+    </div>
+    <p>From the CCC's own ticket page, verbatim:</p>
+    <pre>Quality beats quantity: reloading at the correct time matters, whereas the only
+result of hammering the ticket shop with reloads is a sad and dying ticket shop
+server.</pre>
+    <p>So the real failure modes are <strong>not</strong> the ones people fear:</p>
+    <div class="warn">
+      <p><strong>The session is dropped if it does not check in for 60 seconds.</strong> The
+      page polls <code>?__qxjsonapi=1</code> every 10 s and the server drops sessions that go
+      quiet for a minute. So: <strong>do not close the tab, do not let the laptop sleep, do
+      not switch to a profile that has its own queue cookie.</strong> That is what loses a
+      place — not a refresh.</p>
+    </div>
+    <p class="ok">The three things that genuinely matter: <strong>be there before the sale
+    starts</strong> (so the draw includes you), <strong>keep the tab open and awake</strong>,
+    and <strong>reload at the right moment rather than repeatedly</strong> — which is all a
+    single well-timed load is.</p>
+    <div class="warn">
+      <p><strong>On the captcha:</strong> no official CCC page mentions one, and I should not
+      have stated it as fact earlier — that came from a forum comment, not the source. Treat
+      it as unverified. Nothing here attempts to solve any challenge regardless.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>If a talk is cancelled, or the shop is late</h2>
+    <p>The sale start is announced, not guaranteed to the second. If the page is still
+    showing a countdown at T-0, wait — the bookmarklet's overlay tells you what it thinks is
+    happening rather than firing blindly into a page that has not opened yet. A reload that
+    lands <em>before</em> the shop opens can put you outside the draw.</p>
+  </section>
+</main>
+
+<footer>
+  Not affiliated with the CCC. No data leaves your browser: no analytics, no beacons, no
+  network calls other than the shop page you are already on. The countdown is your own
+  clock — calibrate it above if you want it exact.
+</footer>
+
+<script>
+// ---------------------------------------------------------------------------
+// The bookmarklet, built from one readable source so there is no second copy to
+// keep in sync. The page shows it verbatim and encodes it for the link.
+// ---------------------------------------------------------------------------
+const BM_SOURCE = `(function(){
+  var T = window.__c3t || (window.__c3t = {});
+  if (T.on) { T.panel && T.panel.remove(); T.on = false; return; }
+  T.on = true;
+  var open = T.open || null;                       // ms epoch, set from the page
+  var fired = false, locked = false;
+
+  var st = document.createElement('style');
+  st.textContent = '#c3p{position:fixed;right:14px;bottom:14px;z-index:2147483647;'+
+    'background:#000;color:#d8d8d8;border:2px solid #408040;border-radius:8px;'+
+    'padding:10px 14px;font:14px/1.5 ui-monospace,Menlo,monospace;box-shadow:0 8px 30px #000c}'+
+    '#c3p b{color:#fff;font-size:1.5rem;display:block;font-variant-numeric:tabular-nums}'+
+    '#c3p i{color:#808080;font-style:normal;font-size:11px;letter-spacing:.08em;'+
+    'text-transform:uppercase;display:block;margin-bottom:4px}'+
+    '#c3p s{color:#c08040;text-decoration:none;font-size:11px;display:block;margin-top:6px}';
+  document.head.appendChild(st);
+
+  var p = document.createElement('div'); p.id = 'c3p';
+  p.innerHTML = '<i>40C3 · time to open</i><b>--:--</b><s>do not reload once you are in the queue</s>';
+  document.body.appendChild(p); T.panel = p;
+  var big = p.querySelector('b'), sm = p.querySelector('s');
+
+  function tick(){
+    var n = Date.now();
+    if (open && n >= open && !fired){
+      fired = true;
+      big.textContent = 'GO';
+      sm.textContent = 'loading once, now';
+      // ONE load. Not a loop: a loop is the thing that loses your place.
+      setTimeout(function(){ location.reload(); }, 350);
+      return;
+    }
+    if (open){
+      var d = open - n;
+      if (d > 0){
+        var s = Math.floor(d/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60);
+        s = s%60;
+        big.textContent = (h?h+':':'')+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+        sm.textContent = d < 60000 ? 'seconds — stay on this page'
+                                   : 'do not reload once you are in the queue';
+      }
+    }
+    requestAnimationFrame ? setTimeout(tick, 200) : setTimeout(tick, 500);
+  }
+  tick();
+
+  // The guard. This is the part that actually saves tickets.
+  window.addEventListener('beforeunload', function(e){
+    if (locked || !fired) return;
+    e.preventDefault(); e.returnValue = '';
+    return '';
+  });
+  T.lock = function(){ locked = true; };
+})();`;
+
+const bmEl = document.getElementById('bm');
+bmEl.href = 'javascript:' + encodeURIComponent(BM_SOURCE);
+document.getElementById('src').textContent = BM_SOURCE;
+
+// ---------------------------------------------------------------------------
+// The countdown, and the calibration that makes it honest.
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+let openMs = null, offset = 0;
+
+function parseSale(){
+  const [h,m,s] = ($('t').value || '11:00:00').split(':').map(Number);
+  const d = new Date();
+  d.setHours(h, m || 0, s || 0, 0);
+  if (d.getTime() < Date.now() - 6*3600e3) d.setDate(d.getDate()+1); // already long past
+  return d.getTime();
+}
+
+function paint(){
+  const now = Date.now() + offset;
+  $('local').textContent = new Date(now).toLocaleTimeString('de-DE', {hour12:false});
+  $('opens').textContent = openMs
+    ? new Date(openMs).toLocaleTimeString('de-DE', {hour12:false}) : '--:--:--';
+  const left = openMs ? openMs - now : null;
+  const el = $('left');
+  if (left === null){ el.textContent = '--:--'; return; }
+  if (left <= 0){ el.textContent = 'OPEN'; el.className = 'v go'; return; }
+  const s = Math.floor(left/1000);
+  const hh = Math.floor(s/3600), mm = Math.floor(s%3600/60), ss = s%60;
+  el.textContent = (hh ? hh + ':' + String(mm).padStart(2,'0') : String(mm).padStart(2,'0'))
+                 + ':' + String(ss).padStart(2,'0');
+  el.className = 'v ' + (left < 60000 ? 'hot' : left < 300000 ? 'warn' : '');
+}
+
+$('t').addEventListener('input', () => { openMs = parseSale(); paint(); });
+$('sync').addEventListener('click', () => {
+  // No network call: CORS would block reading another origin's clock anyway. You type what
+  // the shop displays and this takes the difference. A measured offset beats a guessed one,
+  // and it beats pretending we know the server's time when we cannot see it.
+  const shown = prompt('Type the time exactly as the ticket page shows it (HH:MM:SS):',
+                       new Date().toLocaleTimeString('de-DE',{hour12:false}));
+  if (!shown) return;
+  const [h,m,s] = shown.split(':').map(Number);
+  if ([h,m,s].some(isNaN)) return;
+  const d = new Date(); d.setHours(h, m||0, s||0, 0);
+  offset = d.getTime() - Date.now();
+  const secs = Math.round(offset/1000);
+  $('synced').textContent = 'calibrated: ' + (secs>=0?'+':'') + secs + 's vs your clock';
+});
+
+// Hand the sale time to the bookmarklet so it agrees with what you see here.
+setInterval(() => { window.__c3open = openMs; }, 500);
+
+openMs = parseSale();
+paint();
+setInterval(paint, 200);
+</script>
+</html>

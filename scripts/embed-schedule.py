@@ -89,7 +89,96 @@ def records(text: str) -> dict[str, int]:
     return kinds
 
 
+def check_guids(text: str) -> None:
+    """Refuse to bake a programme whose talk identities are missing or duplicated.
+
+    The whole reason a talk carries a guid is that a wearer's saved talks are keyed on it.
+    Two talks sharing one guid would merge their saved state - the exact silent failure
+    this design exists to prevent - and it would surface as a bookmark appearing on a talk
+    nobody saved, days later, with nothing in any log to explain it.
+
+    Raising here turns that into a red build. It costs one set of 400 strings, at build
+    time, where the feed is the only thing that can be wrong.
+
+    A talk with NO guid is refused too, rather than tolerated. It would be a talk nobody
+    can save - and on a real feed it means the parser and the feed disagree about the
+    record, which is worth discovering before shipping rather than from a bug report.
+    """
+    talk_count = records(text).get("TALK", 0)
+    if talk_count == 0:
+        # The empty programme is valid by design: the app shows "no Fahrplan yet".
+        return
+
+    guid_records = [ln for ln in text.splitlines() if ln.startswith("GUID ")]
+    if not guid_records:
+        # A programme with NO identities at all is valid, not a fault: the source gave
+        # none (Halfnarp has no guid, and the feed's code is not unique), so the app keys
+        # these talks' saves on their normalised TITLES instead. What must still hold is
+        # that every talk HAS a title - a title-less talk is one nobody could save, the
+        # same failure a guid-less talk would be in a guid-keyed programme.
+        #
+        # A MIXED programme (some guids, some not) is still refused below: the maker
+        # cannot tell which keying a talk is meant to get.
+        for line in text.splitlines():
+            if not line.startswith("TALK "):
+                continue
+            parts = line.split(" ", 5)
+            rest = parts[5] if len(parts) > 5 else ""
+            title = rest.split(" ", 1)[1] if " " in rest else ""
+            if not title.strip():
+                raise ValueError("a talk with no title cannot be saved "
+                                 "(this programme is title-keyed)")
+        return
+
+    by_index: dict[int, str] = {}
+    for line in text.splitlines():
+        if not line.startswith("GUID "):
+            continue
+        parts = line.split()
+        if len(parts) != 3:
+            raise ValueError(f"malformed GUID record: {line!r}")
+        try:
+            idx = int(parts[1])
+        except ValueError:
+            raise ValueError(f"GUID record with a non-numeric index: {line!r}") from None
+        if idx >= talk_count:
+            # Silent before this: the record was simply never looked at, because the
+            # missing-guid loop only walks 0..talk_count-1. An index past the end means the
+            # bridge and the programme disagree about how talks are numbered, which is the
+            # kind of thing that is obvious here and baffling three steps later.
+            raise ValueError(
+                f"GUID record for talk {idx}, but the programme has only {talk_count} "
+                f"talks - the wire and the programme disagree about the indexing"
+            )
+        guid = parts[2].lower()
+        if len(guid) != 32 or any(c not in "0123456789abcdef" for c in guid):
+            raise ValueError(f"talk {idx}: not 32 hex characters: {parts[2]!r}")
+        if idx in by_index:
+            raise ValueError(
+                f"two GUID records for talk {idx}: {by_index[idx]} and {guid}"
+            )
+        by_index[idx] = guid
+
+    missing = [i for i in range(talk_count) if i not in by_index]
+    if missing:
+        raise ValueError(
+            f"{len(missing)} of {talk_count} talks have no GUID record "
+            f"(first: talk {missing[0]}). A talk without an identity cannot be saved."
+        )
+
+    seen: dict[str, int] = {}
+    for idx in sorted(by_index):
+        guid = by_index[idx]
+        if guid in seen:
+            raise ValueError(
+                f"talks {seen[guid]} and {idx} share the guid {guid} - "
+                f"saving one would save the other"
+            )
+        seen[guid] = idx
+
+
 def generate(text: str, source: str) -> str:
+    check_guids(text)
     body = "".join(f"{ln}\n" for ln in c_lines(text.rstrip("\n")))
     kinds = records(text)
     summary = "  ".join(f"{k}={v}" for k, v in sorted(kinds.items()))

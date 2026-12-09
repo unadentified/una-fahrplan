@@ -47,3 +47,6 @@ auth.json
 
 # stray host-test build dirs
 app/Tests/Host/build*/
+
+# build output - created by CI, not source
+app/OutputLVGL/

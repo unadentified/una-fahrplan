@@ -18,6 +18,7 @@
 
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SnapshotBuilder.hpp"
+#include "SavedMigration.hpp"
 
 #include <cstdio>
 
@@ -32,6 +33,24 @@ namespace {
 constexpr uint32_t kTickMs = 5000;  // responsiveness vs. cross-process traffic
 constexpr uint32_t kWaitMs = 250;   // getMessage timeout: also the loop's heartbeat
 constexpr uint32_t kStatusRev = 1;
+
+/// The schedule index of the talk with @p guid, or -1 when the programme has none. The
+/// set the wearer saves is keyed by identity, and a saved guid can outlive its talk (a
+/// revision drops one); the caller keeps the mark either way and pushes nothing here when
+/// there is no row to answer about.
+int talkIndexForGuid(const fahrplan::Schedule& s, const fahrplan::Guid& guid)
+{
+    if (guid.isNull()) {
+        return -1;
+    }
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const fahrplan::Talk& t = s.talk(i);
+        if (t.hasIdentity() && t.guid == guid) {
+            return i;
+        }
+    }
+    return -1;
+}
 }  // namespace
 
 Service::Service(SDK::Kernel& kernel)
@@ -51,6 +70,7 @@ Service::Service(SDK::Kernel& kernel)
     , mListMode(fahrplan::Message::kListModeAll)
     , mLastStatusPushed(0xFF)
     , mStatusPushed(false)
+    , mMigrationAnswered(false)
 {
     // Monotonic UTC: an RTC correction cannot make "now" jump backwards into a talk
     // that has already ended.
@@ -156,7 +176,9 @@ void Service::run()
 
                 case fahrplan::Message::SET_SAVED: {
                     const auto* saved = static_cast<fahrplan::Message::SetSaved*>(msg);
-                    mUi.setSaved(saved->talkIdx, saved->on != 0);
+                    // The saved set is keyed by the talk's IDENTITY: the guid survives a
+                    // programme revision, where the index it used to be keyed by did not.
+                    mUi.setSaved(saved->guid, saved->on != 0);
                     // Write it first, then report it. The write is what makes the mark
                     // survive the app being closed; a failure there is logged rather
                     // than shown, because the mark still works for this session and
@@ -164,11 +186,39 @@ void Service::run()
                     if (!mUiStore.save(mKernel.fs, mUi)) {
                         LOG_WARNING("could not save the preferences\n");
                     }
-                    LOG_INFO("talk %u %s (day now holds %d)\n",
-                             static_cast<unsigned>(saved->talkIdx),
+                    // A save names a guid; the schedule is where a guid becomes a row. If
+                    // the guid is not in the programme the wearer saved a talk that has
+                    // since been dropped - there is no screen to answer, so nothing is
+                    // pushed, but the mark is kept for if the talk returns.
+                    const int talkIdx = talkIndexForGuid(mStore.schedule(), saved->guid);
+                    LOG_INFO("talk %d %s (day now holds %d)\n",
+                             talkIdx,
                              saved->on ? "saved" : "unsaved",
                              mUi.savedCount());
-                    pushDetailAt(saved->talkIdx);
+                    if (talkIdx >= 0) {
+                        pushDetailAt(static_cast<uint16_t>(talkIdx));
+                    }
+                    break;
+                }
+
+                case fahrplan::Message::SET_MIGRATION: {
+                    // The wearer's answer to the offer. Only acceptance rewrites anything;
+                    // declining leaves the title-keyed saves exactly as they were.
+                    const bool accept =
+                        static_cast<fahrplan::Message::SetMigration*>(msg)->accept != 0;
+                    if (accept) {
+                        const int migrated = fahrplan::applyMigration(mStore.schedule(), mUi);
+                        if (!mUiStore.save(mKernel.fs, mUi)) {
+                            LOG_WARNING("could not save the preferences after migration\n");
+                        }
+                        LOG_INFO("migrated %d saved talks to guids\n", migrated);
+                        // The saved set changed from titles to guids; refresh what shows it.
+                        pushSnapshot(true);
+                    } else {
+                        LOG_INFO("migration declined; the title-keyed saves are kept\n");
+                    }
+                    mMigrationAnswered = true;
+                    pushMigrationOffer();  // present -> 0, which dismisses the screen
                     break;
                 }
 
@@ -223,6 +273,9 @@ void Service::onStartGUI()
     pushSnapshot(true);
     pushStatus();
     pushTracks();
+    // After the programme is loaded: an offer can only be computed once the schedule and
+    // the saved set are both in hand.
+    pushMigrationOffer();
     mTick.start();
 }
 
@@ -314,6 +367,21 @@ void Service::pushListPage(uint16_t first)
     mKernel.comm.releaseMessage(msg);
 }
 
+void Service::pushDetailId(uint16_t talkIdx, const fahrplan::Guid& guid)
+{
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::DetailId>();
+    if (msg == nullptr) {
+        // The screen can still DRAW the talk; it just cannot name a save for it until the
+        // pool frees. Not worth failing the Detail over.
+        LOG_WARNING("message pool exhausted; detail identity not sent\n");
+        return;
+    }
+    msg->guid    = guid;
+    msg->talkIdx = talkIdx;
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
+}
+
 void Service::pushDetail(uint16_t index)
 {
     auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::Detail>();
@@ -325,7 +393,9 @@ void Service::pushDetail(uint16_t index)
     // The builder returns false past the end of the filtered schedule, and leaves the
     // message empty. Sending that is deliberate: the screen asked about a row it was
     // showing, and an empty answer tells it so, where silence would leave it waiting.
-    if (!buildDetail(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, index, mRev, *msg)) {
+    const bool found = buildDetail(mStore.schedule(), mUi, mRoomFilter, mTrackFilter,
+                                   mListMode, index, mRev, *msg);
+    if (!found) {
         LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
     } else {
         // The speakers, READ FROM THE FILE rather than parsed into the talk table: names
@@ -343,6 +413,12 @@ void Service::pushDetail(uint16_t index)
     }
 
     mKernel.comm.sendMessage(msg);
+    // The identity the screen names a save by, alongside the description it belongs to. The
+    // Detail message renders one talk and must stay inside the pool, so the guid travels
+    // here instead of on it. See DetailId.
+    if (found) {
+        pushDetailId(msg->talkIdx, mStore.schedule().talk(msg->talkIdx).guid);
+    }
     mKernel.comm.releaseMessage(msg);
 }
 
@@ -357,13 +433,17 @@ void Service::pushDetailAt(uint16_t talkIdx)
     // The reply says where the talk now sits (`index`), which may be nowhere - unsaving
     // the talk the wearer is looking at, while the list walks only saved talks, is a
     // thing they can do on purpose. See kNotInSequence.
-    if (!buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
-                       talkIdx, mRev, *msg)) {
+    const bool found = buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
+                                     talkIdx, mRev, *msg);
+    if (!found) {
         LOG_INFO("detail request for a talk that is not in the schedule (%u)\n",
                  static_cast<unsigned>(talkIdx));
     }
 
     mKernel.comm.sendMessage(msg);
+    if (found) {
+        pushDetailId(msg->talkIdx, mStore.schedule().talk(talkIdx).guid);
+    }
     mKernel.comm.releaseMessage(msg);
 }
 
@@ -423,4 +503,29 @@ void Service::pushStatus()
 
     mLastStatusPushed = code;
     mStatusPushed = true;
+}
+
+void Service::pushMigrationOffer()
+{
+    // An OFFER, computed fresh: a guid-bearing programme has arrived and title-keyed saves
+    // exist. mMigrationAnswered is the session latch, set once the wearer accepts or
+    // declines, so a decline is not re-asked on every tick. Nothing is migrated here - the
+    // message only describes what WOULD happen, and the counts are what the wearer is shown
+    // ("2 carried over, 1 could not be matched").
+    fahrplan::MigrationOffer offer;
+    if (!mMigrationAnswered) {
+        offer = fahrplan::computeMigrationOffer(mStore.schedule(), mUi);
+    }
+
+    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::MigrationOffer>();
+    if (msg == nullptr) {
+        return;
+    }
+    msg->rev       = ++mRev;
+    msg->present   = offer.any() ? 1 : 0;
+    msg->matched   = static_cast<uint8_t>(offer.matched   > 255 ? 255 : offer.matched);
+    msg->unmatched = static_cast<uint8_t>(offer.unmatched > 255 ? 255 : offer.unmatched);
+
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
 }
