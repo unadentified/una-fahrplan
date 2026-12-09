@@ -1,22 +1,39 @@
 #!/usr/bin/env python3
-"""Fetch the congress feed, compact it, and compile it into the app.
+"""Fetch a congress programme, compact it, and compile it into the app.
 
 This is the whole bake in one command, so CI has one thing to call and a reader has one
 place to look:
 
-    fetch schedule.json  ->  bridge (parse + emit wire)  ->  embed-schedule.py  ->  .c
+    fetch feed  ->  bridge (parse + emit wire)  ->  embed-schedule.py  ->  .c
+
+Two sources can supply the programme, chosen with --source:
+
+    fahrplan   the official pretalx feed
+               (https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/.../schedule.json)
+               - carries a guid per talk, which the app keys saves on
+    halfnarp   the pre-scheduling helper (https://halfnarp.events.ccc.de/), live for 40C3
+               while the official feed is 404 - carries NO identity, so the app keys its
+               saves on the normalised title
+    auto       (the default) prefer the official feed, fall back to Halfnarp when it is
+               not published yet
+
+Both sources are read into the same wire format, and the app decides how to key a save
+from whether the talks carry identities at all. A programme the feed supplies is
+guid-keyed; a Halfnarp programme is title-keyed; and when a guid-keyed programme arrives
+after title-keyed saves exist, the app OFFERS to carry them over (see SavedMigration).
+Nothing migrates silently.
 
 Not published is a NORMAL outcome, not a failure. The 40C3 feed returned 404 for weeks
-before the event, and `DATA-SOURCE.md` records that the client must treat it that way -
-so a 404 leaves the committed programme alone and exits 0. A build that failed whenever
-the congress had not published yet would be red for most of the year and would train
-everyone to ignore it.
+before the event, and DATA-SOURCE.md records that the client must treat it that way. So
+when nothing is published this leaves the committed programme alone and exits 0.
 
 Usage
-    scripts/bake-schedule.py                    # the year in --year or $CONGRESS_YEAR
-    scripts/bake-schedule.py --year 2026
-    scripts/bake-schedule.py --feed local.json  # skip the network (tests, CI dry runs)
-    scripts/bake-schedule.py --check            # fetch and report, write nothing
+    scripts/bake-schedule.py                         # auto: feed, else Halfnarp
+    scripts/bake-schedule.py --source fahrplan --year 2026
+    scripts/bake-schedule.py --source halfnarp
+    scripts/bake-schedule.py --feed local.json       # fahrplan JSON, no network
+    scripts/bake-schedule.py --source halfnarp --page page.html --data talks.json
+    scripts/bake-schedule.py --check                 # fetch and report, write nothing
 
 Exit codes: 0 baked or nothing to do, 1 a real failure (bad feed, unreachable host that
 is not a 404), 2 bad usage.
@@ -52,48 +69,63 @@ def fetch(url: str, timeout: float = 30.0):
         return None, f"{type(e).__name__}: {e}"
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--year", type=int, default=None,
-                    help=f"congress year (default: ${'CONGRESS_YEAR'} or {DEFAULT_YEAR})")
-    ap.add_argument("--feed", help="read the feed from a file instead of the network")
-    ap.add_argument("-o", "--out", default=str(OUT), help="the .c file to write")
-    ap.add_argument("--check", action="store_true",
-                    help="fetch and report what would change; write nothing")
-    args = ap.parse_args(argv)
-
-    sys.path.insert(0, str(BRIDGE))
-    from fahrplan_bridge import schedule as S  # noqa: E402  (path is set above)
-    from fahrplan_bridge import wire           # noqa: E402
-
-    import os
-    year = args.year or int(os.environ.get("CONGRESS_YEAR") or DEFAULT_YEAR)
-    url = S.schedule_url(year)
-
+def _from_fahrplan(args, S):
+    """(Schedule, label) or (None, reason). `reason` is 'HTTP 404' when not published."""
     if args.feed:
-        payload = json.loads(Path(args.feed).read_text(encoding="utf-8"))
-        print(f"bake-schedule: feed from {args.feed}")
+        print(f"bake-schedule: fahrplan feed from {args.feed}")
+        try:
+            payload = json.loads(Path(args.feed).read_text(encoding="utf-8"))
+            return S.parse_schedule(payload), args.feed
+        except Exception as e:  # noqa: BLE001
+            return None, f"the feed is not a schedule we understand: {e}"
+
+    url = S.schedule_url(args.year)
+    print(f"bake-schedule: fetching {url}")
+    raw, why = fetch(url)
+    if raw is None:
+        return None, why
+    try:
+        return S.parse_schedule(json.loads(raw)), url
+    except Exception as e:  # noqa: BLE001
+        return None, f"the feed is not a schedule we understand: {e}"
+
+
+def _from_halfnarp(args, halfnarp):
+    """(Schedule, label) or (None, reason).
+
+    The talks come from the JSON the page itself loads; the track-id legend comes from
+    the page. Both are documented in bridge/fahrplan_bridge/halfnarp.py.
+    """
+    if args.page:
+        page, page_label = Path(args.page).read_bytes(), args.page
     else:
-        print(f"bake-schedule: fetching {url}")
-        raw, why = fetch(url)
-        if raw is None:
-            if why == "HTTP 404":
-                # The congress has not published yet. Normal; keep what is committed.
-                print(f"  not published yet ({why}) - keeping the committed programme")
-                return 0
-            print(f"  could not fetch: {why}", file=sys.stderr)
-            return 1
-        payload = json.loads(raw)
+        page_label = halfnarp.HALFNARP_PAGE_URL
+        print(f"bake-schedule: fetching {page_label}")
+        try:
+            page = halfnarp.fetch(page_label)
+        except halfnarp.HalfnarpError as e:
+            return None, str(e)
+
+    if args.data:
+        data, label = Path(args.data).read_bytes(), args.data
+    else:
+        label = halfnarp.HALFNARP_DATA_URL
+        print(f"bake-schedule: fetching {label}")
+        try:
+            data = halfnarp.fetch(label)
+        except halfnarp.HalfnarpError as e:
+            return None, str(e)
 
     try:
-        programme = S.parse_schedule(payload)
+        return halfnarp.parse_halfnarp(data, halfnarp.parse_tracks(page)), label
     except Exception as e:  # noqa: BLE001
-        print(f"  the feed is not a schedule we understand: {e}", file=sys.stderr)
-        return 1
+        return None, f"the Halfnarp payload is not one we understand: {e}"
 
+
+def _bake(programme, label, args, wire) -> int:
+    """Emit the programme and hand it to embed-schedule.py. Returns an exit code."""
     text = wire.emit(programme)
-    print(f"  {programme.talk_count if hasattr(programme, 'talk_count') else len(programme.talks)}"
-          f" talks, {len(text)} bytes of wire text")
+    print(f"  {len(programme.talks)} talks, {len(text)} bytes of wire text")
 
     if args.check:
         print("  --check: nothing written")
@@ -106,11 +138,60 @@ def main(argv=None) -> int:
     tmp.write_text(text, encoding="utf-8")
     try:
         rc = subprocess.call([sys.executable, str(ROOT / "scripts" / "embed-schedule.py"),
-                              str(tmp), "-o", args.out,
-                              "--source", url if not args.feed else args.feed])
+                              str(tmp), "-o", args.out, "--source", label])
     finally:
         tmp.unlink(missing_ok=True)
     return rc
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--source", choices=("auto", "fahrplan", "halfnarp"), default="auto",
+                    help="which programme to bake (default: auto = feed, else Halfnarp)")
+    ap.add_argument("--year", type=int, default=None,
+                    help=f"congress year (default: ${'CONGRESS_YEAR'} or {DEFAULT_YEAR})")
+    ap.add_argument("--feed", help="read the Fahrplan feed from a file instead of the network")
+    ap.add_argument("--data", help="read the Halfnarp payload from a file instead of the network")
+    ap.add_argument("--page", help="read the Halfnarp page (track legend) from a file")
+    ap.add_argument("-o", "--out", default=str(OUT), help="the .c file to write")
+    ap.add_argument("--check", action="store_true",
+                    help="fetch and report what would change; write nothing")
+    args = ap.parse_args(argv)
+
+    sys.path.insert(0, str(BRIDGE))
+    from fahrplan_bridge import halfnarp          # noqa: E402  (path is set above)
+    from fahrplan_bridge import schedule as S     # noqa: E402
+    from fahrplan_bridge import wire              # noqa: E402
+
+    import os
+    args.year = args.year or int(os.environ.get("CONGRESS_YEAR") or DEFAULT_YEAR)
+
+    fahrplan_why = None
+    if args.source in ("auto", "fahrplan"):
+        programme, label = _from_fahrplan(args, S)
+        if programme is not None:
+            return _bake(programme, label, args, wire)
+        fahrplan_why = label
+        if args.source == "fahrplan":
+            if fahrplan_why == "HTTP 404":
+                # The congress has not published yet. Normal; keep what is committed.
+                print("  not published yet (HTTP 404) - keeping the committed programme")
+                return 0
+            print(f"  could not fetch: {fahrplan_why}", file=sys.stderr)
+            return 1
+        print(f"  fahrplan not available ({fahrplan_why}) - trying Halfnarp")
+
+    programme, label = _from_halfnarp(args, halfnarp)
+    if programme is not None:
+        return _bake(programme, label, args, wire)
+
+    if args.source == "auto" and fahrplan_why == "HTTP 404":
+        # Nothing is published anywhere. Keep the committed programme rather than fail.
+        print(f"  nothing published (fahrplan 404, halfnarp: {label}) - "
+              f"keeping the committed programme")
+        return 0
+    print(f"  could not read the Halfnarp programme: {label}", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

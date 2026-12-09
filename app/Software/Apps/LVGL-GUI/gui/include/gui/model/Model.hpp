@@ -62,6 +62,20 @@ public:
     const fahrplan::Message::Detail& detail() const { return mDetail; }
     bool haveDetail() const { return mHaveDetail; }
 
+    /// The identity of the talk the last Detail described - what the detail screen NAMES a
+    /// save by. It is not on the Detail message (that message renders one talk and must fit
+    /// the pool), so the service sends it alongside as a DetailId and this keeps the latest.
+    /// `detailGuidTalkIdx()` is the talk that guid is for, so a screen showing a different
+    /// talk can tell an answer to a question it is no longer asking.
+    const fahrplan::Guid& detailGuid() const { return mDetailGuid; }
+    uint16_t detailGuidTalkIdx() const { return mDetailGuidTalkIdx; }
+
+    /// The pending migration offer. `present` is false when there is nothing to ask about
+    /// (no title-keyed saves, no guid-bearing programme, or the question is answered).
+    bool    migrationPresent() const { return mOfferPresent; }
+    uint8_t migrationMatched() const { return mOfferMatched; }
+    uint8_t migrationUnmatched() const { return mOfferUnmatched; }
+
     /**
      * @brief The schedule's tracks, for the filter picker.
      *
@@ -115,14 +129,20 @@ public:
     /// Filter the schedule to one track, or kAllTracks for no filter.
     void setTrack(uint8_t track);
 
-    /// Save a talk to the wearer's day, or take it out of it. Named by the talk's index
-    /// in the SCHEDULE (Detail::talkIdx), not by its place in the list: opening a talk,
-    /// backing out and opening another moves the list but never the talk, and a save has
-    /// to name the talk.
-    void setSaved(uint16_t talkIdx, bool on);
+    /// Save a talk to the wearer's day, or take it out of it. Named by the talk's GUID
+    /// (Model::detailGuid(), sent alongside the Detail rather than on it), not by its place
+    /// in the schedule: a programme position moves when a talk is added or dropped, so a
+    /// place-keyed save would come to mean a different talk after a revision. The guid is
+    /// the talk's identity and does not move.
+    void setSaved(const fahrplan::Guid& guid, bool on);
 
     /// Which set the list walks: the programme, or the wearer's own saved talks.
     void setListMode(uint8_t mode);
+
+    /// Answer the migration offer. Accept (1) has the service rewrite the matched
+    /// title-keyed saves as guids; decline (0) keeps them exactly as they were.
+    void acceptMigration();
+    void declineMigration();
 
     /// The mode the GUI last ASKED for. A request echo rather than a second copy of the
     /// state: the service owns the mode and every page it sends states the one it was
@@ -151,6 +171,16 @@ private:
     fahrplan::Message::Status   mStatus {};
     fahrplan::Message::Detail   mDetail {};
     bool                        mHaveDetail = false;
+
+    /// The identity of the talk the last Detail described. See detailGuid().
+    fahrplan::Guid mDetailGuid {};
+    uint16_t       mDetailGuidTalkIdx = fahrplan::Message::kNotInSequence;
+
+    // The last migration offer the service sent. Copied out of the message, which is
+    // released as soon as the handler returns.
+    bool    mOfferPresent   = false;
+    uint8_t mOfferMatched   = 0;
+    uint8_t mOfferUnmatched = 0;
 
     // The track table, accumulated from the pages the service pushes. Fixed size, and
     // copied out of each message, because a message is released the moment the handler

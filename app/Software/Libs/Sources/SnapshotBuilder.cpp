@@ -73,10 +73,14 @@ bool passesFilter(const fahrplan::Talk& t, int room, int track) {
 // wearer's own selection; narrowing it by a filter they set on the programme would show
 // them an empty day and no reason why.
 bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int room, int track,
-                std::size_t idx, bool savedMode)
+                bool savedMode)
 {
     if (savedMode) {
-        return ui.isSaved(static_cast<int>(idx));
+        // A saved talk is keyed on its IDENTITY when it has one, and on its normalised
+        // TITLE when it does not (a Halfnarp talk has no guid). Never on its position.
+        // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
+        // cannot disagree about whether a row is marked.
+        return ui.isSavedTalk(t.guid, t.title);
     }
     return passesFilter(t, room, track);
 }
@@ -180,7 +184,7 @@ void buildListPage(const Schedule& s,
 
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved)) continue;
 
         if (matched >= first && filled < kListPageItems) {
             ListPage::Item& it = out.items[filled];
@@ -192,8 +196,10 @@ void buildListPage(const Schedule& s,
             // The saved mark travels with every row, in both modes: it costs nothing (the
             // byte was already there for per-talk flags) and it lets the whole-programme
             // list show WHICH of the talks in front of the wearer are already in their
-            // day, without a second round trip per row.
-            it.flags      = ui.isSaved(i) ? static_cast<uint8_t>(ITEM_SAVED) : 0;
+            // day, without a second round trip per row. A talk is marked by its guid when
+            // it has one, else by its normalised title.
+            it.flags      = ui.isSavedTalk(t.guid, t.title)
+                                ? static_cast<uint8_t>(ITEM_SAVED) : 0;
             copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
             // The GUI cannot derive it from the epoch - formatting a local time needs
@@ -253,7 +259,7 @@ int talkIndexAt(const Schedule& s,
     uint16_t matched = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved)) continue;
         if (matched == filteredIndex) {
             return i;
         }
@@ -278,7 +284,7 @@ int filteredIndexOf(const Schedule& s,
     uint16_t matched = 0;
     for (int i = 0; i <= talkIdx; ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, static_cast<std::size_t>(i), saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved)) continue;
         if (i == talkIdx) {
             return static_cast<int>(matched);
         }
@@ -348,7 +354,8 @@ bool buildDetailAt(const Schedule& s,
     out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
     // The saved mark, so the screen that can change it can also draw it. Read from the
     // same set the list pages over, so the row and the screen it opens cannot disagree.
-    if (ui.isSaved(talkIdx)) {
+    // Keyed by the talk's identity when it has one, else by its normalised title.
+    if (ui.isSavedTalk(t.guid, t.title)) {
         out.flags |= ITEM_SAVED;
     }
     return true;

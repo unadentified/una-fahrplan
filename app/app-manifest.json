@@ -1,23 +1,23 @@
 {
-  "manifest_version": 1,
-  "type": [
-    "utility"
-  ],
-  "name": "40C3 Fahrplan",
-  "icon": "icon.png",
-  "binary": "40C3_Fahrplan_1.0.1.uapp",
-  "appVersion": "1.0.1",
-  "minKernelVersion": "1.4.0",
-  "requiredHardware": [],
-  "description": "The congress programme on your wrist: the talks of the day, filtered by track or room, with the speakers behind each one.",
-  "stravaExport": false,
-  "id": "390AAE237CD87A65",
-  "supportsLaps": false,
-  "supportsDistance": false,
-  "supportsTrack": false,
-  "supportsHeartbeat": false,
-  "supportsElevation": false,
-  "supportsStep": false,
-  "supportsSpeed": "none",
-  "customMeasures": []
+    "manifest_version": 1,
+    "type": [
+        "utility"
+    ],
+    "name": "40C3 Fahrplan",
+    "icon": "icon.png",
+    "binary": "40C3_Fahrplan_1.0.3.uapp",
+    "appVersion": "1.0.3",
+    "minKernelVersion": "1.4.0",
+    "requiredHardware": [],
+    "description": "The congress programme on your wrist: the talks of the day, filtered by track or room, with the speakers behind each one.",
+    "stravaExport": false,
+    "id": "390AAE237CD87A65",
+    "supportsLaps": false,
+    "supportsDistance": false,
+    "supportsTrack": false,
+    "supportsHeartbeat": false,
+    "supportsElevation": false,
+    "supportsStep": false,
+    "supportsSpeed": "none",
+    "customMeasures": []
 }

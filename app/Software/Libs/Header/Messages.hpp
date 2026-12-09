@@ -15,6 +15,7 @@
 
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
+#include "Guid.hpp"
 #include "Limits.hpp"
 
 #pragma pack(push, 4)
@@ -33,6 +34,7 @@ constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one 
 constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the track list
 constexpr SDK::MessageType::Type SET_SAVED       = 0x00000009;  // mark a talk saved (or unsave it)
 constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the list walks
+constexpr SDK::MessageType::Type SET_MIGRATION  = 0x0000000B;  // answer the migration offer
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -40,6 +42,8 @@ constexpr SDK::MessageType::Type LIST_PAGE = 0x00000011;
 constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for the error line
 constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full title
 constexpr SDK::MessageType::Type TRACKS    = 0x00000014;  // a page of track names
+constexpr SDK::MessageType::Type DETAIL_IDENTITY = 0x00000015;  // the guid of the last Detail's talk
+constexpr SDK::MessageType::Type MIGRATION_OFFER = 0x00000016;  // offer to carry title saves to guids
 
 // --- Enums ---
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
@@ -144,15 +148,27 @@ constexpr uint8_t kDetailTitleChars = 64;
 /// The Detail's speaker field: a talk's speakers as the bridge joins them
 /// ("Constanze Kurz, Linus Neumann"), or empty when it sent none.
 ///
-/// 40, and that number is the POOL's rather than a preference. The Detail measures 172 of
-/// its 216-byte ceiling with the day and the track already in it, so 44 bytes are left and
-/// this field takes 40 of them. The wire's own PERSON record allows 64 characters, so a
-/// talk with three long names arrives longer than it fits here - and is CUT VISIBLY, with
-/// the trailing dots copyTruncMarked writes on a title, because a credit that silently
-/// loses its third speaker is the one failure this line must not have. In the repo's own
-/// 38C3 fixture a display name runs 10-30 characters, so the normal case (137 of 141 talks
-/// name two or more speakers) fits whole.
+/// 40, and that number is the POOL's rather than a preference: the Detail carries ONE
+/// talk, so there is room for a credit the list page has none for. The wire's own PERSON
+/// record allows 64 characters, so a talk with three long names arrives longer than it
+/// fits here - and is CUT VISIBLY, with the trailing dots copyTruncMarked writes on a
+/// title, because a credit that silently loses its third speaker is the one failure this
+/// line must not have. In the repo's own 38C3 fixture a display name runs 10-30 characters,
+/// so the normal case (137 of 141 talks name two or more speakers) fits whole. When the
+/// Detail gained the talk's 16-byte identity, the room for it came out of the track field
+/// below, NOT this one - a credit is the last thing to shrink.
 constexpr uint8_t kSpeakerNamesChars = 40;
+
+/// The Detail's track field: the talk's track, WHOLE.
+///
+/// kTrackNameMax (32) is the wire's ceiling for a track name, set by the parser, and this
+/// field holds all of it. It was briefly 21 characters - the room the talk's 16-byte guid
+/// was given when the Detail carried it - but the identity does NOT belong on the message
+/// that RENDERS the detail. That message needs one thing about the saved set: whether the
+/// talk IS saved, a bool (the flags byte below already carries it). The guid belongs on the
+/// message that NAMES the talk, which is SetSaved. So the guid left this message, the track
+/// field is whole again, and the room the track needs is what the pool actually had.
+constexpr uint8_t kDetailTrackChars = kTrackNameMax;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
@@ -181,22 +197,21 @@ static_assert(sizeof(SetTrack) <= 216, "SetTrack exceeds the message pool");
 
 // GUI -> Service: mark one talk saved, or unmark it.
 //
-// Identified by its index in the SCHEDULE (its position in the file), not by its
-// position in the list the wearer is looking at. The list's numbering depends on the
-// filters and on the mode, so it moves - and it moves precisely when the wearer unsaves
-// the talk they are looking at, which would make the reply describe a different talk.
-// The schedule's own numbering is the talk's identity, and the Detail message carries it
-// back for exactly this echo.
+// Identified by its GUID, not by its index in the schedule. A schedule position is not
+// an identity: the feed is revised, and a talk that is dropped or moved shifts every
+// later position, so an index-keyed save would silently come to name a different talk.
+// The guid is derived from the talk itself (a UUID v5), so it survives a revision - which
+// is the whole reason the saved set is keyed by identity and not by place.
 //
 // The desired STATE travels, not a "toggle": a message delivered twice then sets the
 // same value twice, where a toggle would undo itself.
 struct SetSaved : public SDK::MessageBase {
-    uint16_t talkIdx;
-    uint8_t  on;
+    Guid    guid;
+    uint8_t on;
 
-    SetSaved() : SDK::MessageBase(SET_SAVED), talkIdx(0), on(0) {}
-    SetSaved(uint16_t idx, uint8_t state)
-        : SDK::MessageBase(SET_SAVED), talkIdx(idx), on(state) {}
+    SetSaved() : SDK::MessageBase(SET_SAVED), guid(), on(0) {}
+    SetSaved(const Guid& g, uint8_t state)
+        : SDK::MessageBase(SET_SAVED), guid(g), on(state) {}
 };
 static_assert(sizeof(SetSaved) <= 216, "SetSaved exceeds the message pool");
 
@@ -207,6 +222,17 @@ struct SetListMode : public SDK::MessageBase {
     explicit SetListMode(uint8_t m) : SDK::MessageBase(SET_LIST_MODE), mode(m) {}
 };
 static_assert(sizeof(SetListMode) <= 216, "SetListMode exceeds the message pool");
+
+// GUI -> Service: the wearer's answer to the migration offer. `accept` 1 rewrites the
+// matched title-keyed saves as guid-keyed ones and drops their title keys; 0 leaves them
+// exactly as they were. The act is the wearer's own - nothing migrates without this
+// message, which is the whole point of OFFERING rather than applying.
+struct SetMigration : public SDK::MessageBase {
+    uint8_t accept;
+
+    explicit SetMigration(uint8_t a) : SDK::MessageBase(SET_MIGRATION), accept(a) {}
+};
+static_assert(sizeof(SetMigration) <= 216, "SetMigration exceeds the message pool");
 
 struct RequestList : public SDK::MessageBase {
     uint16_t first;  // index of the first talk to include
@@ -320,14 +346,21 @@ static_assert(sizeof(ListPage) <= 216, "ListPage exceeds the message pool");
 struct Detail : public SDK::MessageBase {
     uint32_t rev;
     uint16_t index;    // filtered index this describes, so a stale reply is recognisable
-    // The talk's index in the SCHEDULE - its identity, where `index` above is only its
-    // current place in the list. The detail screen is where a talk is saved, and a save
-    // has to name the talk in a numbering that does not move when the saved set changes;
-    // this is that numbering, echoed straight back in SetSaved.
+    // The talk's index in the SCHEDULE - its place in THIS programme, where `index`
+    // above is only its current place in the list. Kept for the list/detail agreement
+    // and for the reply-matching a screen does. It is NOT an identity and a save is not
+    // named by it: a later revision moves it. See the flags byte below for the one thing
+    // the screen needs to know about the saved set.
     uint16_t talkIdx;
     uint16_t durMin;
     uint16_t whenMin;
     uint8_t  roomIdx;
+    // Per-talk flags; ITEM_SAVED is set when the talk is in the wearer's day. This is the
+    // single bit about the saved set that RENDERING needs - the screen draws the pill from
+    // it. The talk's IDENTITY (its guid) is deliberately NOT here: a save names the talk by
+    // identity, and identity belongs on the message that names it (SetSaved), not on the
+    // message that draws it. See DetailId, which carries the guid alongside this message so
+    // the screen can still name a save.
     uint8_t  flags;
     // The conference day, 1-based, or 0 when the bridge sent none. The Detail is the screen
     // that claims to show one talk in full, and on a four-day conference "11:30" alone
@@ -338,7 +371,9 @@ struct Detail : public SDK::MessageBase {
     // The track the talk belongs to. It was in the schedule all along and never reached
     // this screen, which is the only one with room to name it: the list row shows a time
     // and a wrapped title, and the track is the same for every row when a filter is on.
-    char     track[kTrackNameMax + 1];
+    // Sized by kDetailTrackChars, which is now the wire's own kTrackNameMax: this field was
+    // cut only to hold the talk's guid, and the guid no longer rides here.
+    char     track[kDetailTrackChars];
     /// Who is speaking, for the screen that credits them. Read from the schedule FILE by
     /// the service (ScheduleStore::speakersFor) rather than parsed into the talk table: a
     /// 40-character name string on each of 400 talks is 16 KB of RAM on a device whose
@@ -356,6 +391,41 @@ struct Detail : public SDK::MessageBase {
     }
 };
 static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");
+
+// Service -> GUI: the identity of the talk the last Detail described.
+//
+// The Detail message RENDERS one talk, and must stay inside the pool, so it no longer
+// carries the 16-byte guid: a saved mark is drawn from its flags byte, which is a bool,
+// and nothing on that screen needs the identity. A save, though, is NAMED by the guid (a
+// schedule place is not an identity - a revision moves it), and the screen is where a save
+// happens. So the guid travels here, on a message whose whole job is to name the talk,
+// arriving with the Detail it belongs to. The screen reads it when the wearer saves, so a
+// stale reply is matched by talkIdx rather than mistaking one talk's guid for another's.
+struct DetailId : public SDK::MessageBase {
+    Guid     guid;
+    uint16_t talkIdx;  // which talk this identity is for; matches the Detail it follows
+
+    DetailId() : SDK::MessageBase(DETAIL_IDENTITY), guid(), talkIdx(0) {}
+    DetailId(const Guid& g, uint16_t idx)
+        : SDK::MessageBase(DETAIL_IDENTITY), guid(g), talkIdx(idx) {}
+};
+static_assert(sizeof(DetailId) <= 216, "DetailId exceeds the message pool");
+
+// Service -> GUI: an OFFER to carry title-keyed saves over to real guids, after a
+// guid-bearing programme has arrived while title-keyed saves existed. `present` is 0 when
+// there is nothing to offer (the screen then stays away). `matched`/`unmatched` are what
+// the wearer is shown, so a save that could NOT be matched is reported rather than
+// silently lost.
+struct MigrationOffer : public SDK::MessageBase {
+    uint32_t rev;
+    uint8_t  present;    // 1 when there is something to ask about
+    uint8_t  matched;    // saves that match a talk which now has a guid
+    uint8_t  unmatched;  // saves that do not
+
+    MigrationOffer()
+        : SDK::MessageBase(MIGRATION_OFFER), rev(0), present(0), matched(0), unmatched(0) {}
+};
+static_assert(sizeof(MigrationOffer) <= 216, "MigrationOffer exceeds the message pool");
 
 // GUI -> Service: describe one talk of the filtered schedule, by its filtered index.
 // The boot-screen mascots, as the settings screen toggles them. The service owns the

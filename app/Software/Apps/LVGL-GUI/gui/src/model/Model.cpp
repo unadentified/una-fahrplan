@@ -55,6 +55,7 @@ void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail&
 {
     dst.rev     = src.rev;
     dst.index   = src.index;
+    dst.talkIdx = src.talkIdx;
     dst.durMin  = src.durMin;
     dst.whenMin = src.whenMin;
     dst.roomIdx = src.roomIdx;
@@ -167,15 +168,29 @@ void Model::setTrack(uint8_t track)
     SDK::send_msg<fahrplan::Message::SetTrack>(mKernel, track);
 }
 
-void Model::setSaved(uint16_t talkIdx, bool on)
+void Model::setSaved(const fahrplan::Guid& guid, bool on)
 {
-    SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, talkIdx, static_cast<uint8_t>(on ? 1 : 0));
+    SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, guid, static_cast<uint8_t>(on ? 1 : 0));
 }
 
 void Model::setListMode(uint8_t mode)
 {
     mListMode = mode;
     SDK::send_msg<fahrplan::Message::SetListMode>(mKernel, mode);
+}
+
+void Model::acceptMigration()
+{
+    // Clear the local copy at once, so returning to Home does not bounce straight back
+    // here while the service's present=0 answer is still in flight.
+    mOfferPresent = false;
+    SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(1));
+}
+
+void Model::declineMigration()
+{
+    mOfferPresent = false;
+    SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(0));
 }
 
 void Model::handleKeyEvent(uint8_t key)
@@ -252,6 +267,17 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             listener->onDetail(mDetail);
         } break;
 
+        case fahrplan::Message::DETAIL_IDENTITY: {
+            auto* msg = static_cast<fahrplan::Message::DetailId*>(message);
+            // The guid the detail screen names a SAVE by, arriving alongside the Detail it
+            // belongs to (the render message does not carry it - see DetailId). Kept with
+            // its talkIdx so the screen can refuse an identity for a talk it is no longer
+            // showing rather than saving the wrong one. No listener callback: the pill is
+            // drawn from the Detail's flags, and the guid is only read when a save happens.
+            mDetailGuid        = msg->guid;
+            mDetailGuidTalkIdx = msg->talkIdx;
+        } break;
+
         case fahrplan::Message::TRACKS: {
             auto* msg = static_cast<fahrplan::Message::Tracks*>(message);
             // Accumulate rather than replace. The table arrives as several pages, each
@@ -273,6 +299,16 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             mStatusRev = msg->rev;
             copyStatus(mStatus, *msg);
             listener->onStatus(mStatus);
+        } break;
+
+        case fahrplan::Message::MIGRATION_OFFER: {
+            auto* msg = static_cast<fahrplan::Message::MigrationOffer*>(message);
+            // Copied out field by field, like every message that outlives its handler: the
+            // screen draws the counts long after this returns.
+            mOfferPresent   = msg->present != 0;
+            mOfferMatched   = msg->matched;
+            mOfferUnmatched = msg->unmatched;
+            listener->onMigrationOffer();
         } break;
 
         default:
