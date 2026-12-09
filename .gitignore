@@ -50,3 +50,8 @@ app/Tests/Host/build*/
 
 # build output - created by CI, not source
 app/OutputLVGL/
+
+# simulator runs and build output - generated, never committed
+dist/
+.sim-*.txt
+.sim-out-*/
