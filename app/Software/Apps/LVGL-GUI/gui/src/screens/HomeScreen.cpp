@@ -54,7 +54,11 @@ constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 // - the two that open a VIEW - and leaves R1/R2 to the press they reward immediately.
 // ASCII only: the 14 px italic face has no U+00B7, so a middle dot rendered as a hollow
 // box - measured on the render, not assumed.
-constexpr int32_t kHintX = 45, kHintY = 200, kHintW = 150;
+//
+// 192, not 200: at 200 the line's bottom corners sit 120 px from the centre and the glass
+// is 119 - the watch showed the descenders cut by the bezel. At 192 the ink ends at 206,
+// where the glass still spans x 38..202.
+constexpr int32_t kHintX = 45, kHintY = 192, kHintW = 150;
 // Named as the BEZEL names them - UP and DOWN - not as the code does. The wearer asked for
 // this directly: "l1, l2 are hard, i dont think anyone really knows what l1, l2 means". A
 // hint placed beside each button is not possible: the buttons sit outside the glass, so a

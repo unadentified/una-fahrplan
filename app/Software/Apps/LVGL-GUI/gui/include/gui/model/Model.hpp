@@ -152,6 +152,14 @@ public:
 
     void handleKeyEvent(uint8_t key);
 
+    /// The list row to return to after a detail view. It lives here because screens are
+    /// created and DESTROYED on every switch (ScreenManager::switchNow deletes the old one),
+    /// so anything remembered by ListScreen itself is gone by the time it comes back.
+    int32_t mListReturn = -1;   ///< row to restore after a detail view
+
+    void rememberListIndex(uint16_t absolute) { mListReturn = static_cast<int32_t>(absolute); }
+    int32_t takeListIndex() { const int32_t v = mListReturn; mListReturn = -1; return v; }
+
 protected:
     // IGuiLifeCycleCallback: the kernel's lifecycle, forwarded by the port.
     void onStart() override;

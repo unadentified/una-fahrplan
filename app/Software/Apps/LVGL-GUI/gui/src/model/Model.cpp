@@ -193,6 +193,8 @@ void Model::declineMigration()
     SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(0));
 }
 
+// Nothing here yet: the stored index is consumed by ListScreen::onShow.
+
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));

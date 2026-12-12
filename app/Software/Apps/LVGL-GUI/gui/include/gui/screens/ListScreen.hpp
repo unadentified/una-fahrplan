@@ -87,6 +87,8 @@ private:
     lv_obj_t* mWheelHost = nullptr;
     uint16_t  mMenuCount = 0;  ///< item count the live menu was constructed with
     int16_t   mWantIndex = 0;  ///< item to land on when the next page arrives
+
+    // (The "where was I" index lives in the Model - this screen is destroyed on switch.)
     SDK::LVGL::Buttons* mButtons = nullptr;
     lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle
     /// The active track filter, named at the TOP of the panel when one is set.

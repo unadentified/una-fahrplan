@@ -226,11 +226,25 @@ void ListScreen::ensureMenu()
     mMenu->setBackground(Palette::kDark);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
+    // NO LEFT RAIL. It counts rows WITHIN the three-row page, so it jumps back to the bottom
+    // at every page flip while the programme has barely moved - the wearer called this "what
+    // makes the paging most confusing". The wheel's centre slot already says which row is
+    // selected, so the rail carried no information the app does not show twice.
+    // `setCount(1)` alone only hides the HANDLE; the rail is an arc between two angles, so it
+    // is collapsed to zero length here (railMin == railMax) and stops being drawn.
+    mMenu->indicator().setCount(1);
+    mMenu->indicator().setConfig({0.0f, 280.0f, 280.0f});
 }
 
 void ListScreen::onShow()
 {
-    if (!mHavePage) {
+    // Coming back from a talk: the screen is new (the old one was deleted), so the page has
+    // to be fetched again anyway - ask for the one that contains the row we left on.
+    const int32_t restore = mModel.takeListIndex();
+    if (restore >= 0) {
+        mWantIndex = static_cast<int16_t>(restore % kMaxItems);
+        mModel.requestList(static_cast<uint16_t>((restore / kMaxItems) * kMaxItems));
+    } else if (!mHavePage) {
         mWantIndex = 0;
         mModel.requestList(0);
     }
@@ -277,7 +291,11 @@ void ListScreen::onKey(uint8_t code)
             // The index passed on is the FILTERED one (mFirst + the wheel's position),
             // because that is the numbering the service pages over and answers with.
             if (mMenu && mItemCount > 0) {
-                mModel.setSelected(static_cast<uint16_t>(mFirst + mMenu->selected()));
+                const uint16_t absolute = static_cast<uint16_t>(mFirst + mMenu->selected());
+                mModel.setSelected(absolute);
+                // Remembered in the MODEL, not here: this screen is deleted the moment the
+                // detail opens, so a member would be gone by the time we come back.
+                mModel.rememberListIndex(absolute);
                 ScreenManager::instance().goTo(ScreenId::Detail);
             }
             break;

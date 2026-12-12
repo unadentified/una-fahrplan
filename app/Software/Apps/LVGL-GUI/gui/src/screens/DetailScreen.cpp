@@ -180,6 +180,12 @@ void DetailScreen::build()
     // where the circle still offers +-89 px.
     mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
+    // ONE line, ellipsized. The default wraps, and "Ethics, Society and Politics" wrapped to
+    // a second line that fell under the bezel - the watch showed "Society and Pol." with its
+    // bottom cut. There is no room for two lines here (182 + 28 > the glass), so the honest
+    // form is a single line that says it is shortened.
+    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(mTrackLabel, 16);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
     // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
