@@ -1,0 +1,7 @@
+# BACK from the filter must land on Home again.
+2500   screenshot 01-home
+3000   click L1
+4200   screenshot 02-filter
+4700   click R2
+6000   screenshot 03-after-back
+7500   exit
