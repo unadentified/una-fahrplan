@@ -203,7 +203,7 @@ jobs:
           ls -la dist/
           python3 -m zipfile -l dist/*.zip
 
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: app-package
           path: dist/*.zip
@@ -223,6 +223,9 @@ jobs:
           # the command fails with "not a git repository" - which is how this job ran red
           # on the first tag it was ever given.
           fetch-depth: 0
+      # v5 and v6 both still declare node20, so this one warning cannot be fixed from here:
+      # the runner forces it onto node24 anyway and the step works. Revisit when a
+      # node24 release of download-artifact exists.
       - uses: actions/download-artifact@v5
         with:
           name: app-package
