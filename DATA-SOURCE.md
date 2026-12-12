@@ -1,7 +1,16 @@
 # DATA-SOURCE.md — the Fahrplan schedule feed
 
-Everything here was verified against the live host on **2026-12-07**. Nothing is
-assumed from memory.
+Everything here was verified against the live host on **2026-12-07**, and the
+correction below on **2026-12-12**. Nothing is assumed from memory.
+
+> **2026-12-12: for 40C3 the export does not exist — the page is the feed.** All three
+> export paths above answer **404** for 2026, as do `/schedule.json`, `/schedule.xml`,
+> `/schedule.ics`, `pretalx.c3voc.de/40c3/...` and `events.ccc.de/.../hub/api/schedule`,
+> while `…/congress/2026/fahrplan/` serves the complete programme (430,849 B, 204 talks,
+> 5 stages, 27–30 Dec). That page is server-rendered: four resource fetches, no data
+> endpoint, no JSON in the DOM. So the rule below ("do not scrape the HTML") holds for a
+> pretalx year and fails for this one - `bridge/fahrplan_bridge/fahrplan_html.py` reads
+> the page, and `bake-schedule.py --source fahrplan-html` selects it.
 
 ## Endpoints
 
@@ -27,7 +36,8 @@ Two things worth knowing:
 
 1. **The old `Fahrplan` path is dead.** `…/congress/<YEAR>/Fahrplan/…` now 301s to
    the lowercase `fahrplan` path, which is a **pretalx** deployment. The
-   `schedule.json` export is the compatible surface; do not scrape the HTML.
+   `schedule.json` export is the compatible surface *when it exists* — it does not for
+   40C3 (see the correction at the top), where the page is all there is.
 2. **The feed appears only once the programme is published.** For 40C3
    (27–30 Dec 2026) it was still absent on 2026-12-07, three weeks out. The client
    must treat "not yet published" as a normal state, not an error.
