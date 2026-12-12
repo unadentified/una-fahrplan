@@ -163,6 +163,16 @@ void Service::run()
                     pushSnapshot(true);
                     break;
 
+                case fahrplan::Message::SET_DAY: {
+                    const uint8_t day = static_cast<fahrplan::Message::SetDay*>(msg)->day;
+                    fahrplan::setDayFilter(day);
+                    LOG_INFO("day filter now %u\n", static_cast<unsigned>(day));
+                    pushSnapshot(true);
+                    pushStatus();
+                    pushTracks();
+                    break;
+                }
+
                 case fahrplan::Message::SET_TRACK:
                     mTrackFilter = static_cast<fahrplan::Message::SetTrack*>(msg)->track;
                     LOG_INFO("track filter now %u\n", static_cast<unsigned>(mTrackFilter));
@@ -510,7 +520,10 @@ void Service::pushStatus()
     const uint8_t code = static_cast<uint8_t>(mLastResult);
 
     // Only on change: a failing sync would otherwise re-send the same error every tick.
-    if (mStatusPushed && code == mLastStatusPushed) {
+    // The DAY is part of "change" - picking a day sends no new error code, so a status
+    // comparing only the result would leave the picker showing the previous day.
+    const uint8_t dayNow = fahrplan::dayFilter();
+    if (mStatusPushed && code == mLastStatusPushed && dayNow == mLastDayPushed) {
         return;
     }
 
@@ -522,12 +535,25 @@ void Service::pushStatus()
     msg->rev    = kStatusRev;
     msg->result = code;
     msg->flags  = mStale ? 1 : 0;
+    // The programme's day count is the highest day any talk carries (0-based in Talk::day,
+    // shown 1-based). Derived rather than stored: a congress with two days then shows two.
+    uint8_t days = 0;
+    const auto& sched = mStore.schedule();
+    for (int i = 0; i < sched.talkCount(); ++i) {
+        const uint8_t d = sched.talk(i).day;
+        if (d > days) {
+            days = d;
+        }
+    }
+    msg->dayCount  = days;
+    msg->dayFilter = dayNow;
     std::snprintf(msg->text, sizeof msg->text, "%s", mStore.lastError());
 
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
 
     mLastStatusPushed = code;
+    mLastDayPushed    = dayNow;
     mStatusPushed = true;
 }
 

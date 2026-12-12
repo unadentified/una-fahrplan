@@ -140,6 +140,7 @@ private:
 
     // Last status pushed, so an unchanged error is not re-sent every tick.
     uint8_t mLastStatusPushed;
+    uint8_t mLastDayPushed = fahrplan::Message::kAllDays;   ///< day the last Status described
     bool mStatusPushed;
 
     // The migration offer, once the wearer has answered it this session. Session-only:

@@ -26,6 +26,17 @@ target_include_directories(uisettings_test PRIVATE
     $ENV{UNA_SDK}/Libs/Header
     $ENV{UNA_SDK}/Tests/Host/support)
 
+add_executable(dayfilter_test dayfilter_test.cpp
+    ${LIBS_SOURCES}/Schedule.cpp
+    ${LIBS_SOURCES}/NowNext.cpp
+    ${LIBS_SOURCES}/SnapshotBuilder.cpp
+    ${LIBS_SOURCES}/UiSettings.cpp
+    ${LIBS_SOURCES}/SavedTitle.cpp
+    ${LIBS_SOURCES}/Guid.cpp)
+target_include_directories(dayfilter_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+    $ENV{UNA_SDK}/Libs/Header)
+
 add_executable(titlesplit_test titlesplit_test.cpp ${LIBS_SOURCES}/TitleSplit.cpp)
 target_include_directories(titlesplit_test PRIVATE ${TEST_INCLUDE_DIRS})
 

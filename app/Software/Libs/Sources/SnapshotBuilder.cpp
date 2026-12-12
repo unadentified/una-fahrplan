@@ -57,9 +57,22 @@ int toTrackIndex(uint8_t trackFilter) {
 // "any". The three builders share it so a talk admitted by the list is admitted by the
 // detail: buildDetail indexes the FILTERED sequence, and if the two disagreed a row
 // would open the wrong talk.
+// The day filter is a property of the VIEW rather than of a call: every builder in this file
+// filters the same programme under the same three axes, and threading a fourth parameter
+// through eight signatures would touch every test for no gain. One variable, one setter, and
+// the service changes it when the wearer picks a day.
+namespace {
+uint8_t gDayFilter = fahrplan::Message::kAllDays;
+}
+
 bool passesFilter(const fahrplan::Talk& t, int room, int track) {
     if (room  >= 0 && t.roomIdx  != room)  return false;
     if (track >= 0 && t.trackIdx != track) return false;
+    // Talk::day is 1-based as the feed sent it (see Schedule.hpp), so it compares DIRECTLY
+    // with the filter. An earlier version added one, which made "Day 3" show Day 2's talks.
+    if (gDayFilter != fahrplan::Message::kAllDays && t.day != gDayFilter) {
+        return false;
+    }
     return true;
 }
 
@@ -88,6 +101,19 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
 bool savedModeOf(uint8_t mode) { return mode == fahrplan::Message::kListModeSaved; }
 
 }  // namespace
+
+// Outside the anonymous namespace on purpose: this is the day axis' public surface. Inside it
+// the two functions would have internal linkage and the service's call would not link - which
+// is how this was caught.
+void setDayFilter(uint8_t day)
+{
+    gDayFilter = day;
+}
+
+uint8_t dayFilter()
+{
+    return gDayFilter;
+}
 
 void buildSnapshot(const Schedule& s,
                    int64_t nowEpoch,

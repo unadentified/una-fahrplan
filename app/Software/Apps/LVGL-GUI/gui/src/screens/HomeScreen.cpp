@@ -219,10 +219,12 @@ void HomeScreen::onKey(uint8_t code)
             ScreenManager::instance().goTo(ScreenId::List);
             break;
         case Btn::L1:
-            // L1 is "act" on the left: the app's own preferences. On a watch this is
-            // where a setting is expected to be, and it keeps the alternative - a
-            // hidden chord - from being the only way to turn the mascots off.
-            ScreenManager::instance().goTo(ScreenId::Settings);
+            // L1 opens the PROGRAMME FILTER - what the legend under the countdown promises
+            // and what the wearer asked for ("switch through categories and days"). It used
+            // to open Settings, which is why the hint was a lie: nothing on this screen led
+            // to a filter. Settings moved to the filter screen's last row, where it is still
+            // one press away and no longer invisible.
+            ScreenManager::instance().goTo(ScreenId::Filter);
             break;
         case Btn::R2:
             mModel.exitApp();

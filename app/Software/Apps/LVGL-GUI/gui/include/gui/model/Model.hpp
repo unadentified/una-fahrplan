@@ -129,6 +129,12 @@ public:
     /// Filter the schedule to one track, or kAllTracks for no filter.
     void setTrack(uint8_t track);
 
+    /// The day axis, as the service reports it: how many days the programme has, and which
+    /// one is in force (kAllDays for none). The picker cannot invent either.
+    uint8_t dayCount() const { return mStatus.dayCount; }
+    uint8_t activeDay() const { return mStatus.dayFilter; }
+    void setDay(uint8_t day);
+
     /// Save a talk to the wearer's day, or take it out of it. Named by the talk's GUID
     /// (Model::detailGuid(), sent alongside the Detail rather than on it), not by its place
     /// in the schedule: a programme position moves when a talk is added or dropped, so a

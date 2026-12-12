@@ -36,6 +36,7 @@ constexpr SDK::MessageType::Type SET_SAVED       = 0x00000009;  // mark a talk s
 constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the list walks
 constexpr SDK::MessageType::Type SET_MIGRATION  = 0x0000000B;  // answer the migration offer
 constexpr SDK::MessageType::Type USER_ACTIVE    = 0x0000000C;  // a button was pressed
+constexpr SDK::MessageType::Type SET_DAY        = 0x0000000D;  // filter to one congress day
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -53,6 +54,9 @@ constexpr uint8_t kAllRooms = 255;
 // The track sentinel. Its own constant rather than reusing kAllRooms: the two filters
 // are independent, and one name for both invites a caller to set the wrong one.
 constexpr uint8_t kAllTracks = 255;
+// The day filter is 1-based (Day 1..N) so the value can be shown as-is, with its own
+// sentinel rather than 0 - a zero would read as "no day" and silently empty the list.
+constexpr uint8_t kAllDays = 255;
 
 // --- The list's view mode: which SET of talks the list walks ---
 //
@@ -195,6 +199,12 @@ struct SetRoom : public SDK::MessageBase {
     explicit SetRoom(uint8_t r) : SDK::MessageBase(SET_ROOM), room(r) {}
 };
 static_assert(sizeof(SetRoom) <= 216, "SetRoom exceeds the message pool");
+
+struct SetDay : public SDK::MessageBase {
+    uint8_t day;  // kAllDays for no filter, else 1..N
+    SetDay() : SDK::MessageBase(SET_DAY), day(kAllDays) {}
+    explicit SetDay(uint8_t d) : SDK::MessageBase(SET_DAY), day(d) {}
+};
 
 struct SetTrack : public SDK::MessageBase {
     uint8_t track;  // kAllTracks for no filter
@@ -459,9 +469,15 @@ struct Status : public SDK::MessageBase {
     uint32_t rev;
     uint8_t  result;  // fahrplan::LoadResult
     uint8_t  flags;
+    /// The day axis: how many days the programme has, and which one is in force
+    /// (kAllDays for none). The picker cannot invent either, and a hardcoded 4 would be a
+    /// silent lie for a two-day or five-day congress.
+    uint8_t  dayCount;
+    uint8_t  dayFilter;
     char     text[64];
 
-    Status() : SDK::MessageBase(STATUS), rev(0), result(0), flags(0) { text[0] = '\0'; }
+    Status() : SDK::MessageBase(STATUS), rev(0), result(0), flags(0),
+               dayCount(0), dayFilter(kAllDays) { text[0] = '\0'; }
 };
 static_assert(sizeof(Status) <= 216, "Status exceeds the message pool");
 
