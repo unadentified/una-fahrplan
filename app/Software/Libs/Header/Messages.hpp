@@ -126,7 +126,15 @@ enum SnapshotFlags : uint8_t {
 // the simulator"). Raising the cap on simulator evidence alone would be shipping an
 // unverified claim on a device nobody here can test, so it stays at 216 until someone can
 // check it on hardware. The 312 below is the 64-bit figure for 5 items.
-constexpr uint8_t kListPageItems = 3;
+// 2 rows, not 3 - and the rows are the reason. The wearer looked at a row that said "The big
+// lobby hack? EU Digital Omnib..." with nothing else on it and asked why the title is not
+// shown whole when the space is free. The arithmetic that decides: an item costs
+// (8 + title + 2) rounded to 4 and the page header is ~44, so at 216 bytes
+//   3 items -> title <= 47 characters (a 40C3 title runs to 74, so it was cut)
+//   2 items -> title <= 81 characters (covers the programme, longest is 74)
+// Two readable rows beat three that each halve a title; the list scrolls, the titles do not
+// come back.
+constexpr uint8_t kListPageItems = 2;   // two full titles per page - see below
 constexpr uint8_t kTitleChars    = 40;
 constexpr uint8_t kRoomChars     = 16;   // "distribute" fits; the 40C3 stages are one word
 // A page item carries only enough of a title to RECOGNISE a talk. Bounded by the pool
@@ -138,7 +146,11 @@ constexpr uint8_t kRoomChars     = 16;   // "distribute" fits; the 40C3 stages a
 // page; at 5 it did not, which is why this was once 22. If you raise kListPageItems, this
 // must come down again - the two are one decision, and the static_assert below is what
 // will tell you.
-constexpr uint8_t kItemTitleChars = 40;
+// 70: the row is the whole page - two of them, not three - and the wearer asked why a row
+// that had the screen to itself still said "The big lobby hack? EU Digital Omnib...". The
+// arithmetic: item = (8 + title + 2) rounded to 4, header ~44, so 2 x (10 + 76) + 44 = 216
+// exactly. 70 holds every title in the programme but the one 74-character outlier.
+constexpr uint8_t kItemTitleChars = 70;
 
 /// The Detail's title field. Bigger than kTitleChars because there is room: the Detail
 /// message is one talk, not a page of them, and it measured 148 of its 216-byte ceiling

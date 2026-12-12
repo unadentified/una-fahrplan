@@ -1,0 +1,5 @@
+# Select the Ethics track: the chosen row is the only one allowed two lines.
+2500   click L1
+3800   click L2
+4600   screenshot 01-ethics
+6200   exit

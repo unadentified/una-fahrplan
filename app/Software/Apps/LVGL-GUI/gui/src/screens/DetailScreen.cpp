@@ -63,7 +63,7 @@ constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
-constexpr lv_coord_t kTrackY = 186;   // one word at the very bottom; the middle gets the lines
+constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -192,18 +192,19 @@ void DetailScreen::build()
     // Three 16 px lines at the default spacing need ~59 px and only 54 are free above the
     // room row, so the third line was clipped to "t..." while the words were perfectly
     // placeable. Tighten the leading instead of pushing the layout down: 3 x 16 - 2 x 4 = 40.
-    // Four 12 px lines fit where three 19 px ones did not: 116 + 4 x 12 = 164, above the room
-    // row at 170. Three lines were not enough for this title's tail -> LVGL appended "t..."
-    // to a line that had room for the whole word.
-    lv_obj_set_style_text_line_space(mTitleRest, -4, 0);
-    lv_obj_set_height(mTitleRest, 64);
+    // NORMAL leading, three lines. The -4 that squeezed four lines in also closed the gap
+    // between them until "EU Digital Omnibus" and "targeting GDPR" looked stacked - the
+    // wearer's report. Three lines at the font's own spacing read properly; a title that
+    // needs a fourth is ellipsised rather than crammed.
+    lv_obj_set_style_text_line_space(mTitleRest, 0, 0);
+    lv_obj_set_height(mTitleRest, 60);
     mFit.init(mRoot, &jersey10_24);
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(170, 14)) / 2, 170,
-                             lineWidthAt(170, 14),
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(178, 14)) / 2, 178,
+                             lineWidthAt(178, 14),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 

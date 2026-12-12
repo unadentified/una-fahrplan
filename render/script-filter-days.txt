@@ -1,0 +1,14 @@
+# The filter picker: tracks first, then the day axis.
+2500   screenshot 01-home
+3000   click L1
+4500   screenshot 02-filter-top
+5000   click L2
+5400   click L2
+5800   click L2
+6200   click L2
+6600   click L2
+7000   click L2
+7400   click L2
+7800   click L2
+8200   screenshot 03-filter-days
+9500   exit

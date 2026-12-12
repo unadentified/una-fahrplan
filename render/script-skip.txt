@@ -1,0 +1,15 @@
+# Six L2 presses from the top of the list, one frame each: does a talk go missing?
+2500   screenshot 00-top
+3000   click R1
+4200   screenshot 01
+4600   click L2
+5200   screenshot 02
+5600   click L2
+6200   screenshot 03
+6600   click L2
+7200   screenshot 04
+7600   click L2
+8200   screenshot 05
+8600   click L2
+9200   screenshot 06
+10500  exit
