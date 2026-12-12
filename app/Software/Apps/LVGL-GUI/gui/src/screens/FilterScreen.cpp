@@ -95,8 +95,24 @@ uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the wearer cannot back out of by scrolling.
-    const int rows = 1 + mModel.trackCount();
+    const int rows = 1 + mModel.trackCount() + 1 + mModel.dayCount() + 1;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
+}
+
+uint16_t FilterScreen::dayBase() const
+{
+    // Where the day rows start: right after "All tracks" and the track rows. Computed, not
+    // fixed, because the track table can be short or absent before the first push.
+    return static_cast<uint16_t>(1 + mModel.trackCount());
+}
+
+uint8_t FilterScreen::dayForRow(uint16_t row) const
+{
+    const uint16_t base = dayBase();
+    if (row <= base) {
+        return fahrplan::Message::kAllDays;     // the "All days" row
+    }
+    return static_cast<uint8_t>(row - base);
 }
 
 uint8_t FilterScreen::filterForRow(uint16_t row) const
@@ -168,10 +184,18 @@ void FilterScreen::rebuild()
     // once the cursor moved off the active row, nothing on screen said what was set.
     {
         char head[48];
+        char trackPart[24];
         if (!mModel.haveTracks() || active == fahrplan::Message::kAllTracks) {
-            std::snprintf(head, sizeof head, "%s", kAllText);
+            std::snprintf(trackPart, sizeof trackPart, "All tracks");
         } else {
-            fitName(head, sizeof head, mModel.trackName(active), 16);
+            fitName(trackPart, sizeof trackPart, mModel.trackName(active), 12);
+        }
+        const uint8_t day = mModel.activeDay();
+        if (day == fahrplan::Message::kAllDays) {
+            std::snprintf(head, sizeof head, "%s", trackPart);
+        } else {
+            std::snprintf(head, sizeof head, "%s D%u", trackPart,
+                          static_cast<unsigned>(day));
         }
         lv_label_set_text(mTitle, head);
     }
@@ -193,8 +217,36 @@ void FilterScreen::rebuild()
             // carried it too would be a second place to keep in step.
             fitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i), 17);
             mItems[row].text = mTexts[row];
-        }
-    }
+            }
+
+            // The day axis, in the SAME wheel. Two axes in one list is not ideal, but the
+            // alternative - a second screen or a chord - costs a button the wearer has to
+            // learn, and the header states what is in force either way.
+            const uint16_t base = dayBase();
+            if (base < kMaxRows) {
+            std::snprintf(mTexts[base], sizeof mTexts[base], "All days");
+            mItems[base].text = mTexts[base];
+
+            const uint8_t days = mModel.dayCount();
+            for (uint8_t d = 0; d < days; ++d) {
+                const uint16_t row = static_cast<uint16_t>(base + 1 + d);
+                if (row >= kMaxRows) {
+                    break;
+                }
+                std::snprintf(mTexts[row], sizeof mTexts[row], "Day %u",
+                              static_cast<unsigned>(d + 1));
+                mItems[row].text = mTexts[row];
+                }
+                }
+
+                // Settings lives here now: L1 no longer opens it, and a preference screen nobody
+                // can find is the same as not having one.
+                const uint16_t last = static_cast<uint16_t>(rowCount() - 1);
+                if (last < kMaxRows) {
+                std::snprintf(mTexts[last], sizeof mTexts[last], "Settings");
+                mItems[last].text = mTexts[last];
+                }
+            }
 
     ensureMenu();
     if (mMenu) {
@@ -279,8 +331,18 @@ void FilterScreen::onKey(uint8_t code)
             // active marker comes from the snapshot, so a filter the service refused would
             // not be drawn as though it had taken.
             if (mMenu) {
-                mModel.setTrack(filterForRow(mMenu->selected()));
-                ScreenManager::instance().goTo(ScreenId::List);
+                const uint16_t row = mMenu->selected();
+                if (row + 1 == rowCount()) {
+                    ScreenManager::instance().goTo(ScreenId::Settings);
+                } else if (row >= dayBase() && row < rowCount()) {
+                    // A day is the coarser axis: pick it and STAY, so the wearer can narrow
+                    // by track in the same visit. Selecting a track still leaves for the
+                    // list, which is the common case.
+                    mModel.setDay(dayForRow(row));
+                } else {
+                    mModel.setTrack(filterForRow(row));
+                    ScreenManager::instance().goTo(ScreenId::List);
+                }
             }
             break;
 

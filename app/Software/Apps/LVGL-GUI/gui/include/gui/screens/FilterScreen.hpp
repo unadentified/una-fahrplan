@@ -58,13 +58,17 @@ private:
     uint16_t rowCount() const;
     /// The filter a row stands for: row 0 is kAllTracks, row i is track i-1.
     uint8_t filterForRow(uint16_t row) const;
+    uint16_t dayBase() const;             ///< first day row (after tracks)
+    uint8_t  dayForRow(uint16_t row) const;
     uint16_t rowForFilter(uint8_t filter) const;
 
     /// The faces the wheel draws with (file scope would be a static-init order risk).
     static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
     /// "All tracks", plus one row per track, plus slack for the "loading" row.
-    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 1;
+    // One row per track, "All tracks", then "All days" and one row per congress day.
+    // tracks + "All tracks", "All days" + one row per day, and a final "Settings" row.
+    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 1 + 1 + 8 + 1;
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxRows] {};
     /// The wheel keeps the tip POINTER in its item table and reads it again on refresh,

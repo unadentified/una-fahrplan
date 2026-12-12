@@ -20,6 +20,11 @@ namespace fahrplan {
 // `inputTruncated` and `stale` are passed through rather than recomputed here: they
 // describe how the schedule was obtained, which is the store's business, not the
 // snapshot's.
+/// The day axis of the programme view: kAllDays, or 1..N. Set by the service when the
+/// wearer picks a day; every builder in SnapshotBuilder honours it.
+void setDayFilter(uint8_t day);
+uint8_t dayFilter();
+
 void buildSnapshot(const Schedule& s,
                    int64_t nowEpoch,
                    uint8_t roomFilter,

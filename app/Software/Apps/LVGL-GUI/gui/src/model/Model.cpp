@@ -101,6 +101,8 @@ void copyStatus(fahrplan::Message::Status& dst, const fahrplan::Message::Status&
     dst.rev    = src.rev;
     dst.result = src.result;
     dst.flags  = src.flags;
+    dst.dayCount  = src.dayCount;
+    dst.dayFilter = src.dayFilter;
     std::memcpy(dst.text, src.text, sizeof dst.text);
 }
 
@@ -136,6 +138,11 @@ void Model::requestState()
 void Model::reload()
 {
     SDK::send_msg<fahrplan::Message::Reload>(mKernel);
+}
+
+void Model::setDay(uint8_t day)
+{
+    SDK::send_msg<fahrplan::Message::SetDay>(mKernel, day);
 }
 
 void Model::setRoom(uint8_t room)
