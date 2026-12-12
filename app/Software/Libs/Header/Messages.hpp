@@ -35,6 +35,7 @@ constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the tr
 constexpr SDK::MessageType::Type SET_SAVED       = 0x00000009;  // mark a talk saved (or unsave it)
 constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the list walks
 constexpr SDK::MessageType::Type SET_MIGRATION  = 0x0000000B;  // answer the migration offer
+constexpr SDK::MessageType::Type USER_ACTIVE    = 0x0000000C;  // a button was pressed
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -178,6 +179,13 @@ constexpr uint16_t kWhenNone = 0xFFFF;
 
 struct RequestState : public SDK::MessageBase {
     RequestState() : SDK::MessageBase(REQUEST_STATE) {}
+};
+
+/// "Someone is using the app." Sent on every key press, because scrolling never asks the
+/// service for anything - so a backlight armed only on show died in the middle of reading,
+/// which is exactly what the wearer reported ("turns off pretty quickly still").
+struct UserActive : public SDK::MessageBase {
+    UserActive() : SDK::MessageBase(USER_ACTIVE) {}
 };
 static_assert(sizeof(RequestState) <= 216, "RequestState exceeds the message pool");
 

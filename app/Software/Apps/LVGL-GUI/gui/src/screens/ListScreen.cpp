@@ -245,31 +245,26 @@ void ListScreen::onKey(uint8_t code)
 {
     switch (code) {
         case Btn::L1:
-            mMenu->prev();
-            // The mirror of the L2 branch below. Without it a list could be scrolled DOWN
-            // and never back up: prev() stops at the first row of the page, and the page
-            // above it was never asked for. Reported from the watch as "once i scroll down,
-            // i can not scroll back up".
-            //
-            // The landing index is the LAST row of the previous page, because that is the
-            // row one step above the top of this one - the same rule the down branch uses
-            // (it lands on index 0 of the next page).
+            // Page FIRST, move only otherwise. Asking for the page and then also calling
+            // prev() skipped a row at every boundary: the wheel advanced onto the new page
+            // while the request was still in flight, so the landing index was off by one -
+            // measured in the simulator log as `first=3 sel=1` right after a flip.
             if (mFirst > 0 && mMenu->selected() == 0) {
                 mWantIndex = static_cast<int16_t>(kMaxItems - 1);
                 requestAround(static_cast<uint16_t>(mFirst - 1));
+            } else {
+                mMenu->prev();
             }
             break;
 
         case Btn::L2:
-            mMenu->next();
-            // Scrolling onto the last item of a full page means there is more below:
-            // ask for the next page rather than letting the wheel stop dead. The new
-            // page's first item is the one after the last of this one, so it is also
-            // where the wheel should land (mWantIndex = 0, its resting value).
+            // Same order as L1: the page request REPLACES the move, it does not join it.
             if (mItemCount == kMaxItems && mMenu->selected() == mItemCount - 1
                 && mFirst + mItemCount < mTotal) {
                 mWantIndex = 0;
                 requestAround(mFirst + mItemCount);
+            } else {
+                mMenu->next();
             }
             break;
 

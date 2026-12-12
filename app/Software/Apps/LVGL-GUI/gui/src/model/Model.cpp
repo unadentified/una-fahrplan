@@ -196,6 +196,9 @@ void Model::declineMigration()
 void Model::handleKeyEvent(uint8_t key)
 {
     LOG_DEBUG("key = %u\n", static_cast<unsigned>(key));
+    // Every press re-arms the panel light. The service owns the backlight and the GUI is
+    // where presses arrive, so this is the one message that has to cross for it.
+    SDK::send_msg<fahrplan::Message::UserActive>(mKernel);
 }
 
 // --- Lifecycle ---
