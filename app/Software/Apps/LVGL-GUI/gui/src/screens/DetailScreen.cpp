@@ -64,14 +64,12 @@ inline lv_coord_t lineWidthAt(int y, int h)
         static_cast<double>(kCircleR * kCircleR - dy * dy))) - 8);
 }
 
-/// How tall the title window is between the headline and the room row.
-constexpr lv_coord_t kTitleViewH = 88;   // five 17 px lines: the whole lower block
-
 constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
-constexpr lv_coord_t kTrackY = 200;   // one word at the very bottom
+constexpr lv_coord_t kTitleViewH = 62;   // 116..178: up to the room row
+constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -190,28 +188,23 @@ void DetailScreen::build()
     // whole 64-character title show.
     // THREE lines now. The category gave up its second line, so the subtitle - the part that
     // actually carries the talk's name - takes it: 116..172 instead of stopping at 154.
-    // A WINDOW for the title, not a fixed-height label: 116..178 is what the glass gives
-    // between the headline and the room row. The label inside is allowed to be taller, and
-    // slides when it is - the wearer's choice ("vertikale Laufschrift ... FALLS nötig").
     {
-        const lv_coord_t w = lineWidthAt(116, 16);
+        // Width from the MIDDLE of the block, not its top edge: taken at 116 the last lines
+        // ran into the bezel ("Hacking" under the arc at the right rim).
+        const lv_coord_t w = lineWidthAt(148, 16);
         mTitleBox = lv_obj_create(mRoot);
         lv_obj_remove_style_all(mTitleBox);
         lv_obj_set_size(mTitleBox, w, kTitleViewH);
-        lv_obj_set_pos(mTitleBox, (240 - w) / 2, 104);
+        lv_obj_set_pos(mTitleBox, (240 - w) / 2, 116);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_CLICKABLE);
     }
-    mTitleRest = Draw::label(mTitleBox, &hack_regular_16, "", 0, 0, lineWidthAt(116, 16),
+    mTitleRest = Draw::label(mTitleBox, &hack_regular_16, "", 0, 0, lineWidthAt(148, 16),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     // WRAP, not DOTS. DOTS decides on its own how much text it will keep and appended "t..."
     // while the row still had ~150 px spare - measured, not guessed. WRAP lays every word out
     // and only clips what genuinely does not fit the height below.
     lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_WRAP);
-    // Deliberately taller than any title: LVGL clips a label to its own object height, and
-    // with LV_SIZE_CONTENT it resolved to 59 px and cut the fourth line mid-glyph. The
-    // WINDOW is the clipping edge now; the label may be as tall as it likes.
-    lv_obj_set_height(mTitleRest, 200);
     // Three 16 px lines at the default spacing need ~59 px and only 54 are free above the
     // room row, so the third line was clipped to "t..." while the words were perfectly
     // placeable. Tighten the leading instead of pushing the layout down: 3 x 16 - 2 x 4 = 40.
@@ -220,15 +213,17 @@ void DetailScreen::build()
     // wearer's report. Three lines at the font's own spacing read properly; a title that
     // needs a fourth is ellipsised rather than crammed.
     lv_obj_set_style_text_line_space(mTitleRest, 0, 0);
-    lv_obj_set_height(mTitleRest, 60);
+    // Tall enough for any title. The WINDOW clips; the label must not clip itself, because
+    // LVGL resolved a content height of 59 px and cut the fourth line mid-glyph.
+    lv_obj_set_height(mTitleRest, 240);
     mFit.init(mRoot, &jersey10_24);
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(84, 14)) / 2, 84,
-                             lineWidthAt(84, 14),
-                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(178, 14)) / 2, 178,
+                             lineWidthAt(178, 14),
+                             LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
     // The talk's track, at the bottom. Green is this app's track colour on every screen -
@@ -372,7 +367,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         lv_label_set_text(mTitleLabel, "Talk not found");
         lv_label_set_text(mTitleRest, "");
         lv_label_set_text(mRoomLabel, "");
-        lv_label_set_text(mTrackLabel, "");   // the strand rides in the meta line now
+        lv_label_set_text(mTrackLabel, "");
         return;
     }
 
@@ -403,16 +398,6 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
 
         std::size_t used = 0;
         bool semantic = false;
-        // A long title gives up the two-face hierarchy and takes the whole block in one
-        // size. The hero line and the meta line cannot both sit above a five-line title
-        // in a 240 px circle, and this title is 90 characters: uniform 16 px across
-        // 104..192 holds five lines (~100 characters), which is every title in the feed.
-        if (std::strlen(d.title) > 63) {
-            lv_label_set_text(mTitleLabel, "");
-            lv_label_set_text(mTitleRest, d.title);
-            startTitleScroll();
-            goto title_done;
-        }
         if (parts.tail[0] != '\0') {
             used = fitFirstLine(mFit, parts.head, kTextW, hero, sizeof hero);
             semantic = (hero[used] == '\0');      // the whole headline fitted
@@ -425,14 +410,12 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
             lv_label_set_text(mTitleLabel, hero);
             lv_label_set_text(mTitleRest, d.title[used] != '\0' ? d.title + used : "");
         }
-        // For BOTH branches: the marquee decision belongs to the text that was set, not to
-        // how it was split. This title ("Reclaiming handwriting: ...") takes the fallback
-        // branch, so calling it only on the semantic path left it clipped and still.
+        // Same face either way now, and the marquee decides from the text it was given -
+        // calling it only on the semantic path left every fallback title clipped and still.
         startTitleScroll();
-        }
-        title_done:
-  
-        // "45 min - Saal 3", or just the duration when the talk names no room.
+    }
+
+    // "45 min - Saal 3", or just the duration when the talk names no room.
     if (d.room[0] != '\0') {
         std::snprintf(mRoomBuf, sizeof mRoomBuf, "%u min - %s",
                       static_cast<unsigned>(d.durMin), d.room);
@@ -463,11 +446,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         if (wl > 0 && (word[wl - 1] == ',' || word[wl - 1] == '&')) {
             word[wl - 1] = '\0';
         }
-        // Duration, room and strand on ONE line under the time: the lower half of the glass
-        // belongs to the title now. The strand used to have its own row at the bottom.
-        char line[96];
-        std::snprintf(line, sizeof line, "%s - %s", mRoomBuf, word);
-        lv_label_set_text(mRoomLabel, line);
+        lv_label_set_text(mTrackLabel, word);
     }
 
     showSaved();
@@ -506,32 +485,29 @@ void DetailScreen::startTitleScroll()
     if (mTitleRest == nullptr || mTitleBox == nullptr) {
         return;
     }
-    const char* text = lv_label_get_text(mTitleRest);
-    if (text != nullptr && std::strncmp(text, mTitleAnimText, sizeof mTitleAnimText - 1) == 0) {
-        return;                      // same title: let the running marquee run
-    }
-    std::snprintf(mTitleAnimText, sizeof mTitleAnimText, "%s", text != nullptr ? text : "");
-
-    // Whatever the last title started, this one replaces.
     lv_anim_delete(mTitleRest, nullptr);
     lv_obj_set_y(mTitleRest, 0);
-
-    // The window is a child object, so the label's own height is only known after layout.
+    // Back to the body face first: a previous title may have stepped it down.
+    lv_obj_set_style_text_font(mTitleRest, &hack_regular_16, 0);
     lv_obj_update_layout(mTitleRest);
-    // SELF height, not height: a child inside a fixed-size parent reports the PARENT's
-    // height through get_height, so an over-long title measured as fitting.
-    const lv_coord_t textH = lv_obj_get_self_height(mTitleRest);
+
+    // SELF height: inside a fixed-size parent, get_height() reports the parent's height, which
+    // made a five-line title measure as fitting.
+    lv_coord_t textH = lv_obj_get_self_height(mTitleRest);
+    if (textH > kTitleViewH) {
+        // Step the face down before moving anything. 14 px is ~8.3 px per character, so the
+        // same window holds four lines instead of three - which is every title in the feed,
+        // and still text reads better than text that slides. The wearer asked for a marquee
+        // "FALLS nötig"; with the smaller face it usually is not.
+        lv_obj_set_style_text_font(mTitleRest, &hack_italic_14, 0);
+        lv_obj_update_layout(mTitleRest);
+        textH = lv_obj_get_self_height(mTitleRest);
+    }
     if (textH <= kTitleViewH) {
-        // Not yet measured (or it fits). Forget the text, so a later call may decide again -
-        // recording it here was what made every later attempt return early and left the
-        // title clipped and still.
-        mTitleAnimText[0] = '\0';
-        lv_obj_set_y(mTitleRest, 0);   // a previous title's marquee may have left it shifted
-        return;
+        return;                      // it fits now; nothing moves
     }
 
-    // Vertical marquee, slowly, and back again: 40 px per second is readable on the wrist
-    // without the text running away, and the pause at each end gives the eye a rest.
+    // 40 px per second, a 0.9 s rest at each end, repeating while the screen is open.
     const lv_coord_t travel = textH - kTitleViewH;
     lv_anim_t a;
     lv_anim_init(&a);
