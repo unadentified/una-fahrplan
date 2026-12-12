@@ -214,15 +214,16 @@ void ListScreen::ensureMenu()
     // TEAL_DARK renders as #005555, which is 2.43:1 against the black background -
     // below the 3:1 floor - so the selected row barely separated from the panel. 40C3
     // teal (#00AAAA) is 7.33:1, and the white title on it is 8.64:1.
-    // SURFACE, not teal and not the neutral.
+    // NO BAND. The wheel draws the selected title itself and never changes its colour, so
+    // the fill is the only lever - and on the panel it is the wrong lever: teal read as
+    // white-on-teal 2.86:1, and the dark grey fill came back from the watch as "grau auf
+    // weiss", i.e. the panel renders that level LIGHT while the title stays pale. The
+    // simulator cannot see this: it maps the level to #555555, the panel does not.
     //
-    // The wheel draws the selected item's title in WHITE, always - it does not invert for a
-    // light fill. Measured on renders: white on teal 2.86:1 ("nearly unreadable" on the
-    // physical watch, as reported), white on neutral 1.0:1 (invisible, and it looked blank).
-    // A dark grey fill keeps the title white and still separates the row from the black
-    // background: white on #555555 is 7.1:1, and the row is visibly a band rather than a
-    // hairline.
-    mMenu->setBackground(Palette::kSurface);
+    // So the selected row is drawn in the colours the wearer already called comfortable -
+    // the same white-on-background as every other row - and the selection is carried by
+    // the wheel's own centre slot instead of by a fill.
+    mMenu->setBackground(Palette::kDark);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
 }
