@@ -59,9 +59,7 @@ private:
     /// Draw the save state: the pill's word and its colour, in the app's state language
     /// (a filled pill is a state that is ON, a dark one a state that is not).
     void showSaved();
-
-    /// Scroll the title vertically when it is taller than its window, and leave it still
-    /// when it fits. Called on every title change; a new title stops the previous run.
+    /// Slide the subtitle up and back if it is taller than its window; otherwise hold it still.
     void startTitleScroll();
 
     /// The save state, as a pill above the time.
@@ -83,14 +81,10 @@ private:
     /// three body lines (~19 each) holds 70, which is more than kTitleMax (64) - so every
     /// title the bridge can send is shown WHOLE, and the ellipsis stops firing for real
     /// data. Mixing the faces by hand because LV_USE_SPAN is 0 in this build.
-    lv_obj_t* mTitleRest  = nullptr;
-    /// The window the title slides in. Only used when the text is taller than the window -
-    /// a vertical marquee, started per title and never when the title already fits.
-    lv_obj_t* mTitleBox   = nullptr;
-    /// The text the current marquee was started for. The detail refreshes on every timer
-    /// tick, and restarting the animation each time pinned it at its first frame - measured
-    /// as two identical frames a second apart.
-    char      mTitleAnimText[96] = {0};
+    lv_obj_t* mTitleRest = nullptr;
+    /// The window the subtitle slides inside when it is taller than the gap above the room
+    /// row. Also the clipping edge - the label itself is allowed to be taller.
+    lv_obj_t* mTitleBox  = nullptr;
     gui::TextFit mFit;                ///< the hero face's own metrics
     SDK::LVGL::Buttons* mButtons = nullptr;
 
