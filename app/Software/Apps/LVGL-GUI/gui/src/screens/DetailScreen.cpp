@@ -63,7 +63,7 @@ constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
-constexpr lv_coord_t kTrackY = 170;   // two lines: 170..198 fits the glass
+constexpr lv_coord_t kTrackY = 186;   // one word at the very bottom; the middle gets the lines
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -180,17 +180,30 @@ void DetailScreen::build()
     // The tail of a long title, in the body face. It starts below one hero line and runs
     // to just above the meta line; three body lines fit in that gap, which is what makes a
     // whole 64-character title show.
-    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", (240 - lineWidthAt(118, 16)) / 2, 118,
-                             lineWidthAt(118, 16),
+    // THREE lines now. The category gave up its second line, so the subtitle - the part that
+    // actually carries the talk's name - takes it: 116..172 instead of stopping at 154.
+    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", (240 - lineWidthAt(116, 16)) / 2, 116,
+                             lineWidthAt(116, 16),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
-    lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_DOTS);
+    // WRAP, not DOTS. DOTS decides on its own how much text it will keep and appended "t..."
+    // while the row still had ~150 px spare - measured, not guessed. WRAP lays every word out
+    // and only clips what genuinely does not fit the height below.
+    lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_WRAP);
+    // Three 16 px lines at the default spacing need ~59 px and only 54 are free above the
+    // room row, so the third line was clipped to "t..." while the words were perfectly
+    // placeable. Tighten the leading instead of pushing the layout down: 3 x 16 - 2 x 4 = 40.
+    // Four 12 px lines fit where three 19 px ones did not: 116 + 4 x 12 = 164, above the room
+    // row at 170. Three lines were not enough for this title's tail -> LVGL appended "t..."
+    // to a line that had room for the whole word.
+    lv_obj_set_style_text_line_space(mTitleRest, -4, 0);
+    lv_obj_set_height(mTitleRest, 64);
     mFit.init(mRoot, &jersey10_24);
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(162, 14)) / 2, 162,
-                             lineWidthAt(162, 14),
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(170, 14)) / 2, 170,
+                             lineWidthAt(170, 14),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
@@ -205,16 +218,16 @@ void DetailScreen::build()
     // ran to x 29..210 - both ends outside the glass, which is exactly what the wearer
     // reported as "the bottom line is not fully visible". 160 px at y=186 ends at y=200,
     // where the circle still offers +-89 px.
-    // TWO lines, wrapped, at the width the circle allows for a 28 px block. One line cannot
-    // hold "Ethics, Society and Politics": at 8.3 px per character it needs ~240 px and the
-    // widest row on this screen offers ~176. Wrapping at 141 px holds ~17 characters per
-    // line, which covers all seven track names from the 40C3 feed.
+    // ONE WORD. The wearer's call on the detail screen: the full category is not needed here
+    // ("we don't have to render the category - at least not in full - one word maybe"). The
+    // full name lives in the picker, where it is being chosen; here it only has to say which
+    // strand the talk belongs to. Two lines at the bottom also read as a broken edge, which
+    // is what he saw on the watch.
     mTrackLabel = Draw::label(mRoot, &hack_italic_14, "",
-                              (240 - lineWidthAt(kTrackY, 28)) / 2, kTrackY,
-                              lineWidthAt(kTrackY, 28),
+                              (240 - lineWidthAt(kTrackY, 14)) / 2, kTrackY,
+                              lineWidthAt(kTrackY, 14),
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
-    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_height(mTrackLabel, 30);
+    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_CLIP);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
     // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
@@ -396,7 +409,23 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     // for "Art, Culture and Beauty": clipped on both sides with the glyphs overlapping,
     // because the centred label overflowed its box and LVGL clipped rather than ellipsized.
     // A character budget plus an explicit ellipsis is deterministic and testable.
-    lv_label_set_text(mTrackLabel, d.track);   // wraps; no manual truncation any more
+    {
+        // First word only: "Ethics,", "Security", "Hardware". A trailing comma is dropped so
+        // the line does not end on punctuation it has no second half for.
+        char word[fahrplan::kTrackNameMax + 1];
+        std::snprintf(word, sizeof word, "%s", d.track);
+        for (char* p = word; *p != '\0'; ++p) {
+            if (*p == ' ') {
+                *p = '\0';
+                break;
+            }
+        }
+        const std::size_t wl = std::strlen(word);
+        if (wl > 0 && (word[wl - 1] == ',' || word[wl - 1] == '&')) {
+            word[wl - 1] = '\0';
+        }
+        lv_label_set_text(mTrackLabel, word);
+    }
 
     showSaved();
 }

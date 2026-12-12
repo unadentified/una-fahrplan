@@ -128,7 +128,7 @@ enum SnapshotFlags : uint8_t {
 // check it on hardware. The 312 below is the 64-bit figure for 5 items.
 constexpr uint8_t kListPageItems = 3;
 constexpr uint8_t kTitleChars    = 40;
-constexpr uint8_t kRoomChars     = 20;
+constexpr uint8_t kRoomChars     = 16;   // "distribute" fits; the 40C3 stages are one word
 // A page item carries only enough of a title to RECOGNISE a talk. Bounded by the pool
 // ceiling described above, not by taste: five items at kTitleChars (40) overflow it
 // (312 > 216). The full title reaches the screen that can show it through a separate
@@ -148,7 +148,11 @@ constexpr uint8_t kItemTitleChars = 40;
 /// The point of the size is that this screen can show a whole title. The Snapshot keeps
 /// its 40 because it carries TWO titles (current and next) and has no room to grow, and
 /// its label marks a cut with dots.
-constexpr uint8_t kDetailTitleChars = 64;
+// 84, not 64: a 40C3 title ran to 75 characters ("... und was man als Betriebsrat dagegen
+// tun kann") and the Detail screen showed it cut at 64 with dots - the truncation the wearer
+// saw at the bottom was happening HERE, in the message, not in the layout. The pool still
+// has to hold it: the static_assert below is what decides, not this comment.
+constexpr uint8_t kDetailTitleChars = 84;
 
 /// The Detail's speaker field: a talk's speakers as the bridge joins them
 /// ("Constanze Kurz, Linus Neumann"), or empty when it sent none.
@@ -173,7 +177,11 @@ constexpr uint8_t kSpeakerNamesChars = 40;
 /// talk IS saved, a bool (the flags byte below already carries it). The guid belongs on the
 /// message that NAMES the talk, which is SetSaved. So the guid left this message, the track
 /// field is whole again, and the room the track needs is what the pool actually had.
-constexpr uint8_t kDetailTrackChars = kTrackNameMax;
+// 20, not the full kTrackNameMax. The screen now shows ONE WORD of the strand ("Ethics"),
+// so the message does not have to carry 40 characters of it - and those bytes are what pay
+// for the longer title above. TrackNameMax is still what the PICKER shows, and the picker
+// reads it from the schedule, not from this message.
+constexpr uint8_t kDetailTrackChars = 20;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has

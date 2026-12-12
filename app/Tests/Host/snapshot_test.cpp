@@ -736,7 +736,9 @@ TEST(detail, the_message_holds_a_whole_track_and_fits_the_pool) {
     // it derived, so a future shrink shows up as a failing test and not only as a silent
     // truncation on the watch.
     EXPECT_TRUE(sizeof(fahrplan::Message::Detail) <= 216);
-    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), fahrplan::kTrackNameMax);
+    // 20 is now DELIBERATE and no longer the full name: the detail shows one word (see the
+    // test below), and the bytes it gives up are what make room for the longer title.
+    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), 20);
 }
 
 TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
@@ -755,8 +757,29 @@ TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
     Detail d;
     EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                             fahrplan::Message::kListModeAll, 0, 1, d));
-    EXPECT_STR_EQ(d.track, "Ethics, Society & Politics");
-}
+    // 20 characters is what the message carries now: the detail screen shows ONE WORD of
+    // the strand, so those bytes pay for a longer title (see kDetailTitleChars). The picker
+    // still shows the full name, read from the schedule rather than from this message.
+    EXPECT_STR_EQ(d.track, "Ethics, Society & P");
+    EXPECT_TRUE(std::strlen(d.track) <= fahrplan::Message::kDetailTrackChars);
+    EXPECT_TRUE(std::strlen(d.track) >= 17);   // cut at the field, not at a word boundary
+    }
+
+    TEST(detail, a_title_longer_than_the_old_64_arrives_whole) {
+    // The watch showed this title cut at 64 characters with dots - the truncation happened
+    // in the MESSAGE, not in the layout. The sentence is 74 characters.
+    const char* doc =
+        "FAHRPLAN 1\n"
+        "ROOM 0 R\n"
+        "TALK 2000 60 0 0 ABC KI-Bullshit im Beruf und was man als Betriebsrat dagegen tun kann\n";
+    Schedule s;
+    s.parse(doc, std::strlen(doc));
+    Detail d;
+    EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, d));
+    EXPECT_TRUE(std::strlen(d.title) > 64);
+    EXPECT_STR_EQ(d.title, "KI-Bullshit im Beruf und was man als Betriebsrat dagegen tun kann");
+    }
 
 TEST(saved, a_talk_with_no_identity_is_never_marked_saved) {
     // The saved set is keyed by GUID, and a talk the bridge gave none cannot be in it. The

@@ -73,7 +73,8 @@ private:
     SDK::LVGL::WheelMenu::Item mItems[kMaxRows] {};
     /// The wheel keeps the tip POINTER in its item table and reads it again on refresh,
     /// so the text has to outlive the fill loop - see the same note in ListScreen.
-    char mTexts[kMaxRows][fahrplan::kTrackNameMax + 16] {};
+    char mTexts[kMaxRows][fahrplan::kTrackNameMax + 16] {};      ///< selected: may be 2 lines
+    char mTextsAlt[kMaxRows][fahrplan::kTrackNameMax + 16] {};   ///< unselected: one fitted line
 
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
     lv_obj_t* mWheelHost = nullptr;  ///< created before the hint, so the wheel cannot
