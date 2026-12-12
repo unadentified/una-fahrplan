@@ -1,0 +1,10 @@
+# 40C3 programme in the app. Home: R1 -> list. List: L1/L2 scroll, R1 opens the row.
+
+2500   screenshot 01-home
+3000   click R1
+5000   screenshot 02-list
+5500   click R1
+7500   screenshot 03-detail
+8000   click R2
+9500   screenshot 04-list-again
+12000  exit
