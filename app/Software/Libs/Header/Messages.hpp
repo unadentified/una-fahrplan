@@ -266,6 +266,11 @@ static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
 
 // The whole "what is happening" answer, pre-computed. Everything the main screen
 // draws is in here, so drawing never has to consult a clock or the schedule.
+//: Snapshot.flags bit: the "next" shown is the next SAVED talk, not the next talk at all.
+/// The wearer asked for that priority ("Prio auf den nächsten saved wenn wir haben"), and the
+/// GUI has to say which one it is showing - a title alone would look like a schedule clash.
+constexpr uint8_t kFlagNextSaved = 0x02;
+
 struct Snapshot : public SDK::MessageBase {
     uint32_t rev;             // bumps on every new snapshot; the GUI redraws on change
     uint32_t generatedEpoch;  // when the service computed this, so the GUI can age it
