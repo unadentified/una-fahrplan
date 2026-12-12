@@ -122,6 +122,32 @@ def _from_halfnarp(args, halfnarp):
         return None, f"the Halfnarp payload is not one we understand: {e}"
 
 
+def _from_fahrplan_html(args):
+    """(Schedule, label) or (None, reason).
+
+    The JSON export the bridge was written against is gone for 40C3 (404), while the
+    programme is published - so the server-rendered page is the feed. See
+    bridge/fahrplan_bridge/fahrplan_html.py for what the page does and does not carry.
+    """
+    from fahrplan_bridge import fahrplan_html   # local: sys.path is set up in main()
+
+    if args.html:
+        label = args.html
+        print(f"bake-schedule: fahrplan page from {label}")
+        raw = Path(label).read_bytes()
+    else:
+        label = fahrplan_html.page_url(args.year)
+        print(f"bake-schedule: fetching {label}")
+        try:
+            raw = fahrplan_html.fetch(label)
+        except fahrplan_html.FahrplanHtmlError as exc:
+            return None, str(exc)
+    try:
+        return fahrplan_html.parse_page(raw, year=args.year), label
+    except fahrplan_html.FahrplanHtmlError as exc:
+        return None, str(exc)
+
+
 def _bake(programme, label, args, wire) -> int:
     """Emit the programme and hand it to embed-schedule.py. Returns an exit code."""
     text = wire.emit(programme)
@@ -146,13 +172,16 @@ def _bake(programme, label, args, wire) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", choices=("auto", "fahrplan", "halfnarp"), default="auto",
-                    help="which programme to bake (default: auto = feed, else Halfnarp)")
+    ap.add_argument("--source", choices=("auto", "fahrplan", "fahrplan-html", "halfnarp"),
+                    default="auto",
+                    help="which programme to bake (default: auto = JSON feed, else the "
+                         "Fahrplan page, else Halfnarp)")
     ap.add_argument("--year", type=int, default=None,
                     help=f"congress year (default: ${'CONGRESS_YEAR'} or {DEFAULT_YEAR})")
     ap.add_argument("--feed", help="read the Fahrplan feed from a file instead of the network")
     ap.add_argument("--data", help="read the Halfnarp payload from a file instead of the network")
     ap.add_argument("--page", help="read the Halfnarp page (track legend) from a file")
+    ap.add_argument("--html", help="read the Fahrplan page from a file instead of the network")
     ap.add_argument("-o", "--out", default=str(OUT), help="the .c file to write")
     ap.add_argument("--check", action="store_true",
                     help="fetch and report what would change; write nothing")
@@ -167,6 +196,8 @@ def main(argv=None) -> int:
     args.year = args.year or int(os.environ.get("CONGRESS_YEAR") or DEFAULT_YEAR)
 
     fahrplan_why = None
+    # Order: the pretalx JSON export, then the server-rendered page that replaced it,
+    # then Halfnarp. Each step says why it was skipped, so a silent downgrade is visible.
     if args.source in ("auto", "fahrplan"):
         programme, label = _from_fahrplan(args, S)
         if programme is not None:
@@ -179,7 +210,17 @@ def main(argv=None) -> int:
                 return 0
             print(f"  could not fetch: {fahrplan_why}", file=sys.stderr)
             return 1
-        print(f"  fahrplan not available ({fahrplan_why}) - trying Halfnarp")
+        print(f"  JSON feed not available ({fahrplan_why}) - trying the Fahrplan page")
+
+    if args.source in ("auto", "fahrplan-html"):
+        programme, label = _from_fahrplan_html(args)
+        if programme is not None:
+            return _bake(programme, label, args, wire)
+        page_why = label
+        if args.source == "fahrplan-html":
+            print(f"  could not read the Fahrplan page: {page_why}", file=sys.stderr)
+            return 1
+        print(f"  Fahrplan page not readable ({page_why}) - trying Halfnarp")
 
     programme, label = _from_halfnarp(args, halfnarp)
     if programme is not None:
