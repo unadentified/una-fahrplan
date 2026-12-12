@@ -24,10 +24,10 @@ constexpr int kTrackNameMax = 32;
 // The watch label budget. Titles routinely run past this; the parser truncates on a
 // UTF-8 boundary rather than mid-codepoint, and the renderer still budgets by
 // measured pixel width (see the UNA skill's round-layout notes).
-// 84, matching kDetailTitleChars. A 40C3 title ran to 75 characters and the Detail screen
+// 92, matching kDetailTitleChars. A 40C3 title ran to 75 characters and the Detail screen
 // showed it cut at 64 with dots; the cut happened in the PARSER (foldToAscii below), not in
 // the layout. Cost, stated rather than hidden: 400 talks x 20 bytes = 8 KB of static RAM.
-constexpr int kTitleMax = 84;
+constexpr int kTitleMax = 92;
 
 // The display time the bridge sends for a talk: "HH:MM" in the conference's local
 // wall clock. Text rather than an epoch, because turning an epoch back into a local

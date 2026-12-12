@@ -65,13 +65,13 @@ inline lv_coord_t lineWidthAt(int y, int h)
 }
 
 /// How tall the title window is between the headline and the room row.
-constexpr lv_coord_t kTitleViewH = 62;
+constexpr lv_coord_t kTitleViewH = 88;   // five 17 px lines: the whole lower block
 
 constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
-constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
+constexpr lv_coord_t kTrackY = 200;   // one word at the very bottom
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -198,7 +198,7 @@ void DetailScreen::build()
         mTitleBox = lv_obj_create(mRoot);
         lv_obj_remove_style_all(mTitleBox);
         lv_obj_set_size(mTitleBox, w, kTitleViewH);
-        lv_obj_set_pos(mTitleBox, (240 - w) / 2, 116);
+        lv_obj_set_pos(mTitleBox, (240 - w) / 2, 104);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_CLICKABLE);
     }
@@ -208,7 +208,10 @@ void DetailScreen::build()
     // while the row still had ~150 px spare - measured, not guessed. WRAP lays every word out
     // and only clips what genuinely does not fit the height below.
     lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_height(mTitleRest, LV_SIZE_CONTENT);
+    // Deliberately taller than any title: LVGL clips a label to its own object height, and
+    // with LV_SIZE_CONTENT it resolved to 59 px and cut the fourth line mid-glyph. The
+    // WINDOW is the clipping edge now; the label may be as tall as it likes.
+    lv_obj_set_height(mTitleRest, 200);
     // Three 16 px lines at the default spacing need ~59 px and only 54 are free above the
     // room row, so the third line was clipped to "t..." while the words were perfectly
     // placeable. Tighten the leading instead of pushing the layout down: 3 x 16 - 2 x 4 = 40.
@@ -223,9 +226,9 @@ void DetailScreen::build()
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(178, 14)) / 2, 178,
-                             lineWidthAt(178, 14),
-                             LV_TEXT_ALIGN_CENTER, Palette::kText);
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(84, 14)) / 2, 84,
+                             lineWidthAt(84, 14),
+                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
     // The talk's track, at the bottom. Green is this app's track colour on every screen -
@@ -369,7 +372,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         lv_label_set_text(mTitleLabel, "Talk not found");
         lv_label_set_text(mTitleRest, "");
         lv_label_set_text(mRoomLabel, "");
-        lv_label_set_text(mTrackLabel, "");
+        lv_label_set_text(mTrackLabel, "");   // the strand rides in the meta line now
         return;
     }
 
@@ -400,6 +403,16 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
 
         std::size_t used = 0;
         bool semantic = false;
+        // A long title gives up the two-face hierarchy and takes the whole block in one
+        // size. The hero line and the meta line cannot both sit above a five-line title
+        // in a 240 px circle, and this title is 90 characters: uniform 16 px across
+        // 104..192 holds five lines (~100 characters), which is every title in the feed.
+        if (std::strlen(d.title) > 63) {
+            lv_label_set_text(mTitleLabel, "");
+            lv_label_set_text(mTitleRest, d.title);
+            startTitleScroll();
+            goto title_done;
+        }
         if (parts.tail[0] != '\0') {
             used = fitFirstLine(mFit, parts.head, kTextW, hero, sizeof hero);
             semantic = (hero[used] == '\0');      // the whole headline fitted
@@ -407,15 +420,19 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         if (semantic) {
             lv_label_set_text(mTitleLabel, hero);
             lv_label_set_text(mTitleRest, parts.tail);
-            startTitleScroll();
-            } else {
+        } else {
             used = fitFirstLine(mFit, d.title, kTextW, hero, sizeof hero);
             lv_label_set_text(mTitleLabel, hero);
             lv_label_set_text(mTitleRest, d.title[used] != '\0' ? d.title + used : "");
         }
-    }
-
-    // "45 min - Saal 3", or just the duration when the talk names no room.
+        // For BOTH branches: the marquee decision belongs to the text that was set, not to
+        // how it was split. This title ("Reclaiming handwriting: ...") takes the fallback
+        // branch, so calling it only on the semantic path left it clipped and still.
+        startTitleScroll();
+        }
+        title_done:
+  
+        // "45 min - Saal 3", or just the duration when the talk names no room.
     if (d.room[0] != '\0') {
         std::snprintf(mRoomBuf, sizeof mRoomBuf, "%u min - %s",
                       static_cast<unsigned>(d.durMin), d.room);
@@ -446,7 +463,11 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         if (wl > 0 && (word[wl - 1] == ',' || word[wl - 1] == '&')) {
             word[wl - 1] = '\0';
         }
-        lv_label_set_text(mTrackLabel, word);
+        // Duration, room and strand on ONE line under the time: the lower half of the glass
+        // belongs to the title now. The strand used to have its own row at the bottom.
+        char line[96];
+        std::snprintf(line, sizeof line, "%s - %s", mRoomBuf, word);
+        lv_label_set_text(mRoomLabel, line);
     }
 
     showSaved();
@@ -485,15 +506,28 @@ void DetailScreen::startTitleScroll()
     if (mTitleRest == nullptr || mTitleBox == nullptr) {
         return;
     }
+    const char* text = lv_label_get_text(mTitleRest);
+    if (text != nullptr && std::strncmp(text, mTitleAnimText, sizeof mTitleAnimText - 1) == 0) {
+        return;                      // same title: let the running marquee run
+    }
+    std::snprintf(mTitleAnimText, sizeof mTitleAnimText, "%s", text != nullptr ? text : "");
+
     // Whatever the last title started, this one replaces.
     lv_anim_delete(mTitleRest, nullptr);
     lv_obj_set_y(mTitleRest, 0);
 
     // The window is a child object, so the label's own height is only known after layout.
-    lv_obj_update_layout(mTitleBox);
-    const lv_coord_t textH = lv_obj_get_height(mTitleRest);
+    lv_obj_update_layout(mTitleRest);
+    // SELF height, not height: a child inside a fixed-size parent reports the PARENT's
+    // height through get_height, so an over-long title measured as fitting.
+    const lv_coord_t textH = lv_obj_get_self_height(mTitleRest);
     if (textH <= kTitleViewH) {
-        return;                      // it fits: nothing moves, which is the usual case
+        // Not yet measured (or it fits). Forget the text, so a later call may decide again -
+        // recording it here was what made every later attempt return early and left the
+        // title clipped and still.
+        mTitleAnimText[0] = '\0';
+        lv_obj_set_y(mTitleRest, 0);   // a previous title's marquee may have left it shifted
+        return;
     }
 
     // Vertical marquee, slowly, and back again: 40 px per second is readable on the wrist

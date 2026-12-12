@@ -87,6 +87,10 @@ private:
     /// The window the title slides in. Only used when the text is taller than the window -
     /// a vertical marquee, started per title and never when the title already fits.
     lv_obj_t* mTitleBox   = nullptr;
+    /// The text the current marquee was started for. The detail refreshes on every timer
+    /// tick, and restarting the animation each time pinned it at its first frame - measured
+    /// as two identical frames a second apart.
+    char      mTitleAnimText[96] = {0};
     gui::TextFit mFit;                ///< the hero face's own metrics
     SDK::LVGL::Buttons* mButtons = nullptr;
 
