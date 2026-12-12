@@ -1,0 +1,35 @@
+# Tricolore review - the render walk, before and after the second accent was dropped
+
+The 40C3 signature is A (neutral) + B (dark) + ONE colour of your choice. The app carried two:
+green for state and teal for "now". Both walks below use the same driver (80-tricolore-driver.txt),
+the same fixture and the same screenshots - only the build differs. Counted as exact pixels, not
+guessed from a picture.
+
+| frame | #55AA55 before | #55AA55 after | teal before | teal after |
+|---|---|---|---|---|
+| 01-home.png | 0 | 0 | 0 | 0 |
+| 02-list.png | 134 | 0 | 13075 | 13075 |
+| 03-detail.png | 195 | 0 | 147 | 147 |
+| 04-back-to-list.png | 134 | 0 | 13075 | 13075 |
+| 05-home-again.png | 0 | 0 | 0 | 0 |
+| 06-settings.png | 1525 | 0 | 0 | 0 |
+| 07-picker-all.png | 134 | 0 | 13708 | 13708 |
+| 08-picker-scrolled.png | 134 | 0 | 13376 | 13376 |
+| 09-list-filtered.png | 195 | 0 | 13075 | 13075 |
+| 10-detail-filtered.png | 195 | 0 | 147 | 147 |
+
+Totals: green 2646 px before, 0 px after. Teal is identical frame by frame, so the change
+removed green and moved nothing else.
+
+Changed: commit bbe75fa, `app/Software/Apps/LVGL-GUI/gui/include/gui/Palette.hpp` only (1 file, +13/-2),
+because every green in the app hung off `Palette::kHighlight`. Teal stays: it is the one carrying
+structure (the selection band, the "now" pill), and green's hue sits closest to the SDK's amber button
+arcs, which `Buttons::set()` fixes and no app change can restyle. Free from the guide: the ON pill now
+inverts (black type on a light fill) instead of greying - the guide's own de-emphasis device.
+
+Deterministic check: `scripts/designcheck.py` - pass on all ten frames. Warnings it raises and does not
+fail on: 2294 px reach r=116.9 (the SDK's chrome outside the 216 px glass), and #00AAAA vs #55AAAA at
+1.05:1 (anti-aliasing fringe, not a second colour).
+
+Still open on this branch: the guide's Icons_Deco and pattern assets are untouched; the branch itself is
+unmerged (its parent is feat/track-filter, so a merge brings the track filter with it).
