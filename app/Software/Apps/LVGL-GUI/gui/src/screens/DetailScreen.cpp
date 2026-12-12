@@ -69,6 +69,9 @@ constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
 constexpr lv_coord_t kTitleViewH = 62;   // 116..178: up to the room row
+// Below this much overflow the marquee is not used: a two- or ten-pixel shuffle reads as a
+// glitch, not as scrolling. One line is the smallest move that carries meaning.
+constexpr lv_coord_t kMinScrollTravel = 17;
 constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
@@ -487,8 +490,9 @@ void DetailScreen::startTitleScroll()
     }
     lv_anim_delete(mTitleRest, nullptr);
     lv_obj_set_y(mTitleRest, 0);
-    // Back to the body face first: a previous title may have stepped it down.
+    // Back to the body face and normal leading first: a previous title may have changed both.
     lv_obj_set_style_text_font(mTitleRest, &hack_regular_16, 0);
+    lv_obj_set_style_text_line_space(mTitleRest, 0, 0);
     lv_obj_update_layout(mTitleRest);
 
     // SELF height: inside a fixed-size parent, get_height() reports the parent's height, which
@@ -502,6 +506,17 @@ void DetailScreen::startTitleScroll()
         lv_obj_set_style_text_font(mTitleRest, &hack_italic_14, 0);
         lv_obj_update_layout(mTitleRest);
         textH = lv_obj_get_self_height(mTitleRest);
+    }
+    if (textH > kTitleViewH) {
+        const lv_coord_t over = textH - kTitleViewH;
+        if (over < kMinScrollTravel) {
+            // A few pixels over is not worth sliding: the title rocked one line down and up,
+            // forever, which the wearer read as the screen being broken. Tighten the leading
+            // by up to 4 px instead and leave it still.
+            lv_obj_set_style_text_line_space(mTitleRest, static_cast<lv_coord_t>(-(over / 4 + 1)), 0);
+            lv_obj_update_layout(mTitleRest);
+            textH = lv_obj_get_self_height(mTitleRest);
+        }
     }
     if (textH <= kTitleViewH) {
         return;                      // it fits now; nothing moves
