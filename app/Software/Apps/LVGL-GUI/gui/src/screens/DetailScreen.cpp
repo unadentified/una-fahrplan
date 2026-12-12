@@ -387,6 +387,20 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         if (semantic) {
             lv_label_set_text(mTitleLabel, hero);
             lv_label_set_text(mTitleRest, parts.tail);
+            // THE WHOLE TITLE, by stepping the face down rather than cutting the tail.
+            // At 16 px the block holds three lines (~63 characters) and the longest 40C3
+            // titles needed a fourth, so they arrived with dots. The 14 px face is ~8.3 px
+            // per character, so four lines of it hold ~80 - every title in the programme.
+            // A smaller face for a longer tail is the one lever that fits without moving
+            // anything else, and it keeps the text still: no marquee, no scroll.
+            const std::size_t tailLen = std::strlen(parts.tail);
+            const bool longTail = tailLen > 63;
+            lv_obj_set_style_text_font(mTitleRest,
+                                       longTail ? &hack_italic_14 : &hack_regular_16, 0);
+            const lv_coord_t w = longTail ? lineWidthAt(112, 68) : lineWidthAt(116, 16);
+            lv_obj_set_width(mTitleRest, w);
+            lv_obj_set_pos(mTitleRest, (240 - w) / 2, longTail ? 112 : 116);
+            lv_obj_set_height(mTitleRest, longTail ? 68 : 60);
         } else {
             used = fitFirstLine(mFit, d.title, kTextW, hero, sizeof hero);
             lv_label_set_text(mTitleLabel, hero);
