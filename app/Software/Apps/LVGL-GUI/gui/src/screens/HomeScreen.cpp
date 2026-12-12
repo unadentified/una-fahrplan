@@ -48,6 +48,15 @@ constexpr int32_t kTimeX = 40, kTimeY = 164, kTimeW = 160;
 constexpr int32_t kNextX = 55, kNextY = 186, kNextW = 130;
 constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 
+// ONE legend line, and it has to fit the circle rather than the screen: at y=206 the glass is
+// 133 px wide, at y=220 only 133 - so two lines of "everything" were 133 px outside the
+// glass on the first attempt (measured). This names the two buttons the wearer cannot guess
+// - the two that open a VIEW - and leaves R1/R2 to the press they reward immediately.
+// ASCII only: the 14 px italic face has no U+00B7, so a middle dot rendered as a hollow
+// box - measured on the render, not assumed.
+constexpr int32_t kHintX = 45, kHintY = 200, kHintW = 150;
+constexpr const char* const kHintText = "L1 filter - L2 day";
+
 // The fill is drawn from the left, so a talk at 0% still shows a rounded nub rather
 // than vanishing - an invisible bar reads as "no data", not "just started".
 constexpr int32_t kBarMinFill = 8;
@@ -102,6 +111,9 @@ void HomeScreen::build()
 
     mStatusLabel = Draw::label(mRoot, &hack_regular_16, "", kStatusX, kStatusY, kStatusW,
                                LV_TEXT_ALIGN_CENTER, Palette::kAlert);
+
+    mHintActs = Draw::label(mRoot, &hack_italic_14, kHintText, kHintX, kHintY,
+                            kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     // DOTS stops a label overflowing SIDEWAYS; it does not stop it growing taller, and
     // a wrapped second line either spills out of the pill it belongs to (the room badge

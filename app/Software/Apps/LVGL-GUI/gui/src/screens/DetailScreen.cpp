@@ -30,6 +30,12 @@ namespace {
 constexpr lv_coord_t kTextW = 190;
 constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
 
+/// The track line sits lower than the body column and therefore needs its own width: the
+/// glass is a circle, so the usable width shrinks with every pixel below the centre. At
+/// y=200 (the bottom of this line) the circle is 178 px wide, not 240.
+constexpr lv_coord_t kTrackW = 160;
+constexpr lv_coord_t kTrackX = (240 - kTrackW) / 2;
+
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
 // row (y=52) that is 84 px, which leaves x=36..204 - so a 96 px pill at x=72 clears the
@@ -119,8 +125,12 @@ void DetailScreen::build()
 
     // The time leads, small and dim: it is how a wearer finds this talk again in the
     // list, so it is the label they arrived with rather than the thing they came to read.
+    // kText, not kNow. Teal is a FILL colour on this panel - as type on the dark background
+    // it reads as a darker blue than the panel behind it, which is exactly how it looked on
+    // the watch. The guide's own note calls the neutral "the most legible thing on it", and
+    // the hierarchy here comes from the italic face and the size, not from the colour.
     mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 54, kTextW,
-                             LV_TEXT_ALIGN_CENTER, Palette::kNow);
+                             LV_TEXT_ALIGN_CENTER, Palette::kText);
 
     // The title, centred and wrapped. LONG_WRAP is the whole point of this screen: the
     // list row has ~205 px at 30 px type and could only ever show one truncated line.
@@ -147,8 +157,9 @@ void DetailScreen::build()
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
+    // Same reasoning as the time above: this line is read, not merely seen.
     mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 168, kTextW,
-                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
+                             LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
     // The talk's track, at the bottom. Green is this app's track colour on every screen -
@@ -157,7 +168,12 @@ void DetailScreen::build()
     // beside it because the title can reach three lines (to about y145), and beside the
     // time because at y=60 the circle leaves only ~180 px - not enough for both the time
     // and a track name, and cutting the track name is the worst of the three options.
-    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 196, kTextW,
+    // 186, not 196, and narrower than the body column. The panel is a CIRCLE: at y=204 its
+    // usable width is already down to x 34..206, and a centred 190 px line starting at 196
+    // ran to x 29..210 - both ends outside the glass, which is exactly what the wearer
+    // reported as "the bottom line is not fully visible". 160 px at y=186 ends at y=200,
+    // where the circle still offers +-89 px.
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, 186, kTrackW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
