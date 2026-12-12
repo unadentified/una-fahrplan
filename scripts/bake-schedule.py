@@ -148,6 +148,36 @@ def _from_fahrplan_html(args):
         return None, str(exc)
 
 
+def _from_ics(args):
+    """(Schedule, label) or (None, reason).
+
+    The only PUBLIC machine-readable export: the hub's JSON API answers 401 for every
+    endpoint, while this calendar carries the hub's real UIDs. Speakers are not in it,
+    so the Fahrplan page is read too - but only to join names on (title, day, start); if
+    that page fails, the programme is still complete and simply has no speakers.
+    """
+    from fahrplan_bridge import fahrplan_html, ics   # local: sys.path is set up in main()
+
+    print(f"bake-schedule: fetching {ics.ICS_URL}")
+    try:
+        raw = Path(args.ics).read_bytes() if args.ics else ics.fetch()
+    except ics.IcsError as exc:
+        return None, str(exc)
+
+    persons_from = None
+    try:
+        page = Path(args.html).read_bytes() if args.html else fahrplan_html.fetch()
+        persons_from = fahrplan_html.parse_page(page, year=args.year)
+    except fahrplan_html.FahrplanHtmlError as exc:
+        print(f"  no speakers: Fahrplan page unreadable ({exc})")
+
+    try:
+        label = args.ics or ics.ICS_URL
+        return ics.parse_ics(raw, year=args.year, persons_from=persons_from), label
+    except ics.IcsError as exc:
+        return None, str(exc)
+
+
 def _bake(programme, label, args, wire) -> int:
     """Emit the programme and hand it to embed-schedule.py. Returns an exit code."""
     text = wire.emit(programme)
@@ -172,7 +202,7 @@ def _bake(programme, label, args, wire) -> int:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", choices=("auto", "fahrplan", "fahrplan-html", "halfnarp"),
+    ap.add_argument("--source", choices=("auto", "fahrplan", "ics", "fahrplan-html", "halfnarp"),
                     default="auto",
                     help="which programme to bake (default: auto = JSON feed, else the "
                          "Fahrplan page, else Halfnarp)")
@@ -182,6 +212,7 @@ def main(argv=None) -> int:
     ap.add_argument("--data", help="read the Halfnarp payload from a file instead of the network")
     ap.add_argument("--page", help="read the Halfnarp page (track legend) from a file")
     ap.add_argument("--html", help="read the Fahrplan page from a file instead of the network")
+    ap.add_argument("--ics", help="read the ical export from a file instead of the network")
     ap.add_argument("-o", "--out", default=str(OUT), help="the .c file to write")
     ap.add_argument("--check", action="store_true",
                     help="fetch and report what would change; write nothing")
@@ -210,7 +241,17 @@ def main(argv=None) -> int:
                 return 0
             print(f"  could not fetch: {fahrplan_why}", file=sys.stderr)
             return 1
-        print(f"  JSON feed not available ({fahrplan_why}) - trying the Fahrplan page")
+        print(f"  JSON feed not available ({fahrplan_why}) - trying the ical export")
+
+    if args.source in ("auto", "ics"):
+        programme, label = _from_ics(args)
+        if programme is not None:
+            return _bake(programme, label, args, wire)
+        ics_why = label
+        if args.source == "ics":
+            print(f"  could not read the ical export: {ics_why}", file=sys.stderr)
+            return 1
+        print(f"  ical export not readable ({ics_why}) - trying the Fahrplan page")
 
     if args.source in ("auto", "fahrplan-html"):
         programme, label = _from_fahrplan_html(args)
