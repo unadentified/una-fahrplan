@@ -47,6 +47,46 @@ const char* kAllText     = "All tracks";
 /// cleanly instead. (The row below the lens centres its text at about y=186, where the
 /// circle leaves only ~171 px - 17 characters at 16 px Hack's 9.6 px advance - so 20 was
 /// still wide enough to reach both bezels.)
+/// Split a two-word-ish track name over two lines at its natural pause: after the first
+/// comma if there is one, otherwise at the space nearest the middle. The wheel's SELECTED
+/// slot is 66 px tall, so two lines fit there; the rows around it keep a single fitted line
+/// via Item::itemText, which is what that field is for.
+void splitName(char* dst, std::size_t cap, const char* src)
+{
+    dst[0] = '\0';
+    if (src == nullptr || cap == 0) {
+        return;
+    }
+    const std::size_t len = std::strlen(src);
+    if (len < 20) {                       // fits a single line already
+        std::snprintf(dst, cap, "%s", src);
+        return;
+    }
+    std::size_t brk = 0;
+    for (std::size_t i = 0; i < len; ++i) {
+        if (src[i] == ',') {              // "Ethics," / "Society and Politics"
+            brk = i + 1;
+            break;
+        }
+    }
+    if (brk == 0) {
+        std::size_t best = 0, bestDist = len;
+        for (std::size_t i = 1; i + 1 < len; ++i) {
+            if (src[i] != ' ') {
+                continue;
+            }
+            const std::size_t d = (i > len / 2) ? (i - len / 2) : (len / 2 - i);
+            if (d < bestDist) { bestDist = d; best = i; }
+        }
+        brk = best;
+    }
+    if (brk == 0 || brk >= len - 1) {
+        std::snprintf(dst, cap, "%s", src);
+        return;
+    }
+    std::snprintf(dst, cap, "%.*s\n%s", static_cast<int>(brk), src, src + brk + 1);
+}
+
 void fitName(char* dst, std::size_t cap, const char* src, int chars = 17)
 {
     dst[0] = '\0';
@@ -215,8 +255,12 @@ void FilterScreen::rebuild()
             }
             // No per-row marker: the header above says what is in force, and a row that
             // carried it too would be a second place to keep in step.
-            fitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i), 17);
+            // Selected: two lines at the natural pause. Unselected: one fitted line, so the
+            // neighbouring rows keep their place in the 66 px slot.
+            splitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i));
+            fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 17);
             mItems[row].text = mTexts[row];
+            mItems[row].itemText = mTextsAlt[row];
             }
 
             // The day axis, in the SAME wheel. Two axes in one list is not ideal, but the
