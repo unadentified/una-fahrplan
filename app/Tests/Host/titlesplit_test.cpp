@@ -49,8 +49,13 @@ int main()
     expectSplit("The big lobby hack? EU Digital Omnibus targeting GDPR",
                 "The big lobby hack?", "EU Digital Omnibus targeting GDPR");
 
-    // No boundary at all: the whole title is the headline, and no subtitle is invented.
-    expectSplit("Notes from AI Hell", "Notes from AI Hell", "");
+    // No punctuation, but a phrase boundary: the owner would rather read a break a speaker
+    // would pause at ("They Can't" / "Stop the Signal") than one wide blank headline.
+    expectSplit("Notes from AI Hell", "Notes from", "AI Hell");
+    expectSplit("They Can't Stop the Signal", "They Can't", "Stop the Signal");
+
+    // Without a function word near the middle, nothing is invented.
+    expectSplit("Chaos Community Creations", "Chaos Community Creations", "");
 
     // A short head is refused - "AI:" alone is not a headline, so the width fallback runs.
     expectSplit("AI: was nun", "AI: was nun", "");
