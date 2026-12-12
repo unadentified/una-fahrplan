@@ -1,0 +1,55 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+CALSCALE:GREGORIAN
+X-WR-CALNAME:40th Chaos Communication Congress ICal Feed
+BEGIN:VEVENT
+SUMMARY:40C3: Opening Ceremony
+DTSTART:20261227T100000Z
+DTEND:20261227T103000Z
+UID:67fc59ed-a487-5e7c-97bf-1a508a460e10
+CATEGORIES:official,Chaos Community Creations
+DESCRIPTION:Full details: https://events.ccc.de/congress/2026/hub/en/event
+ /40c3-opening-ceremony/\n\nDescription:\nHier gibt’s die wichtigsten Inf
+ os für den Congress und den Einstieg in vier Tage voller Ideen\, Hacks\, 
+ Party und Community. Bitte vorbildlich verhalten\, zumindest bis zum Ende 
+ des Openings.\n
+LOCATION:access
+URL:https://events.ccc.de/congress/2026/hub/en/event/40c3-opening-ceremony
+ /
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Science Pub Quiz
+DTSTART:20261228T232500Z
+DTEND:20261229T005500Z
+UID:b09d9b6e-f0ca-5b70-bbf0-5208049cee83
+CATEGORIES:not recorded,official,Entertainment
+DESCRIPTION:Full details: https://events.ccc.de/congress/2026/hub/en/event
+ /science-pub-quiz/\n\nDescription:\nKommt vorbei und rätselt mit! Bei uns
+  geht's nicht darum\, zu wissen\, wer wann welchen Oscar gewonnen hat - da
+ für ist es umso wichtiger\, gut schätzen zu können\, dem Bauchgefühl z
+ u vertrauen und zu wissen\, welches Gemüse oder Obst schwimmt.\n
+LOCATION:access
+URL:https://events.ccc.de/congress/2026/hub/en/event/science-pub-quiz/
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Demonstrating my own written CI System (NixOS)
+DTSTART:20261228T150000Z
+DTEND:20261228T160000Z
+UID:80f4516f-ad62-48ed-b73a-7414bb8c0840
+CATEGORIES:official
+DESCRIPTION:Full details: https://events.ccc.de/congress/2026/hub/en/event
+ /demonstrating-my-own-written-ci-system-nixos/\n\nDescription:\nWe are goi
+ ng to evaluate on three servers concurrently and build the missing derivat
+ ions.\n\nI've been working on Gradient for more than 3 years now (... ik s
+ carry\, before the vibe coding era).\n\nWith it came a ton of new experien
+ ce in the software development process:\n- How do I execute untrusted code
+  securely on my Machines?\n- How do make a Graph SQL Calls blazingly fast 
+ on PostgreSQL?\n\nor\n\n- How can I make multiple Servers work together an
+ d schedule jobs on them most efficiently?\n\n... and of course (in todays 
+ world) how to **avoid** slop.\n\nAll those are things I had to find answer
+ s to and I think it is time to share some of the experience and stories.\n
+LOCATION:NixOS Assembly
+URL:https://events.ccc.de/congress/2026/hub/en/event/demonstrating-my-own-
+ written-ci-system-nixos/
+END:VEVENT
+END:VCALENDAR
