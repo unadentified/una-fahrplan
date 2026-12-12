@@ -1,0 +1,97 @@
+"""Tests for the Fahrplan-page source adapter.
+
+The fixture is trimmed from the real 40C3 page (fetched 2026-12-12) rather than
+hand-written, so the parse is checked against the markup the CCC actually serves -
+including the `related talk` anchor that carries no slot and must be skipped.
+
+The last test walks a parsed programme through the real emitter, which is what proves
+the identity this adapter invents is one the watch can accept: a GUID record the app's
+parser rejects would leave every talk unsaveable while the counts looked right.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from fahrplan_bridge.fahrplan_html import (  # noqa: E402
+    FahrplanHtmlError,
+    parse_page,
+)
+from fahrplan_bridge import wire  # noqa: E402
+
+FIXTURE = Path(__file__).parent / "fixtures" / "fahrplan40c3.html"
+
+
+class ParsePageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schedule = parse_page(FIXTURE.read_bytes(), year=2026)
+
+    def test_reads_every_scheduled_talk_and_skips_unscheduled_anchors(self):
+        # Three anchors carry a grid slot; "Not scheduled" does not and must not appear.
+        self.assertEqual(3, len(self.schedule.talks))
+        self.assertNotIn("Not scheduled", [t.title for t in self.schedule.talks])
+
+    def test_rooms_are_ordered_by_their_column_not_by_first_sighting(self):
+        self.assertEqual(["access", "distribute"], self.schedule.rooms)
+
+    def test_days_are_unique_and_sorted(self):
+        self.assertEqual(["2026-12-27", "2026-12-28"], self.schedule.days)
+
+    def test_duration_lands_in_minutes_not_seconds(self):
+        # The first talk is a 30 minute slot. A `00:00:30` duration parses to zero
+        # minutes on the watch, which is how this went wrong the first time.
+        first = self.schedule.talks[0]
+        self.assertEqual("00:30:00", first.duration)
+        self.assertEqual(30, first.duration_minutes)
+
+    def test_speakers_are_split_and_whitespace_trimmed(self):
+        self.assertEqual(["tomate", "LJ"], self.schedule.talks[0].persons)
+
+    def test_entities_are_decoded_and_tags_are_gone(self):
+        for talk in self.schedule.talks:
+            self.assertNotIn("&amp;", talk.title)
+            self.assertNotIn("<", talk.title)
+
+    def test_identity_is_a_32_hex_uuid_the_watch_can_parse(self):
+        from fahrplan_bridge.schedule import Talk  # noqa: F401  (documents the type)
+
+        for talk in self.schedule.talks:
+            self.assertEqual(32, len(talk.guid))
+            int(talk.guid, 16)          # raises if it is not hex
+
+    def test_identity_is_stable_across_parses(self):
+        again = parse_page(FIXTURE.read_bytes(), year=2026)
+        self.assertEqual(
+            [t.guid for t in self.schedule.talks], [t.guid for t in again.talks]
+        )
+
+    def test_the_code_field_is_never_empty(self):
+        # An empty code would make the watch's tokeniser read the first word of the
+        # title as the code. The page publishes no codes, so it is derived - but present.
+        for talk in self.schedule.talks:
+            self.assertTrue(talk.code)
+            self.assertEqual(talk.guid[:6].upper(), talk.code)
+
+    def test_a_page_without_slots_is_refused(self):
+        with self.assertRaises(FahrplanHtmlError):
+            parse_page(b"<html><body><h1>404</h1></body></html>", year=2026)
+
+
+class EmitTest(unittest.TestCase):
+    def test_the_emitted_programme_carries_guid_records(self):
+        schedule = parse_page(FIXTURE.read_bytes(), year=2026)
+        text = wire.emit(schedule)
+        guids = [ln for ln in text.splitlines() if ln.startswith("GUID ")]
+        self.assertEqual(len(schedule.talks), len(guids))
+        for guid in guids:
+            self.assertEqual(32, len(guid.split()[-1]))
+
+
+if __name__ == "__main__":
+    unittest.main()
