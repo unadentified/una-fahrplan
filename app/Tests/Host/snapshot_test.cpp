@@ -173,15 +173,14 @@ TEST(listpage, first_page_reports_the_total_not_just_what_fits) {
     Schedule s = load();
     ListPage page;
     buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
-    // 3, not 4: a page holds kListPageItems, which is 3 so that each item can carry a
-    // WHOLE title (40 chars) inside the 216-byte message pool. The two constants are one
-    // decision - see the comment on kListPageItems. `total` is unaffected: it reports
-    // how many talks the filter matches, not how many fit on a page.
+    // The page holds kListPageItems - 2, so that a row can carry a WHOLE title (70 chars)
+    // inside the 216-byte pool. `total` is unaffected: it reports how many talks the filter
+    // matches, not how many fit on a page.
     EXPECT_EQ(page.count, fahrplan::Message::kListPageItems);
     EXPECT_EQ(page.total, 4);
     EXPECT_EQ(page.first, 0);
     EXPECT_STR_EQ(page.items[0].title, "Opening Keynote");
-    EXPECT_STR_EQ(page.items[2].title, "After The Break");
+    EXPECT_STR_EQ(page.items[1].title, "Parallel Track");
 }
 
 TEST(listpage, the_display_time_travels_to_the_gui) {
@@ -360,9 +359,9 @@ TEST(snapshotTrack, kAllTracks_is_no_filter_at_all)
     ListPage page;
     buildListPage(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, page);
 
-    // All three talks, from every track. This is the assertion that caught the sentinel
-    // being the same value as a real index.
-    EXPECT_EQ(page.count, 3);
+    // Both talks that fit on a page, from every track. This is the assertion that caught
+    // the sentinel being the same value as a real index.
+    EXPECT_EQ(page.count, fahrplan::Message::kListPageItems);
     EXPECT_EQ(page.total, 3);
 }
 
@@ -565,14 +564,16 @@ TEST(saved, a_saved_talk_is_marked_in_the_whole_programme_too) {
     // The mark travels with the talk rather than with the view, so the programme can show
     // the wearer which of the talks in front of them they have already picked.
     Schedule s = load();
-    UiSettings ui = savedTalks({2});
+    // Talk 1 is the second row on a two-row page; talk 2 would be the third and no longer
+    // fits, which is the point of the page being 2 - the rows carry whole titles instead.
+    UiSettings ui = savedTalks({1});
     ListPage page;
     buildListPage(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                   fahrplan::Message::kListModeAll, 0, 1, page);
 
-    EXPECT_EQ(page.count, 3);
+    EXPECT_EQ(page.count, fahrplan::Message::kListPageItems);
     EXPECT_TRUE((page.items[0].flags & fahrplan::Message::ITEM_SAVED) == 0);
-    EXPECT_TRUE((page.items[2].flags & fahrplan::Message::ITEM_SAVED) != 0);
+    EXPECT_TRUE((page.items[1].flags & fahrplan::Message::ITEM_SAVED) != 0);
 }
 
 TEST(saved, the_page_reports_which_set_it_is_walking) {

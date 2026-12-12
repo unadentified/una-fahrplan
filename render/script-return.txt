@@ -1,0 +1,12 @@
+# Returning from a detail must restore the row, not the top of the list.
+2500   screenshot 01-home
+3000   click R1
+4500   screenshot 02-list-top
+5000   click L2
+5400   click L2
+6200   screenshot 03-list-row2
+6700   click R1
+8200   screenshot 04-detail
+8700   click R2
+10200  screenshot 05-back
+11500  exit

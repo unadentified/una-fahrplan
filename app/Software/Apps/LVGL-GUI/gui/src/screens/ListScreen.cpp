@@ -39,8 +39,12 @@ namespace {
 //
 // The budget is the GLASS, not the label: kTitleBudget px keeps every line inside the
 // circle at the row's height. Hack is monospace at ~9.6 px/char for 16 px type.
-constexpr int32_t kTitleBudget = 200;
-constexpr int32_t kCharPx = 10;   // rounded up from 9.6: better to break a little early
+constexpr int32_t kTitleBudget = 210;
+// 8, not 10: the row wears the 14 px italic now, whose advance is ~8.3 px. At 16 px only 40
+// characters fitted two lines and "The big lobby hack? EU Digital Omnibus targeting GDPR" (54)
+// lost its tail; 25 per line over three lines holds 75 - the whole programme, including the
+// 74-character outlier.
+constexpr int32_t kCharPx = 8;
 
 // The track header, drawn above the wheel. At y=36 the glass spans x=52..188, so a 140 px
 // box centred at x=120 leaves a real margin; Hack Italic 14 advances ~8.4 px/char, so the
@@ -71,8 +75,10 @@ void wrapTitle(char* dst, std::size_t cap, const char* src)
     // title and the timestamp overlapped. Two lines plus the tip is 57 px and fits.
     // A title needing more is clipped on line 2 - the same outcome as before, but with
     // one line of readable text gained.
-    constexpr std::size_t kPerLine  = kTitleBudget / kCharPx;   // 20 characters
-    constexpr int         kMaxLines = 2;
+    constexpr std::size_t kPerLine  = kTitleBudget / kCharPx;   // 26 characters
+    // THREE lines: the row no longer carries the timestamp (it moved to the header), so the
+    // 66 px slot is free for the title. 3 x 17 = 51 px, comfortably inside it.
+    constexpr int         kMaxLines = 3;
 
     std::size_t out = 0, pos = 0;
     const std::size_t len = std::strlen(src);
@@ -269,6 +275,7 @@ void ListScreen::onKey(uint8_t code)
             } else {
                 mMenu->prev();
             }
+            showHeader();
             break;
 
         case Btn::L2:
@@ -280,6 +287,7 @@ void ListScreen::onKey(uint8_t code)
             } else {
                 mMenu->next();
             }
+            showHeader();      // the header carries the selected row's time
             break;
 
         case Btn::R1:
@@ -431,7 +439,14 @@ void ListScreen::onListPage(const ListPage& page)
         wrapTitle(mTexts[i], sizeof mTexts[i], it.title);
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
-        mItems[i].tip        = when;
+        // A title that needs the third line gives up the timestamp instead of colliding
+        // with it: three 17 px lines plus an 18 px tip is 69 px in a 66 px slot, and the
+        // wearer's request was for the TITLE to be complete. Short titles keep their time.
+        // No tip under the title: the time is in the header now, for the row being looked
+        // at. With no tip the wheel draws the row as Simple, which is exactly one text
+        // block of up to three lines.
+        mItems[i].tip        = nullptr;
+        mItems[i].itemTip    = nullptr;
         // The hint line is the only text whose colour the app can choose, and the SDK
         // default (white) is unreadable inside the light band: 2.86:1. Grey on black is
         // for the unselected rows, black is for the selected one - both above 7:1.
@@ -439,7 +454,7 @@ void ListScreen::onListPage(const ListPage& page)
         // grey band is the same 7.1:1 as the title above it; white on black is 21:1.
         mItems[i].tipColor        = Palette::kText;
         mItems[i].centerTipColor  = Palette::kText;
-        mItems[i].centerFont = &hack_regular_16;  // see kListTitleChars above
+        mItems[i].centerFont = &hack_italic_14;   // see kCharPx above
         // No filter in the tip: mTrackLabel above the wheel states it once, for every row
         // and for the whole time the filter is on. Carrying it here as well was the first
         // attempt, and it read as a duplicate the moment the header existed.
@@ -525,6 +540,32 @@ void ListScreen::showHeader()
     // The filter the SERVICE has confirmed, not what this page happened to hold. The two
     // can differ for a moment after a pick, and the header has to end up agreeing with
     // what the list is actually showing, whichever message lands last.
+    // The TIME OF THE SELECTED TALK rides in the header. The row itself needs its three
+    // lines for the title - the wearer asked for the whole title AND said the time is too
+    // important to drop - and a 66 px slot with a pinned tip cannot hold both. The header
+    // has the room, and it is already describing what the list is showing.
+    char head[kTrackW + 24];
+    char raw[kTrackW + 24];
+    const char* name = "All tracks";
+    if (mModel.trackFilter() != fahrplan::Message::kAllTracks) {
+        name = mModel.trackName(mModel.trackFilter());
+    }
+    // From mWhens, not from the item's tip: the tip is gone (the row draws as Simple now),
+    // and the strings are still what the service sent.
+    const char* time = nullptr;
+    if (mMenu != nullptr && mMenu->selected() < mItemCount) {
+        time = mWhens[mMenu->selected()];
+    }
+    if (time != nullptr && time[0] != '\0') {
+        // Fit into a DIFFERENT buffer: mFit.fit(dst, cap, src, w) clears dst first, so
+        // passing the same array for both produced an empty header - the render showed the
+        // title with no line above it at all.
+        std::snprintf(raw, sizeof raw, "%s  %s", name, time);
+        mFit.fit(head, sizeof head, raw, kTrackW);
+        lv_label_set_text(mTrackLabel, head);
+        return;
+    }
+
     const uint8_t filter = mModel.trackFilter();
     if (filter == fahrplan::Message::kAllTracks) {
         // "All tracks" rather than an empty line. The header's job is to say what the list is
