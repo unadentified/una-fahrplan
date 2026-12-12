@@ -1,0 +1,14 @@
+# Talk index 7 is "Reclaiming handwriting: ..." (90 characters).
+2500   click R1
+3200   click L2
+3500   click L2
+3800   click L2
+4100   click L2
+4400   click L2
+4700   click L2
+5000   click L2
+5600   screenshot 01-row
+6200   click R1
+7200   screenshot 02-detail
+9000   screenshot 03-later
+10500  exit

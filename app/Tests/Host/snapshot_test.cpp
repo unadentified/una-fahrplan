@@ -739,7 +739,7 @@ TEST(detail, the_message_holds_a_whole_track_and_fits_the_pool) {
     EXPECT_TRUE(sizeof(fahrplan::Message::Detail) <= 216);
     // 20 is now DELIBERATE and no longer the full name: the detail shows one word (see the
     // test below), and the bytes it gives up are what make room for the longer title.
-    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), 20);
+    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), 16);
 }
 
 TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
@@ -761,12 +761,28 @@ TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
     // 20 characters is what the message carries now: the detail screen shows ONE WORD of
     // the strand, so those bytes pay for a longer title (see kDetailTitleChars). The picker
     // still shows the full name, read from the schedule rather than from this message.
-    EXPECT_STR_EQ(d.track, "Ethics, Society & P");
+    EXPECT_STR_EQ(d.track, "Ethics, Society");
     EXPECT_TRUE(std::strlen(d.track) <= fahrplan::Message::kDetailTrackChars);
-    EXPECT_TRUE(std::strlen(d.track) >= 17);   // cut at the field, not at a word boundary
+    EXPECT_TRUE(std::strlen(d.track) >= 14);   // cut at the field, not at a word boundary
     }
 
-    TEST(detail, a_title_longer_than_the_old_64_arrives_whole) {
+    TEST(detail, a_ninety_character_title_arrives_whole) {
+      // "Reclaiming handwriting: from AI politics to Calligraphy Hacking and Humanities Maker
+      // Labs" is 90 characters. At the old 84-character cap it was cut before the layout saw
+      // it, which is why a marquee that only reacts to layout never appeared to run.
+      const char* doc =
+          "FAHRPLAN 1\n"
+          "ROOM 0 R\n"
+          "TALK 2000 40 0 0 ABC Reclaiming handwriting: from AI politics to Calligraphy Hacking and Humanities Maker Labs\n";
+      Schedule s;
+      s.parse(doc, std::strlen(doc));
+      Detail d;
+      EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeAll, 0, 1, d));
+      EXPECT_STR_EQ(d.title, "Reclaiming handwriting: from AI politics to Calligraphy Hacking and Humanities Maker Labs");
+  }
+
+  TEST(detail, a_title_longer_than_the_old_64_arrives_whole) {
     // The watch showed this title cut at 64 characters with dots - the truncation happened
     // in the MESSAGE, not in the layout. The sentence is 74 characters.
     const char* doc =
