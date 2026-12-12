@@ -30,11 +30,16 @@ namespace {
 constexpr lv_coord_t kTextW = 190;
 constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
 
-/// The track line sits lower than the body column and therefore needs its own width: the
-/// glass is a circle, so the usable width shrinks with every pixel below the centre. At
-/// y=200 (the bottom of this line) the circle is 178 px wide, not 240.
-constexpr lv_coord_t kTrackW = 160;
-constexpr lv_coord_t kTrackX = (240 - kTrackW) / 2;
+/// The META column - time, room, track - is narrower than the body column, and that is a
+/// geometry result, not taste: DEVICE.md puts the app's layouts inside a content circle of
+/// r=108, and a 190 px line whose corners are at (25,54) or (215,182) is 108-116 px from the
+/// centre. Measured per corner, 150 px at x=45 puts all three inside. The body column can
+/// stay 190 only because it sits high enough that its corners clear the circle.
+constexpr lv_coord_t kMetaW = 150;
+constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
+constexpr lv_coord_t kTrackW = kMetaW;
+constexpr lv_coord_t kTrackX = kMetaX;
+constexpr lv_coord_t kTrackY = 182;
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -129,7 +134,7 @@ void DetailScreen::build()
     // it reads as a darker blue than the panel behind it, which is exactly how it looked on
     // the watch. The guide's own note calls the neutral "the most legible thing on it", and
     // the hierarchy here comes from the italic face and the size, not from the colour.
-    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 54, kTextW,
+    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 54, kMetaW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
 
     // The title, centred and wrapped. LONG_WRAP is the whole point of this screen: the
@@ -158,7 +163,7 @@ void DetailScreen::build()
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kTextX, 168, kTextW,
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 168, kMetaW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
@@ -173,7 +178,7 @@ void DetailScreen::build()
     // ran to x 29..210 - both ends outside the glass, which is exactly what the wearer
     // reported as "the bottom line is not fully visible". 160 px at y=186 ends at y=200,
     // where the circle still offers +-89 px.
-    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, 186, kTrackW,
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
