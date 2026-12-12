@@ -137,6 +137,10 @@ void Service::run()
                     onStopGUI();
                     break;
 
+                case fahrplan::Message::USER_ACTIVE:
+                    keepBacklightLit();
+                    break;
+
                 case fahrplan::Message::REQUEST_STATE:
                     // The GUI asks for state on show and whenever it comes back from a
                     // sub-screen, which is a good proxy for "someone is using this": it

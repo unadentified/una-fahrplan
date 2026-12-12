@@ -55,7 +55,11 @@ constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 // ASCII only: the 14 px italic face has no U+00B7, so a middle dot rendered as a hollow
 // box - measured on the render, not assumed.
 constexpr int32_t kHintX = 45, kHintY = 200, kHintW = 150;
-constexpr const char* const kHintText = "L1 filter - L2 day";
+// Named as the BEZEL names them - UP and DOWN - not as the code does. The wearer asked for
+// this directly: "l1, l2 are hard, i dont think anyone really knows what l1, l2 means". A
+// hint placed beside each button is not possible: the buttons sit outside the glass, so a
+// label there would be under the bezel (see DEVICE.md, r=119 glass vs r=108 content circle).
+constexpr const char* const kHintText = "UP filter - DOWN day";
 
 // The fill is drawn from the left, so a talk at 0% still shows a rounded nub rather
 // than vanishing - an invisible bar reads as "no data", not "just started".
