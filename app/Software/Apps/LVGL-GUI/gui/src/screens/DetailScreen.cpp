@@ -7,6 +7,8 @@
 
 #include "gui/screens/DetailScreen.hpp"
 
+#include "TitleSplit.hpp"
+
 #include <cstdio>
 #include <cstring>
 
@@ -39,14 +41,14 @@ constexpr lv_coord_t kMetaW = 150;
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
-constexpr lv_coord_t kTrackY = 182;
+constexpr lv_coord_t kTrackY = 178;
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
 // row (y=52) that is 84 px, which leaves x=36..204 - so a 96 px pill at x=72 clears the
 // bezel by 36 px on each side. Same construction as Home's pill, and the same reason.
 constexpr lv_coord_t kSavedX = 72;
-constexpr lv_coord_t kSavedY = 30;
+constexpr lv_coord_t kSavedY = 44;
 constexpr lv_coord_t kSavedW = 96;
 constexpr lv_coord_t kSavedH = 22;
 
@@ -134,7 +136,7 @@ void DetailScreen::build()
     // it reads as a darker blue than the panel behind it, which is exactly how it looked on
     // the watch. The guide's own note calls the neutral "the most legible thing on it", and
     // the hierarchy here comes from the italic face and the size, not from the colour.
-    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 54, kMetaW,
+    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 68, kMetaW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
 
     // The title, centred and wrapped. LONG_WRAP is the whole point of this screen: the
@@ -143,7 +145,7 @@ void DetailScreen::build()
     // should look the same wherever it appears, and one face used on one screen is
     // decoration rather than a system. It also gives the title the weight it needs: at
     // body size, hierarchy against the meta line rested on colour alone.
-    mTitleLabel = Draw::label(mRoot, &jersey10_24, "", kTextX, 74, kTextW,
+    mTitleLabel = Draw::label(mRoot, &jersey10_24, "", kTextX, 88, kTextW,
                               LV_TEXT_ALIGN_CENTER, Palette::kText);
     // WRAP with dots, the same mode the Home heading uses: a title longer than the three
     // lines this band holds now ends in "...". It used to be cut silently at 40 characters,
@@ -155,7 +157,7 @@ void DetailScreen::build()
     // The tail of a long title, in the body face. It starts below one hero line and runs
     // to just above the meta line; three body lines fit in that gap, which is what makes a
     // whole 64-character title show.
-    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", kTextX, 104, kTextW,
+    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", kTextX, 118, kTextW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_DOTS);
     mFit.init(mRoot, &jersey10_24);
@@ -163,7 +165,7 @@ void DetailScreen::build()
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 168, kMetaW,
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 162, kMetaW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
@@ -184,7 +186,7 @@ void DetailScreen::build()
     // a second line that fell under the bezel - the watch showed "Society and Pol." with its
     // bottom cut. There is no room for two lines here (182 + 28 > the glass), so the honest
     // form is a single line that says it is shortened.
-    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_CLIP);   // we ellipsize above
     lv_obj_set_height(mTrackLabel, 16);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
@@ -324,15 +326,31 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     }
     lv_label_set_text(mWhenLabel, mWhenBuf);
 
-    // The title, in TWO faces when it is long. The band holds about 39 characters at the hero
-    // face; one hero line plus three body lines holds about 70, which is more than the 64
-    // the wire can send - so a whole title shows instead of being cut, and the dot mode is
-    // left as the backstop it should have been.
+    // The title, in TWO faces - and the break is SEMANTIC, not where the pixels ran out.
+    //
+    // fitFirstLine cuts at the longest prefix that fits, which produced "KI-Bullshit im
+    // Beruf - und was man als Betriebsrat dagegen t..." on the list and "...vor dem
+    // Algorithm" here. splitTitle finds the author's own boundary (a spaced dash, a colon, a
+    // sentence end) and the two halves become headline and subtitle. Width fitting is kept as
+    // a fallback for the case where the semantic head is itself too wide for the hero line.
     {
         char hero[96];
-        const std::size_t used = fitFirstLine(mFit, d.title, kTextW, hero, sizeof hero);
-        lv_label_set_text(mTitleLabel, hero);
-        lv_label_set_text(mTitleRest, d.title[used] != '\0' ? d.title + used : "");
+        const fahrplan::TitleParts parts = fahrplan::splitTitle(d.title);
+
+        std::size_t used = 0;
+        bool semantic = false;
+        if (parts.tail[0] != '\0') {
+            used = fitFirstLine(mFit, parts.head, kTextW, hero, sizeof hero);
+            semantic = (hero[used] == '\0');      // the whole headline fitted
+        }
+        if (semantic) {
+            lv_label_set_text(mTitleLabel, hero);
+            lv_label_set_text(mTitleRest, parts.tail);
+        } else {
+            used = fitFirstLine(mFit, d.title, kTextW, hero, sizeof hero);
+            lv_label_set_text(mTitleLabel, hero);
+            lv_label_set_text(mTitleRest, d.title[used] != '\0' ? d.title + used : "");
+        }
     }
 
     // "45 min - Saal 3", or just the duration when the talk names no room.
@@ -347,7 +365,23 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     // The track, when the feed named one. Empty rather than a placeholder: a programme
     // with no tracks, or a bridge older than the field, should show nothing here rather
     // than an empty-looking label where a value is expected.
-    lv_label_set_text(mTrackLabel, d.track[0] != '\0' ? d.track : "");
+    // Truncated HERE, not by the label's long mode. The watch showed "t, Culture and Beau"
+    // for "Art, Culture and Beauty": clipped on both sides with the glyphs overlapping,
+    // because the centred label overflowed its box and LVGL clipped rather than ellipsized.
+    // A character budget plus an explicit ellipsis is deterministic and testable.
+    {
+        char track[40];
+        constexpr std::size_t kTrackKeep = 15;    // then three ASCII dots, ~150 px total
+        std::snprintf(track, sizeof track, "%s", d.track);
+        if (std::strlen(track) > kTrackKeep) {
+            // ASCII dots, not U+2026: the 14 px face has no ellipsis glyph and drew a box.
+            track[kTrackKeep]     = '.';
+            track[kTrackKeep + 1] = '.';
+            track[kTrackKeep + 2] = '.';
+            track[kTrackKeep + 3] = '\0';
+        }
+        lv_label_set_text(mTrackLabel, track);
+    }
 
     showSaved();
 }
