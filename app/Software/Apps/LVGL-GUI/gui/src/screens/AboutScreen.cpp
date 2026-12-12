@@ -82,9 +82,14 @@ constexpr int32_t kCaptionX = 20, kCaptionY = 184, kCaptionW = 200;
 // one - and a rule here would either sit on the symbol (it starts 6 px under the heading) or
 // push the symbol down until it had to shrink, trading error-correction margin for a line.
 
-// The owner's words for it: "support Freiheitsrechte". The caption says the cause, the
-// QR carries the URL, and neither repeats the other.
-constexpr const char* const kCaptionText = "Freiheitsrechte";
+// The organisation is the GFF - Gesellschaft fuer Freiheitsrechte e.V. - not
+// "Freiheitsrechte" on its own, which named the cause rather than the body that collects.
+//
+// The legal name is 44 characters and this caption has 200 px at 14 px italic (~30 chars),
+// so the caption carries the SHORT form the owner suggested and the full name lives here:
+// a truncated "GFF e.V. - Gesellschaft fuer Freiheitsrech..." would read as a rendering
+// fault rather than as a name.
+constexpr const char* const kCaptionText = "GFF e.V.";
 
 // Said once, here, so the version line cannot drift from the build it describes.
 const char* const kNameText = "FAHRPLAN";

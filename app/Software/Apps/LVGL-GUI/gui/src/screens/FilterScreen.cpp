@@ -133,7 +133,9 @@ void FilterScreen::ensureMenu()
     // under the 3:1 floor, so the cursor row barely separates from the panel. The list had
     // this fixed and the picker never did, which is why the two wheels drew different
     // colours. 40C3 teal is 7.33:1.
-    mMenu->setBackground(Palette::kNow);
+    // Same fill as the list: the wheel draws the selected title white, so the fill has to
+    // be dark enough to carry it (white on #555555 = 7.1:1; teal was 2.86:1).
+    mMenu->setBackground(Palette::kSurface);
     mMenu->setCircular(false);
 }
 

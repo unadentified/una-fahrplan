@@ -214,7 +214,15 @@ void ListScreen::ensureMenu()
     // TEAL_DARK renders as #005555, which is 2.43:1 against the black background -
     // below the 3:1 floor - so the selected row barely separated from the panel. 40C3
     // teal (#00AAAA) is 7.33:1, and the white title on it is 8.64:1.
-    mMenu->setBackground(Palette::kNow);
+    // SURFACE, not teal and not the neutral.
+    //
+    // The wheel draws the selected item's title in WHITE, always - it does not invert for a
+    // light fill. Measured on renders: white on teal 2.86:1 ("nearly unreadable" on the
+    // physical watch, as reported), white on neutral 1.0:1 (invisible, and it looked blank).
+    // A dark grey fill keeps the title white and still separates the row from the black
+    // background: white on #555555 is 7.1:1, and the row is visibly a band rather than a
+    // hairline.
+    mMenu->setBackground(Palette::kSurface);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
 }
@@ -237,6 +245,18 @@ void ListScreen::onKey(uint8_t code)
     switch (code) {
         case Btn::L1:
             mMenu->prev();
+            // The mirror of the L2 branch below. Without it a list could be scrolled DOWN
+            // and never back up: prev() stops at the first row of the page, and the page
+            // above it was never asked for. Reported from the watch as "once i scroll down,
+            // i can not scroll back up".
+            //
+            // The landing index is the LAST row of the previous page, because that is the
+            // row one step above the top of this one - the same rule the down branch uses
+            // (it lands on index 0 of the next page).
+            if (mFirst > 0 && mMenu->selected() == 0) {
+                mWantIndex = static_cast<int16_t>(kMaxItems - 1);
+                requestAround(static_cast<uint16_t>(mFirst - 1));
+            }
             break;
 
         case Btn::L2:
@@ -398,6 +418,13 @@ void ListScreen::onListPage(const ListPage& page)
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
         mItems[i].tip        = when;
+        // The hint line is the only text whose colour the app can choose, and the SDK
+        // default (white) is unreadable inside the light band: 2.86:1. Grey on black is
+        // for the unselected rows, black is for the selected one - both above 7:1.
+        // The hint line is the only row text whose colour the app chooses. White on the
+        // grey band is the same 7.1:1 as the title above it; white on black is 21:1.
+        mItems[i].tipColor        = Palette::kText;
+        mItems[i].centerTipColor  = Palette::kText;
         mItems[i].centerFont = &hack_regular_16;  // see kListTitleChars above
         // No filter in the tip: mTrackLabel above the wheel states it once, for every row
         // and for the whole time the filter is on. Carrying it here as well was the first

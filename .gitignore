@@ -52,6 +52,9 @@ app/Tests/Host/build*/
 # rule above does not catch them, and they hold CMakeCache paths from the toolchain
 app/Software/Apps/*/build-*/
 render/out*/
+render/contrast/
+render/exp/
+render/scroll/
 dist/
 *.uapp
 *.zip
