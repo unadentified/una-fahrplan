@@ -40,6 +40,12 @@ public:
 
     ScreenId current() const { return mCurrentId; }
 
+    /// The screen goTo() just left. Readers such as the filter need it: it can be opened
+    /// from Home (L1) or from Settings, and BACK has to return to whichever it was - it
+    /// always went to the talk list, which is where it used to be opened from, and that put
+    /// the wearer somewhere he never was.
+    ScreenId previous() const { return mPreviousId; }
+
 private:
     ScreenManager() = default;
 
@@ -49,6 +55,7 @@ private:
 
     Model*   mModel      = nullptr;
     Screen*  mCurrent     = nullptr;
+    ScreenId mPreviousId  = ScreenId::Home;
     ScreenId mCurrentId   = ScreenId::Home;
     ScreenId mPending     = ScreenId::Home;
     bool     mPendingSet  = false;

@@ -76,6 +76,7 @@ void ScreenManager::switchNow(ScreenId id)
     next->create();
     lv_screen_load(next->root());
     mCurrent   = next;
+    mPreviousId = mCurrentId;
     mCurrentId = id;
 
     if (old != nullptr) {

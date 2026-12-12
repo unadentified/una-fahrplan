@@ -346,9 +346,16 @@ void FilterScreen::onKey(uint8_t code)
             }
             break;
 
-        case Btn::R2:
-            ScreenManager::instance().goTo(ScreenId::List);
+        case Btn::R2: {
+            // BACK returns where the wearer came from - Home (L1) or Settings - instead of
+            // the talk list, which is only where the filter used to be opened from.
+            ScreenId back = ScreenManager::instance().previous();
+            if (back == ScreenId::Filter || back == ScreenId::List) {
+                back = ScreenId::Home;
+            }
+            ScreenManager::instance().goTo(back);
             break;
+        }
 
         default:
             // Clicks only: the press/release codes would double-fire every press.
