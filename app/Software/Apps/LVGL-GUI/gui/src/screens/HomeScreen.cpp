@@ -276,7 +276,11 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
         } else {
             // In a gap, or before the conference: lead with what is coming, because an
             // empty headline reads as "nothing is happening".
-            std::snprintf(mPillBuf, sizeof mPillBuf, "NEXT");
+            // SAVED when the service preferred a saved talk: the pill has to name what the
+            // headline is, or a talk the wearer never marked looks like the schedule's own
+            // next one.
+            std::snprintf(mPillBuf, sizeof mPillBuf, "%s",
+                          (snap.flags & fahrplan::Message::kFlagNextSaved) ? "SAVED" : "NEXT");
             std::snprintf(mTitleBuf, sizeof mTitleBuf, "%s", snap.nextTitle);
             std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", snap.nextRoom);
             if (snap.startsInMin > 0) {

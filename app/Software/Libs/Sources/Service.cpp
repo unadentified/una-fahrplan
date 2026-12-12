@@ -357,6 +357,46 @@ void Service::load(const char* why)
     LOG_WARNING("load failed: %s (%s)\n", mStore.lastError(), why);
 }
 
+void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
+{
+    // With saved talks in hand, "next" means the next one the wearer cares about. Chosen by
+    // the EARLIEST start among saved talks still ahead - not by list order, which is the
+    // whole programme's order and would jump to the first saved talk of the week.
+    if (mUi.savedCount() <= 0) {
+        return;
+    }
+    const auto& s = mStore.schedule();
+    int best = -1;
+    int64_t bestStart = 0;
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const fahrplan::Talk& t = s.talk(i);
+        if (!mUi.isSavedTalk(t.guid, t.title)) {
+            continue;
+        }
+        if (t.startEpoch <= now) {
+            continue;                      // already started: "next" must be ahead
+        }
+        if (best < 0 || t.startEpoch < bestStart) {
+            best = i;
+            bestStart = t.startEpoch;
+        }
+    }
+    if (best < 0) {
+        return;                            // nothing saved is still ahead
+    }
+
+    const fahrplan::Talk& t = s.talk(best);
+    msg.next = static_cast<int16_t>(best);
+    std::snprintf(msg.nextTitle, sizeof msg.nextTitle, "%s", t.title);
+    if (t.roomIdx >= 0) {
+        std::snprintf(msg.nextRoom, sizeof msg.nextRoom, "%s", s.roomName(t.roomIdx));
+    } else {
+        msg.nextRoom[0] = '\0';
+    }
+    msg.startsInMin = static_cast<uint16_t>((t.startEpoch - now) / 60);
+    msg.flags |= fahrplan::Message::kFlagNextSaved;
+}
+
 void Service::pushSnapshot(bool force)
 {
     if (!force) {
@@ -381,6 +421,7 @@ void Service::pushSnapshot(bool force)
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                   mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter);
     applyUiFlags(*msg);
+    preferNextSaved(*msg, nowEpoch());
 
     // Remember what the GUI is now showing BEFORE releasing: `msg` is dead after the
     // release call, and reading its fields then is a use-after-free.

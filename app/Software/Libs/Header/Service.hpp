@@ -33,6 +33,10 @@ public:
 private:
     void onStartGUI();
 
+    /// Replace the snapshot's "next" with the next SAVED talk when there is one ahead, and
+    /// mark it - see kFlagNextSaved.
+    void preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now);
+
     /// Ask the kernel to light the panel. 30 s, re-armed on GUI start and on every state
     /// request: `timeout = 0` would mean "never dim", which is a battery drain the wearer
     /// cannot attribute to anything.
