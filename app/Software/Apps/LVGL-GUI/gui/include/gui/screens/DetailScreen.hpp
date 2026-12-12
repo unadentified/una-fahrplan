@@ -60,6 +60,10 @@ private:
     /// (a filled pill is a state that is ON, a dark one a state that is not).
     void showSaved();
 
+    /// Scroll the title vertically when it is taller than its window, and leave it still
+    /// when it fits. Called on every title change; a new title stops the previous run.
+    void startTitleScroll();
+
     /// The save state, as a pill above the time.
     ///
     /// The top band is the one place on this screen that is free: measured, the circle
@@ -80,6 +84,9 @@ private:
     /// title the bridge can send is shown WHOLE, and the ellipsis stops firing for real
     /// data. Mixing the faces by hand because LV_USE_SPAN is 0 in this build.
     lv_obj_t* mTitleRest  = nullptr;
+    /// The window the title slides in. Only used when the text is taller than the window -
+    /// a vertical marquee, started per title and never when the title already fits.
+    lv_obj_t* mTitleBox   = nullptr;
     gui::TextFit mFit;                ///< the hero face's own metrics
     SDK::LVGL::Buttons* mButtons = nullptr;
 

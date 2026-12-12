@@ -46,6 +46,11 @@ constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
 constexpr int kCircleR = 108;          // DEVICE.md: the app lays out inside Ø216
 constexpr int kScreenMid = 120;
 
+void animTitleY(void* var, int32_t value)
+{
+    lv_obj_set_y(static_cast<lv_obj_t*>(var), static_cast<lv_coord_t>(value));
+}
+
 inline lv_coord_t lineWidthAt(int y, int h)
 {
     const int dyTop = (y > kScreenMid) ? (y - kScreenMid) : (kScreenMid - y);
@@ -58,6 +63,9 @@ inline lv_coord_t lineWidthAt(int y, int h)
     return static_cast<lv_coord_t>(2 * static_cast<int>(std::sqrt(
         static_cast<double>(kCircleR * kCircleR - dy * dy))) - 8);
 }
+
+/// How tall the title window is between the headline and the room row.
+constexpr lv_coord_t kTitleViewH = 62;
 
 constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
@@ -182,13 +190,25 @@ void DetailScreen::build()
     // whole 64-character title show.
     // THREE lines now. The category gave up its second line, so the subtitle - the part that
     // actually carries the talk's name - takes it: 116..172 instead of stopping at 154.
-    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", (240 - lineWidthAt(116, 16)) / 2, 116,
-                             lineWidthAt(116, 16),
+    // A WINDOW for the title, not a fixed-height label: 116..178 is what the glass gives
+    // between the headline and the room row. The label inside is allowed to be taller, and
+    // slides when it is - the wearer's choice ("vertikale Laufschrift ... FALLS nötig").
+    {
+        const lv_coord_t w = lineWidthAt(116, 16);
+        mTitleBox = lv_obj_create(mRoot);
+        lv_obj_remove_style_all(mTitleBox);
+        lv_obj_set_size(mTitleBox, w, kTitleViewH);
+        lv_obj_set_pos(mTitleBox, (240 - w) / 2, 116);
+        lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_CLICKABLE);
+    }
+    mTitleRest = Draw::label(mTitleBox, &hack_regular_16, "", 0, 0, lineWidthAt(116, 16),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     // WRAP, not DOTS. DOTS decides on its own how much text it will keep and appended "t..."
     // while the row still had ~150 px spare - measured, not guessed. WRAP lays every word out
     // and only clips what genuinely does not fit the height below.
     lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_height(mTitleRest, LV_SIZE_CONTENT);
     // Three 16 px lines at the default spacing need ~59 px and only 54 are free above the
     // room row, so the third line was clipped to "t..." while the words were perfectly
     // placeable. Tighten the leading instead of pushing the layout down: 3 x 16 - 2 x 4 = 40.
@@ -387,21 +407,8 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         if (semantic) {
             lv_label_set_text(mTitleLabel, hero);
             lv_label_set_text(mTitleRest, parts.tail);
-            // THE WHOLE TITLE, by stepping the face down rather than cutting the tail.
-            // At 16 px the block holds three lines (~63 characters) and the longest 40C3
-            // titles needed a fourth, so they arrived with dots. The 14 px face is ~8.3 px
-            // per character, so four lines of it hold ~80 - every title in the programme.
-            // A smaller face for a longer tail is the one lever that fits without moving
-            // anything else, and it keeps the text still: no marquee, no scroll.
-            const std::size_t tailLen = std::strlen(parts.tail);
-            const bool longTail = tailLen > 63;
-            lv_obj_set_style_text_font(mTitleRest,
-                                       longTail ? &hack_italic_14 : &hack_regular_16, 0);
-            const lv_coord_t w = longTail ? lineWidthAt(112, 68) : lineWidthAt(116, 16);
-            lv_obj_set_width(mTitleRest, w);
-            lv_obj_set_pos(mTitleRest, (240 - w) / 2, longTail ? 112 : 116);
-            lv_obj_set_height(mTitleRest, longTail ? 68 : 60);
-        } else {
+            startTitleScroll();
+            } else {
             used = fitFirstLine(mFit, d.title, kTextW, hero, sizeof hero);
             lv_label_set_text(mTitleLabel, hero);
             lv_label_set_text(mTitleRest, d.title[used] != '\0' ? d.title + used : "");
@@ -471,4 +478,36 @@ void DetailScreen::showSaved()
                              LV_PART_MAIN);
     lv_obj_set_style_text_color(mSavedLabel, Draw::rgb(on ? Palette::kDark : Palette::kText),
                                 LV_PART_MAIN);
+}
+
+void DetailScreen::startTitleScroll()
+{
+    if (mTitleRest == nullptr || mTitleBox == nullptr) {
+        return;
+    }
+    // Whatever the last title started, this one replaces.
+    lv_anim_delete(mTitleRest, nullptr);
+    lv_obj_set_y(mTitleRest, 0);
+
+    // The window is a child object, so the label's own height is only known after layout.
+    lv_obj_update_layout(mTitleBox);
+    const lv_coord_t textH = lv_obj_get_height(mTitleRest);
+    if (textH <= kTitleViewH) {
+        return;                      // it fits: nothing moves, which is the usual case
+    }
+
+    // Vertical marquee, slowly, and back again: 40 px per second is readable on the wrist
+    // without the text running away, and the pause at each end gives the eye a rest.
+    const lv_coord_t travel = textH - kTitleViewH;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, mTitleRest);
+    lv_anim_set_exec_cb(&a, animTitleY);
+    lv_anim_set_values(&a, 0, -travel);
+    lv_anim_set_duration(&a, static_cast<uint32_t>(travel) * 25u);
+    lv_anim_set_playback_duration(&a, static_cast<uint32_t>(travel) * 25u);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_repeat_delay(&a, 900);
+    lv_anim_set_playback_delay(&a, 900);
+    lv_anim_start(&a);
 }

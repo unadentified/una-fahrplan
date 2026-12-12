@@ -1,0 +1,9 @@
+# Two shots a second apart: the title must have moved between them.
+2500   screenshot 01-home
+3000   click R1
+3400   click L2
+3800   click L2
+4300   click R1
+5000   screenshot 02-a
+6400   screenshot 03-b
+8200   exit
