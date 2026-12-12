@@ -32,6 +32,11 @@ public:
 
 private:
     void onStartGUI();
+
+    /// Ask the kernel to light the panel. 30 s, re-armed on GUI start and on every state
+    /// request: `timeout = 0` would mean "never dim", which is a battery drain the wearer
+    /// cannot attribute to anything.
+    void keepBacklightLit();
     void onStopGUI();
 
     // Reads the schedule and pushes the result. Safe to call repeatedly.

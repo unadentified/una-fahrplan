@@ -16,6 +16,7 @@
 
 #include "Service.hpp"
 
+#include "SDK/Messages/CommandMessages.hpp"   // RequestBacklightSet
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SnapshotBuilder.hpp"
 #include "SavedMigration.hpp"
@@ -128,6 +129,7 @@ void Service::run()
                     return;
 
                 case SDK::MessageType::COMMAND_APP_NOTIF_GUI_RUN:
+                    keepBacklightLit();
                     onStartGUI();
                     break;
 
@@ -136,6 +138,10 @@ void Service::run()
                     break;
 
                 case fahrplan::Message::REQUEST_STATE:
+                    // The GUI asks for state on show and whenever it comes back from a
+                    // sub-screen, which is a good proxy for "someone is using this": it
+                    // re-arms the backlight without a message per key press.
+                    keepBacklightLit();
                     pushSnapshot(true);
                     pushStatus();
                     break;
@@ -259,6 +265,22 @@ void Service::run()
             pushSnapshot(false);
         }
     }
+}
+
+void Service::keepBacklightLit()
+{
+    auto* msg = mKernel.comm.allocateMessage<SDK::Message::RequestBacklightSet>();
+    if (msg == nullptr) {
+        LOG_WARNING("message pool exhausted; backlight not requested\n");
+        return;                       // the panel simply stays as it was
+    }
+    msg->brightness       = 100;
+    msg->autoOffTimeoutMs = 30000;
+
+    // Same ownership rule as every other send in this file: sendMessage takes its own
+    // reference, so the caller's must be released or the pool drains.
+    mKernel.comm.sendMessage(msg);
+    mKernel.comm.releaseMessage(msg);
 }
 
 void Service::onStartGUI()
