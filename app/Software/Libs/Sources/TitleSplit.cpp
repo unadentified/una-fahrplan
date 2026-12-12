@@ -96,10 +96,76 @@ TitleParts splitTitle(const char* title)
         }
     }
 
-    // 4. NO INVENTED BREAK. An earlier draft broke at the space nearest 60% here, which
-    // turned "Notes from AI Hell" into "Notes from" / "AI Hell" - a boundary that exists
-    // nowhere but in the arithmetic. A title without punctuation keeps its whole self and
-    // the caller's width fitting decides the rest.
+    // 4. A PHRASE BREAK. An earlier draft broke at the space nearest 60%, which cut
+    // mid-phrase wherever the arithmetic landed. The owner's correction: they would rather
+    // read "They Can't" / "Stop the Signal" - a boundary a speaker would pause at. So the
+    // split now goes after a FUNCTION word near the middle (article, preposition,
+    // conjunction, auxiliary, negation): "They Can't" / "Stop the Signal",
+    // "Notes from" / "AI Hell". Without such a word, nothing is invented.
+    {
+        static const char* const kPivots[] = {
+            "the", "a", "an", "of", "in", "on", "for", "to", "and", "or", "but", "with",
+            "from", "at", "by", "as", "is", "are", "was", "were", "be", "this", "that",
+            "these", "those", "it", "its", "my", "your", "our", "their", "can't", "cannot",
+            "don't", "not", "no", "so", "if", "when", "while", "after", "before", "than",
+        };
+        std::size_t bestBreak = 0;
+        std::size_t bestDistance = total;      // smaller is closer to the middle
+        for (std::size_t i = 1; i + 1 < total; ++i) {
+            if (title[i] != ' ') {
+                continue;
+            }
+            // The word that ENDS at this space.
+            std::size_t wEnd = i;
+            std::size_t wStart = wEnd;
+            while (wStart > 0 && title[wStart - 1] != ' ') {
+                --wStart;
+            }
+            const std::size_t wLen = wEnd - wStart;
+            bool isPivot = false;
+            for (const char* p : kPivots) {
+                const std::size_t plen = std::strlen(p);
+                if (plen != wLen) {
+                    continue;
+                }
+                bool eq = true;
+                for (std::size_t k = 0; k < plen; ++k) {
+                    const char a = title[wStart + k];
+                    const char b = p[k];
+                    const char la = (a >= 'A' && a <= 'Z') ? static_cast<char>(a - 'A' + 'a') : a;
+                    if (la != b) {
+                        eq = false;
+                        break;
+                    }
+                }
+                if (eq) {
+                    isPivot = true;
+                    break;
+                }
+            }
+            if (!isPivot) {
+                continue;
+            }
+            // Keep the pivot on the HEAD: "They Can't" / "Stop the Signal".
+            const std::size_t headLen = trimHead(title, i);
+            const std::size_t tailStart = i + 1;
+            if (headLen < kMinSide || total - tailStart < kMinSide) {
+                continue;
+            }
+            const std::size_t distance = (wEnd > total / 2) ? (wEnd - total / 2)
+                                                            : (total / 2 - wEnd);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestBreak = tailStart;
+            }
+        }
+        if (bestBreak > 0) {
+            copy(out.head, sizeof out.head, title, trimHead(title, bestBreak - 1));
+            copy(out.tail, sizeof out.tail, title + bestBreak, total - bestBreak);
+            return out;
+        }
+    }
+
     copy(out.head, sizeof out.head, title, total);
     return out;
 }

@@ -73,7 +73,8 @@ private:
     /// The button legend. Without it the owner's report stands: "on the main screen after
     /// opening the app, nobody knows what L1, L2 will do" - the arcs are colour-coded, and a
     /// colour is not a word.
-    lv_obj_t* mHintActs = nullptr;   ///< "L1 filter · L2 day"
+    lv_obj_t* mHintActs = nullptr;   ///< "UP filter"
+    lv_obj_t* mHintDay  = nullptr;   ///< "DOWN day"
 
     SDK::LVGL::Buttons* mButtons = nullptr;
 

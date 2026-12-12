@@ -9,6 +9,8 @@
 
 #include "TitleSplit.hpp"
 
+#include <cmath>
+
 #include <cstdio>
 #include <cstring>
 
@@ -37,11 +39,31 @@ constexpr lv_coord_t kTextX = (240 - kTextW) / 2;
 /// r=108, and a 190 px line whose corners are at (25,54) or (215,182) is 108-116 px from the
 /// centre. Measured per corner, 150 px at x=45 puts all three inside. The body column can
 /// stay 190 only because it sits high enough that its corners clear the circle.
-constexpr lv_coord_t kMetaW = 150;
+/// The widest a line may be at vertical span [y, y+h] and still sit inside the content
+/// circle. Every width on this screen is DERIVED from this instead of being a constant that
+/// was guessed once: a fixed 150 px left "Ethics, Society..." truncated while the circle at
+/// that height was still ~170 px wide, and the guess is different for every row.
+constexpr int kCircleR = 108;          // DEVICE.md: the app lays out inside Ø216
+constexpr int kScreenMid = 120;
+
+inline lv_coord_t lineWidthAt(int y, int h)
+{
+    const int dyTop = (y > kScreenMid) ? (y - kScreenMid) : (kScreenMid - y);
+    const int dyBot = ((y + h) > kScreenMid) ? ((y + h) - kScreenMid) : (kScreenMid - (y + h));
+    const int dy = (dyTop > dyBot) ? dyTop : dyBot;
+    if (dy >= kCircleR) {
+        return 40;                     // degenerate slot: something narrow rather than none
+    }
+    // 4 px of breathing room per side so glyph edges do not touch the curve.
+    return static_cast<lv_coord_t>(2 * static_cast<int>(std::sqrt(
+        static_cast<double>(kCircleR * kCircleR - dy * dy))) - 8);
+}
+
+constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
 constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
-constexpr lv_coord_t kTrackY = 178;
+constexpr lv_coord_t kTrackY = 170;   // two lines: 170..198 fits the glass
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -136,8 +158,8 @@ void DetailScreen::build()
     // it reads as a darker blue than the panel behind it, which is exactly how it looked on
     // the watch. The guide's own note calls the neutral "the most legible thing on it", and
     // the hierarchy here comes from the italic face and the size, not from the colour.
-    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 68, kMetaW,
-                             LV_TEXT_ALIGN_CENTER, Palette::kText);
+    mWhenLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(68, 14)) / 2, 68,
+                             lineWidthAt(68, 14), LV_TEXT_ALIGN_CENTER, Palette::kText);
 
     // The title, centred and wrapped. LONG_WRAP is the whole point of this screen: the
     // list row has ~205 px at 30 px type and could only ever show one truncated line.
@@ -145,7 +167,8 @@ void DetailScreen::build()
     // should look the same wherever it appears, and one face used on one screen is
     // decoration rather than a system. It also gives the title the weight it needs: at
     // body size, hierarchy against the meta line rested on colour alone.
-    mTitleLabel = Draw::label(mRoot, &jersey10_24, "", kTextX, 88, kTextW,
+    mTitleLabel = Draw::label(mRoot, &jersey10_24, "", (240 - lineWidthAt(88, 26)) / 2, 88,
+                              lineWidthAt(88, 26),
                               LV_TEXT_ALIGN_CENTER, Palette::kText);
     // WRAP with dots, the same mode the Home heading uses: a title longer than the three
     // lines this band holds now ends in "...". It used to be cut silently at 40 characters,
@@ -157,7 +180,8 @@ void DetailScreen::build()
     // The tail of a long title, in the body face. It starts below one hero line and runs
     // to just above the meta line; three body lines fit in that gap, which is what makes a
     // whole 64-character title show.
-    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", kTextX, 118, kTextW,
+    mTitleRest = Draw::label(mRoot, &hack_regular_16, "", (240 - lineWidthAt(118, 16)) / 2, 118,
+                             lineWidthAt(118, 16),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mTitleRest, LV_LABEL_LONG_MODE_DOTS);
     mFit.init(mRoot, &jersey10_24);
@@ -165,7 +189,8 @@ void DetailScreen::build()
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
     // Same reasoning as the time above: this line is read, not merely seen.
-    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kMetaX, 162, kMetaW,
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", (240 - lineWidthAt(162, 14)) / 2, 162,
+                             lineWidthAt(162, 14),
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
@@ -180,14 +205,16 @@ void DetailScreen::build()
     // ran to x 29..210 - both ends outside the glass, which is exactly what the wearer
     // reported as "the bottom line is not fully visible". 160 px at y=186 ends at y=200,
     // where the circle still offers +-89 px.
-    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
+    // TWO lines, wrapped, at the width the circle allows for a 28 px block. One line cannot
+    // hold "Ethics, Society and Politics": at 8.3 px per character it needs ~240 px and the
+    // widest row on this screen offers ~176. Wrapping at 141 px holds ~17 characters per
+    // line, which covers all seven track names from the 40C3 feed.
+    mTrackLabel = Draw::label(mRoot, &hack_italic_14, "",
+                              (240 - lineWidthAt(kTrackY, 28)) / 2, kTrackY,
+                              lineWidthAt(kTrackY, 28),
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
-    // ONE line, ellipsized. The default wraps, and "Ethics, Society and Politics" wrapped to
-    // a second line that fell under the bezel - the watch showed "Society and Pol." with its
-    // bottom cut. There is no room for two lines here (182 + 28 > the glass), so the honest
-    // form is a single line that says it is shortened.
-    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_CLIP);   // we ellipsize above
-    lv_obj_set_height(mTrackLabel, 16);
+    lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_height(mTrackLabel, 30);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
     // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
@@ -369,19 +396,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     // for "Art, Culture and Beauty": clipped on both sides with the glyphs overlapping,
     // because the centred label overflowed its box and LVGL clipped rather than ellipsized.
     // A character budget plus an explicit ellipsis is deterministic and testable.
-    {
-        char track[40];
-        constexpr std::size_t kTrackKeep = 15;    // then three ASCII dots, ~150 px total
-        std::snprintf(track, sizeof track, "%s", d.track);
-        if (std::strlen(track) > kTrackKeep) {
-            // ASCII dots, not U+2026: the 14 px face has no ellipsis glyph and drew a box.
-            track[kTrackKeep]     = '.';
-            track[kTrackKeep + 1] = '.';
-            track[kTrackKeep + 2] = '.';
-            track[kTrackKeep + 3] = '\0';
-        }
-        lv_label_set_text(mTrackLabel, track);
-    }
+    lv_label_set_text(mTrackLabel, d.track);   // wraps; no manual truncation any more
 
     showSaved();
 }

@@ -58,12 +58,18 @@ constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 // 192, not 200: at 200 the line's bottom corners sit 120 px from the centre and the glass
 // is 119 - the watch showed the descenders cut by the bezel. At 192 the ink ends at 206,
 // where the glass still spans x 38..202.
-constexpr int32_t kHintX = 45, kHintY = 192, kHintW = 150;
+// TWO SHORT LINES. "UP filter - DOWN day" is 19 characters and does not fit this strip: the
+// watch rendered "IP filter - DOWN da!" - clipped at BOTH ends, because a centred label that
+// overflows its box is cut, not shortened. Nine and eight characters fit with room to spare,
+// and stacking them keeps the reading order of the buttons.
+constexpr int32_t kHintX = 70, kHintY = 192, kHintW = 100;
+constexpr int32_t kHint2Y = 206;
+constexpr const char* const kHintText  = "UP filter";
+constexpr const char* const kHint2Text = "DOWN day";
 // Named as the BEZEL names them - UP and DOWN - not as the code does. The wearer asked for
-// this directly: "l1, l2 are hard, i dont think anyone really knows what l1, l2 means". A
-// hint placed beside each button is not possible: the buttons sit outside the glass, so a
-// label there would be under the bezel (see DEVICE.md, r=119 glass vs r=108 content circle).
-constexpr const char* const kHintText = "UP filter - DOWN day";
+// this directly: "l1, l2 are hard, i dont think anyone really knows what l1, l2 means". A hint
+// beside each button is impossible: the buttons sit outside the glass, so a label there would
+// be under the bezel (DEVICE.md: glass r=119, content circle r=108).
 
 // The fill is drawn from the left, so a talk at 0% still shows a rounded nub rather
 // than vanishing - an invisible bar reads as "no data", not "just started".
@@ -121,6 +127,8 @@ void HomeScreen::build()
                                LV_TEXT_ALIGN_CENTER, Palette::kAlert);
 
     mHintActs = Draw::label(mRoot, &hack_italic_14, kHintText, kHintX, kHintY,
+                            kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
+    mHintDay  = Draw::label(mRoot, &hack_italic_14, kHint2Text, kHintX, kHint2Y,
                             kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     // DOTS stops a label overflowing SIDEWAYS; it does not stop it growing taller, and
