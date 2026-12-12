@@ -48,6 +48,14 @@ auth.json
 # stray host-test build dirs
 app/Tests/Host/build*/
 
+# per-app build trees beside the source (build-arm, build-pkg, ...) - the plain `build/`
+# rule above does not catch them, and they hold CMakeCache paths from the toolchain
+app/Software/Apps/*/build-*/
+render/out*/
+dist/
+*.uapp
+*.zip
+
 # build output - created by CI, not source
 app/OutputLVGL/
 

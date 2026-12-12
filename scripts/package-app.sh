@@ -35,7 +35,8 @@ mapfile -t UAPPS < <(find "$OUT_DIR" -maxdepth 2 -name '*.uapp' -type f | sort)
 $(printf '  %s\n' "${UAPPS[@]}")"
 
 UAPP="${UAPPS[0]}"
-VERSION=$(basename "$UAPP" .uapp)
+STEM=$(basename "$UAPP" .uapp)          # 40C3_Fahrplan_1.1.2
+VERSION="${STEM##*_}"                    # 1.1.2 - the part the manifest mirrors
 
 # The portal requires an icon. It may sit beside the build output or under Resources; the
 # app ships its icon at 60x60 and 30x30, so match those names too rather than assuming a
@@ -55,6 +56,45 @@ cp "$UAPP" "$STAGE/"
 cp "$MANIFEST" "$STAGE/app-manifest.json"
 cp "$ICON" "$STAGE/icon.png"
 
+# STAMP the manifest to the artifact that was actually built.
+#
+# The committed manifest carries the last released version, and a release build does not
+# touch it - so a 1.1.1 build shipped a manifest naming `40C3_Fahrplan_1.0.3.uapp`. The
+# portal then rejects the upload with "missing referenced file" for both the binary and
+# the icon, which reads like a packaging bug and is really a stale field. The built file
+# is the truth here: rewrite the two fields that mirror it, then refuse to write a zip if
+# any reference is still unaccounted for.
+python3 - "$STAGE" "$(basename "$UAPP")" "$VERSION" <<'PY'
+import json, os, sys
+
+stage, binary, version = sys.argv[1], sys.argv[2], sys.argv[3]
+path = os.path.join(stage, "app-manifest.json")
+with open(path) as fh:
+    manifest = json.load(fh)
+
+manifest["binary"] = binary
+manifest["appVersion"] = version
+manifest["icon"] = "icon.png"
+
+with open(path, "w") as fh:
+    json.dump(manifest, fh, indent=2, ensure_ascii=False)
+    fh.write("\n")
+
+present = set(os.listdir(stage))
+problems = []
+for key in ("binary", "icon"):
+    name = manifest.get(key) or ""
+    if not name or "/" in name:
+        problems.append(f"{key} must be a bare filename, got {name!r}")
+    elif name not in present:
+        problems.append(f"{key} names {name!r}, which is not in the package")
+if not manifest.get("id"):
+    problems.append("id is empty - the portal cannot match the app")
+if problems:
+    sys.exit("package-app: " + "; ".join(problems))
+print(f"  manifest stamped: binary={binary} appVersion={version}")
+PY
+
 # Optional, and included only when the build produced them: the portal shows these on the
 # app page, and an empty directory is worse than none.
 for extra in previews assets; do
@@ -64,7 +104,7 @@ for extra in previews assets; do
 done
 
 mkdir -p "$DIST_DIR"
-ZIP="$(cd "$DIST_DIR" && pwd)/${VERSION}.zip"
+ZIP="$(cd "$DIST_DIR" && pwd)/${STEM}.zip"     # 40C3_Fahrplan_1.1.2.zip
 rm -f "$ZIP"
 
 python3 - "$STAGE" "$ZIP" <<'PY'
@@ -89,15 +129,16 @@ if manifest.get("manifest_version") != 1:
 if not manifest.get("minKernelVersion"):
     sys.exit("minKernelVersion is missing - run the SDK resolver with --stamp")
 
-# The manifest names the version the phone shows, and the .uapp's filename carries the
-# version the tooling built. If they disagree the store lists one thing and the watch
-# installs another, which is the kind of mismatch nobody notices until it matters.
+# Belt and braces after the stamp: a mismatch here means the stamp did not run, and a
+# warning is not enough - the portal rejects the upload, so fail before writing the zip.
 uapps = [f for f in os.listdir(stage) if f.endswith(".uapp")]
-if len(uapps) == 1:
-    built = os.path.splitext(uapps[0])[0].rsplit("_", 1)[-1]
-    declared = manifest.get("appVersion")
-    if declared and declared != built:
-        print(f"  WARNING: manifest appVersion={declared} but the .uapp is {built}")
+if len(uapps) != 1:
+    sys.exit(f"expected exactly one .uapp in the package, found {len(uapps)}")
+built = os.path.splitext(uapps[0])[0].rsplit("_", 1)[-1]
+if manifest.get("appVersion") != built:
+    sys.exit(f"manifest appVersion={manifest.get('appVersion')!r} but the .uapp is {built!r}")
+if manifest.get("binary") != uapps[0]:
+    sys.exit(f"manifest binary={manifest.get('binary')!r} but the package holds {uapps[0]!r}")
 
 with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
     for root, _dirs, files in os.walk(stage):
