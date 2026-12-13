@@ -441,6 +441,18 @@ void FilterScreen::onTracks()
     rebuild();
 }
 
+void FilterScreen::onLongPress(uint8_t code)
+{
+    if (code == SDK::GUI::Button::L2) {
+        mModel.setDay(fahrplan::Message::kNextDay);
+    }
+}
+
+void FilterScreen::onStatus(const fahrplan::Message::Status&)
+{
+    rebuild();
+}
+
 void FilterScreen::onSnapshot(const fahrplan::Message::Snapshot&)
 {
     // The active filter lives in the snapshot, and it may have changed underneath us (a

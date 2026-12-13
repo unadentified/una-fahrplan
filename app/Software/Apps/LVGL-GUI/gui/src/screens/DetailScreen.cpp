@@ -330,6 +330,14 @@ void DetailScreen::onKey(uint8_t code)
     }
 }
 
+void DetailScreen::onLongPress(uint8_t code)
+{
+    if (code == SDK::GUI::Button::L2) {
+        mModel.setDay(fahrplan::Message::kNextDay);
+        ScreenManager::instance().goTo(ScreenId::List);
+    }
+}
+
 void DetailScreen::formatWhen(char* out, std::size_t n, uint16_t whenMin)
 {
     if (whenMin == fahrplan::Message::kWhenNone) {
