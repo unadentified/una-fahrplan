@@ -1,0 +1,101 @@
+# 40C3 Fahrplan — how the app works
+
+The whole programme of the 40th Chaos Communication Congress, on your wrist, without a
+phone: 204 talks, 5 rooms, 7 tracks, 4 days. Everything is baked into the app; it never
+needs a connection.
+
+## The four buttons
+
+`L1` and `L2` are the two buttons on the left, upper and lower; `R1` and `R2` the two on
+the right. Every screen prints what its buttons do in the strip at the foot, in that
+button's own colour, so the hints are the manual while you learn.
+
+Two rules hold everywhere: **R2 goes back**, and **R1 is the act** — open, pick, save.
+
+## 1. Home
+
+What you see: the talk that is on now, or the next one, in large letters. Above it a pill
+saying `SAVED` when you have saved that talk, and the room it is in. Below it a bar for
+how far the talk has run, and how long until it starts.
+
+- `L1` — **filter** (tracks and days)
+- `L2` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
+  shown in front of the countdown, e.g. `D1 - in 14 days`.
+- `R1` — **the whole programme**, as a list
+- `R2` — leave the app
+
+## 2. The list
+
+Two talks at a time, each with its time, room and category. The line at the top states
+what you are looking at — `FILTER`-style track and day on the picker, `All tracks 11:35`
+here, or `SAVED All tracks` when the saved set is on.
+
+- `L1` / `L2` — scroll; at either end of a page it turns the page
+- `R1` — open the selected talk
+- `L1` + `R2` together — jump to whatever is running right now. Only meaningful while the
+  congress is on; before it starts, the list stays where it is.
+- `R2` — back to Home
+
+## 3. A talk
+
+At the top, a pill saying `SAVED` or `NOT SAVED`, and the day and time the talk starts.
+Then the full title, and under it, on one line, the length and the room (`40 min - inspect`),
+with the track as a single word below it (`Ethics`).
+
+Long titles are set in a smaller face so they fit; only a title that is still too tall for
+the glass starts to scroll slowly up and down by itself.
+
+- `R1` — save / unsave this talk (the `SAVED` pill appears at once)
+- `L1` — speakers and credits
+- `R2` — back to the list
+
+## 4. The filter
+
+One wheel, top to bottom: `All tracks`, the seven tracks, `All days`, `Day 1` … `Day 4`,
+`Show: all talks` / `Show: saved`, and `Settings` last.
+
+The caption at the top names what is in force (`FILTER All tracks`, `FILTER Ethics, Soc
+D2`). It is a caption, not a row: it does not move when you scroll.
+
+- `L1` / `L2` — scroll
+- `R1` — pick. A track takes you straight to the list, filtered. A **day** is the coarser
+  choice, so it stays put and you can narrow by track in the same visit.
+- `R1` on **Show: …** flips between the whole programme and your saved talks, and goes to
+  the list so you see the result at once.
+- `R1` on **Settings** opens it; `R2` back to where you came from.
+
+## 5. Your own selection
+
+Saving a talk is your own curation, separate from the programme: `Show: saved` walks only
+the talks you marked, and the header says `SAVED …`.
+
+The two combine rather than fight: saved answers *which talks*, the filters answer *which
+part of the programme*. `SAVED Ethics D2` means both. A filter with nothing saved in it
+shows an empty list, not an error.
+
+## 6. Settings
+
+- `R1` — toggle `MASCOTS` (the small figures that appear on the talk screens)
+- `L1` — filter
+- `L2` — about
+- `R2` — home
+
+## 7. About
+
+Two pages: what the app is, and where the programme data comes from. `L1` turns the page,
+`R2` goes back to Settings.
+
+## 8. Speakers
+
+Reached from a talk with `L1`. The people and their credit as the programme lists them —
+or `No speakers listed` when the programme does not name them, which is the case for most
+talks in the 40C3 feed. `R2` returns to the talk, not to the list — you came from there.
+
+## If something looks wrong
+
+- **A talk is missing** — check the day in front of the countdown on Home, and the caption
+  in the filter. Both narrow the list.
+- **The list is empty** — you are probably on `Show: saved` with nothing saved in the
+  filtered part of the programme. Pick a track in the filter, or flip `Show:` back.
+- **A title starts scrolling** — it is longer than the glass can show at once; it walks up,
+  rests, and comes back.
