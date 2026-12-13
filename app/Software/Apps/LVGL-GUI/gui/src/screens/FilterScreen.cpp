@@ -237,10 +237,13 @@ void FilterScreen::rebuild()
             fitName(trackPart, sizeof trackPart, mModel.trackName(active), 12);
         }
         const uint8_t day = mModel.activeDay();
+        // "FILTER" in front, in the dim colour. Without it this line read as the first row
+        // of the wheel: it names the filter in force, so it does not move as you scroll,
+        // and the wearer reported exactly that - "Ethics, Society, … always stays".
         if (day == fahrplan::Message::kAllDays) {
-            std::snprintf(head, sizeof head, "%s", trackPart);
+            std::snprintf(head, sizeof head, "FILTER %s", trackPart);
         } else {
-            std::snprintf(head, sizeof head, "%s D%u", trackPart,
+            std::snprintf(head, sizeof head, "FILTER %s D%u", trackPart,
                           static_cast<unsigned>(day));
         }
         lv_label_set_text(mTitle, head);
@@ -321,8 +324,8 @@ void FilterScreen::build()
     // The header states what is IN FORCE - the one fact a picker must not make the wearer
     // infer from the highlight, because the lens is the CURSOR and moves as they scroll.
     // It replaces the old static "TRACKS" title, which said nothing the arcs do not.
-    mTitle = Draw::label(mRoot, &hack_italic_14, "TRACKS", kTitleX, kTitleY, kTitleW,
-                         LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
+    mTitle = Draw::label(mRoot, &hack_italic_14, "FILTER", kTitleX, kTitleY, kTitleW,
+                         LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     // The wheel goes into a host created BEFORE the hint: LVGL draws a parent's children
     // in creation order, so a wheel built later would be painted over the hint. The host
