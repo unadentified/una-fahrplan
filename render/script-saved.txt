@@ -1,0 +1,20 @@
+2200 click L1
+3200 screenshot 00-picker
+3800 click L2
+4450 click L2
+5100 click L2
+5750 click L2
+6400 click L2
+7050 click L2
+7700 click L2
+8350 click L2
+9000 click L2
+9650 click L2
+10300 click L2
+10950 click L2
+11600 click L2
+12250 screenshot 01-on-show
+12650 press R1
+12750 release R1
+14450 screenshot 02-list
+15250 exit
