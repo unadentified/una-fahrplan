@@ -7,10 +7,16 @@ needs a connection.
 ## The four buttons
 
 `L1` and `L2` are the two buttons on the left, upper and lower; `R1` and `R2` the two on
-the right. Every screen prints what its buttons do in the strip at the foot, in that
-button's own colour, so the hints are the manual while you learn.
+the right. Most screens print what their buttons do in the strip at the foot, in that
+button's own colour, so the hints are the manual while you learn. The talk screen has no
+room for a strip: it names the one act an arc cannot show — `L1 speakers` — for a moment
+when the talk opens, then gives that line back to the track.
 
 Two rules hold everywhere: **R2 goes back**, and **R1 is the act** — open, pick, save.
+
+**Holding `L2`** for half a second steps the day, the same as `L2` does on Home. It works on
+the talk and in the filter, where a tap would otherwise scroll. While the app is open it
+also owns that button: the watch's music shortcut comes back when you leave.
 
 ## 1. Home
 
@@ -47,6 +53,7 @@ the glass starts to scroll slowly up and down by itself.
 
 - `R1` — save / unsave this talk (the `SAVED` pill appears at once)
 - `L1` — speakers and credits
+- `L2` held — next day, and back to the list
 - `R2` — back to the list
 
 ## 4. The filter
@@ -58,6 +65,7 @@ The caption at the top names what is in force (`FILTER All tracks`, `FILTER Ethi
 D2`). It is a caption, not a row: it does not move when you scroll.
 
 - `L1` / `L2` — scroll
+- `L2` held — next day, without leaving the filter
 - `R1` — pick. A track takes you straight to the list, filtered. A **day** is the coarser
   choice, so it stays put and you can narrow by track in the same visit.
 - `R1` on **Show: …** flips between the whole programme and your saved talks, and goes to
