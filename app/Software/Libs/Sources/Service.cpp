@@ -325,6 +325,21 @@ void Service::onStartGUI()
 {
     LOG_INFO("gui started\n");
     mGUIStarted = true;
+
+    // L2-hold belongs to this app. The kernel answers a hold on L2 with music control by
+    // default, and with both listening the gesture is a coin toss on hardware - the simulator
+    // cannot show this because no kernel is in the way there. The capability is scoped to the
+    // app's lifetime, so the music shortcut comes back when Fahrplan closes. The other two
+    // keep the kernel's defaults (both enabled) rather than changing them by accident.
+    if (auto* caps = mKernel.comm.allocateMessage<SDK::Message::RequestSetCapabilities>()) {
+        caps->enPhoneNotification = true;
+        caps->enUsbChargingScreen = true;
+        caps->enMusicControl      = false;
+        mKernel.comm.sendMessage(caps);
+        mKernel.comm.releaseMessage(caps);
+    } else {
+        LOG_WARNING("message pool exhausted; L2-hold may go to music control\n");
+    }
     // Before the first snapshot: the GUI's boot screen decides whether to show the
     // mascots from that snapshot alone, and a setting that arrives late would show
     // them to someone who turned them off.
