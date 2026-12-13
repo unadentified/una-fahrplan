@@ -66,3 +66,7 @@ app/OutputLVGL/
 dist/
 .sim-*.txt
 .sim-out-*/
+
+# Run output: every simulator pass writes a directory of frames here. They are evidence for a
+# review, not sources - committing them put 14 MB of PNGs in the tree in one commit.
+render/*/
