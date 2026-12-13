@@ -78,12 +78,16 @@ private:
 
     SDK::LVGL::Buttons* mButtons = nullptr;
 
-    char mPillBuf[24];
-    char mRoomBuf[32];
-    char mTitleBuf[80];
-    char mTimeBuf[32];
-    char mNextBuf[72];
-    char mStatusBuf[64];
+    // Zero-initialised, not just sized: build() calls redraw() before any snapshot or status
+    // has arrived, and redraw() hands these to lv_label_set_text. A char array that was never
+    // written has no NUL, so lv_strlen runs off the end of the object - AddressSanitizer
+    // caught exactly that as a heap-buffer-overflow read on the first screen switch.
+    char mPillBuf[24]   = {};
+    char mRoomBuf[32]   = {};
+    char mTitleBuf[80]  = {};
+    char mTimeBuf[32]   = {};
+    char mNextBuf[72]   = {};
+    char mStatusBuf[64] = {};
 };
 
 #endif // HOME_SCREEN_HPP

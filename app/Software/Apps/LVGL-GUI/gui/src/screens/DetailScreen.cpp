@@ -147,6 +147,13 @@ DetailScreen::DetailScreen(Model& model)
 
 DetailScreen::~DetailScreen()
 {
+    // The hint timer holds `this` as its user data, and ScreenManager destroys and recreates
+    // screens on every switch - so a timer left running fires into freed memory. AddressSanitizer
+    // caught it as a heap-use-after-free in showTrackAgain() on the way back to Home.
+    if (mHintTimer != nullptr) {
+        lv_timer_delete(mHintTimer);
+        mHintTimer = nullptr;
+    }
     delete mButtons;
     mButtons = nullptr;
 }
