@@ -104,7 +104,10 @@ void HomeScreen::build()
                              LV_TEXT_ALIGN_CENTER, Palette::kDark);
 
     mRoomBox = Draw::box(mRoot, kRoomX, kRoomY, kRoomW, kRoomH, Palette::kSurface, LV_RADIUS_CIRCLE);
-    mRoomLabel = Draw::label(mRoot, &hack_regular_16, "", kRoomX, kRoomY + 4, kRoomW,
+    // Italic 14, not regular 16: at 16 px the 84 px badge holds eight characters, so
+    // "distribute" arrived as "distr...". At 14 px it holds ten, the longest room name in
+    // the programme.
+    mRoomLabel = Draw::label(mRoot, &hack_italic_14, "", kRoomX, kRoomY + 5, kRoomW,
                              LV_TEXT_ALIGN_CENTER, Palette::kText);
 
     mTitleLabel = Draw::label(mRoot, &jersey10_40, "", kTitleX, kTitleY, kTitleW,
