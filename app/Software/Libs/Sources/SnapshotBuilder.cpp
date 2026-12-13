@@ -128,7 +128,8 @@ void buildSnapshot(const Schedule& s,
                    bool stale,
                    uint32_t rev,
                    fahrplan::Message::Snapshot& out,
-                   uint8_t trackFilter) {
+                   uint8_t trackFilter,
+                   uint8_t dayFilter) {
     using namespace fahrplan::Message;
 
     // Reset everything the caller may have set, so a reused message object cannot leak
@@ -144,6 +145,8 @@ void buildSnapshot(const Schedule& s,
     out.flags          = 0;
     out.progressPct    = 0;
     out.runningNow     = 0;
+    out.currentDay     = 0;
+    out.nextDay        = 0;
     out.currentTitle[0] = '\0';
     out.currentRoom[0]  = '\0';
     out.nextTitle[0]    = '\0';
@@ -152,7 +155,10 @@ void buildSnapshot(const Schedule& s,
     const int filter = toFilterIndex(roomFilter);
     const int track  = toTrackIndex(trackFilter);
     out.trackFilter  = trackFilter;
-    const NowNext n = computeNowNext(s, nowEpoch, filter, track);
+    // kAllDays is 255, which is not a day: it has to become -1 here or every Home would ask
+    // for "day 255" and find nothing.
+    const int day = (dayFilter == kAllDays) ? -1 : static_cast<int>(dayFilter);
+    const NowNext n = computeNowNext(s, nowEpoch, filter, track, day);
 
     if (n.empty)          out.flags |= FLAG_EMPTY;
     if (n.nothingNow)     out.flags |= FLAG_NOTHING_NOW;
@@ -170,11 +176,13 @@ void buildSnapshot(const Schedule& s,
 
     if (n.current >= 0 && n.current < s.talkCount()) {
         const Talk& t = s.talk(n.current);
+        out.currentDay = t.day;
         copyTruncMarked(out.currentTitle, kTitleChars, t.title);
         copyTrunc(out.currentRoom, kRoomChars, s.roomName(t.roomIdx));
     }
     if (n.next >= 0 && n.next < s.talkCount()) {
         const Talk& t = s.talk(n.next);
+        out.nextDay = t.day;
         copyTruncMarked(out.nextTitle, kTitleChars, t.title);
         copyTrunc(out.nextRoom, kRoomChars, s.roomName(t.roomIdx));
     }

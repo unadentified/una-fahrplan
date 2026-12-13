@@ -390,11 +390,24 @@ void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
         return;
     }
     const auto& s = mStore.schedule();
+    const uint8_t dayNow = fahrplan::dayFilter();
     int best = -1;
     int64_t bestStart = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const fahrplan::Talk& t = s.talk(i);
         if (!mUi.isSavedTalk(t.guid, t.title)) {
+            continue;
+        }
+        // A saved talk is a favourite, not an exemption from the filters. Without these three
+        // lines the earliest saved talk won every time, so a wearer who picked Day 3 was shown
+        // their Day 1 favourite and told "D1" - the report that Home ignores the day.
+        if (dayNow != fahrplan::Message::kAllDays && t.day != dayNow) {
+            continue;
+        }
+        if (mRoomFilter != fahrplan::Message::kAllRooms && t.roomIdx != mRoomFilter) {
+            continue;
+        }
+        if (mTrackFilter != fahrplan::Message::kAllTracks && t.trackIdx != mTrackFilter) {
             continue;
         }
         if (t.startEpoch <= now) {
@@ -411,6 +424,7 @@ void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
 
     const fahrplan::Talk& t = s.talk(best);
     msg.next = static_cast<int16_t>(best);
+    msg.nextDay = t.day;
     std::snprintf(msg.nextTitle, sizeof msg.nextTitle, "%s", t.title);
     if (t.roomIdx >= 0) {
         std::snprintf(msg.nextRoom, sizeof msg.nextRoom, "%s", s.roomName(t.roomIdx));
@@ -428,7 +442,8 @@ void Service::pushSnapshot(bool force)
         // 5s tick this would otherwise be twelve pointless cross-process messages a
         // minute for the length of the conference.
         buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
-                      mStore.inputTruncated(), mStale, mRev + 1, mScratch, mTrackFilter);
+                      mStore.inputTruncated(), mStale, mRev + 1, mScratch, mTrackFilter,
+                      fahrplan::dayFilter());
         applyUiFlags(mScratch);
         if (sameVisible(mPushed, visibleOf(mScratch))) {
             return;
@@ -443,7 +458,8 @@ void Service::pushSnapshot(bool force)
 
     ++mRev;
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
-                  mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter);
+                  mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter,
+                  fahrplan::dayFilter());
     applyUiFlags(*msg);
     preferNextSaved(*msg, nowEpoch());
 

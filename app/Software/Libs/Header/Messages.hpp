@@ -310,6 +310,13 @@ struct Snapshot : public SDK::MessageBase {
     uint8_t flags;
     uint8_t progressPct;
     uint8_t runningNow;
+    // The DAY of the talk in currentTitle, 1-based, 0 when there is none. Home prints it in
+    // front of the countdown; until this existed the screen printed the FILTER's day instead,
+    // so a wearer on Day 3 was told "D3 - in 14 days" about a talk on Day 1.
+    uint8_t currentDay;
+    // The day of nextTitle. Home shows the next talk while nothing is running, so it needs
+    // that talk's day too - the same field for both was the bug that made it say Day 1.
+    uint8_t nextDay;
 
     char currentTitle[kTitleChars];
     char currentRoom[kRoomChars];
@@ -320,7 +327,7 @@ struct Snapshot : public SDK::MessageBase {
         : SDK::MessageBase(SNAPSHOT)
         , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
         , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), flags(0)
-        , progressPct(0), runningNow(0)
+        , progressPct(0), runningNow(0), currentDay(0), nextDay(0)
     {
         currentTitle[0] = '\0';
         currentRoom[0]  = '\0';

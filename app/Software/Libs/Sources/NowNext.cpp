@@ -15,7 +15,7 @@ int ceilMinutes(int64_t seconds) {
 }  // namespace
 
 NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilter,
-                       int trackFilter) {
+                       int trackFilter, int dayFilter) {
     NowNext out;
 
     if (schedule.talkCount() == 0) {
@@ -38,6 +38,7 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
         const Talk& t = schedule.talk(i);
         if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
         if (trackFilter >= 0 && t.trackIdx != trackFilter) continue;
+        if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;
         if (!t.coversEpoch(nowEpoch)) continue;
         ++out.runningNow;
         if (out.current < 0 || t.startEpoch > schedule.talk(out.current).startEpoch) {
@@ -66,6 +67,7 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
         const Talk& t = schedule.talk(i);
         if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
         if (trackFilter >= 0 && t.trackIdx != trackFilter) continue;
+        if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;
         if (t.startEpoch <= nowEpoch) continue;
         if (out.next < 0 || t.startEpoch < schedule.talk(out.next).startEpoch) out.next = i;
     }
@@ -78,12 +80,13 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
 }
 
 int firstUnfinished(const Schedule& schedule, int64_t nowEpoch, int roomFilter,
-                    int trackFilter) {
+                    int trackFilter, int dayFilter) {
     int best = -1;
     for (int i = 0; i < schedule.talkCount(); ++i) {
         const Talk& t = schedule.talk(i);
         if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
         if (trackFilter >= 0 && t.trackIdx != trackFilter) continue;
+        if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;
         if (t.endEpoch() <= nowEpoch) continue;  // already finished
         if (best < 0 || t.startEpoch < schedule.talk(best).startEpoch) best = i;
     }
