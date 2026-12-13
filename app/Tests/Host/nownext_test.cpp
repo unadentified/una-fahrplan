@@ -7,10 +7,10 @@
 // not the code, which is worth remembering before "fixing" a computation to satisfy a
 // test.
 //
-//   A  2000 .. 5600   room 0   (60 min)
-//   B  2500 .. 4300   room 1   (30 min, parallel with A, starts later)
-//   C  6000 .. 7800   room 0   (30 min)   <- gap 5600..6000 in room 0
-//   D  8000 .. 9800   room 0   (30 min)   <- gap 7800..8000
+//   A  2000 .. 5600   room 0   (60 min, day 1)
+//   B  2500 .. 4300   room 1   (30 min, parallel with A, starts later, day 1)
+//   C  6000 .. 7800   room 0   (30 min, day 2)   <- gap 5600..6000 in room 0
+//   D  8000 .. 9800   room 0   (30 min, day 2)   <- gap 7800..8000
 //   CONF window 1000 .. 10000
 
 #include "TestHarness.hpp"
@@ -32,7 +32,11 @@ const char* kTimetable =
     "TALK 2000 60 0 0 A Opening\n"
     "TALK 2500 30 1 1 B Parallel\n"
     "TALK 6000 30 0 0 C Middle\n"
-    "TALK 8000 30 0 0 D Last\n";
+    "TALK 8000 30 0 0 D Last\n"
+    "DAY 0 1\n"
+    "DAY 1 1\n"
+    "DAY 2 2\n"
+    "DAY 3 2\n";
 
 Schedule load() {
     static const char* doc = kTimetable;
@@ -167,6 +171,24 @@ TEST(nownext, progress_is_clamped_to_100) {
     Schedule s = load();
     NowNext n = computeNowNext(s, 2000 + 59 * 60, 0);
     EXPECT_TRUE(n.progressPct >= 0 && n.progressPct <= 100);
+}
+
+TEST(nownext, day_filter_selects_earliest_talk_of_that_day) {
+    Schedule s = load();
+    NowNext n = computeNowNext(s, 1500, -1, -1, 2);
+    EXPECT_EQ(n.current, -1);
+    EXPECT_TRUE(n.nothingNow);
+    EXPECT_EQ(n.next, 2);          // C, earliest talk of day 2, not A (day 1)
+    EXPECT_EQ(n.startsInMin, 75);  // 4500 s -> 75 min
+}
+
+TEST(nownext, day_filter_minus_one_selects_earliest_talk_overall) {
+    Schedule s = load();
+    NowNext n = computeNowNext(s, 1500, -1, -1, -1);
+    EXPECT_EQ(n.current, -1);
+    EXPECT_TRUE(n.nothingNow);
+    EXPECT_EQ(n.next, 0);         // A, earliest talk overall
+    EXPECT_EQ(n.startsInMin, 9);  // 500 s -> 8.33 -> rounded up
 }
 
 TEST(nownext, first_unfinished) {

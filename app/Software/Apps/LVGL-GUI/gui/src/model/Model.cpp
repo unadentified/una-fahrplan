@@ -45,6 +45,11 @@ void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Message::Sna
     dst.flags          = src.flags;
     dst.progressPct    = src.progressPct;
     dst.runningNow     = src.runningNow;
+    // The day of the talk on screen. It rotted here first: the field was added to the message
+    // and not to this copy, so Home kept reading 0 and printed no day at all - the same failure
+    // that `trackFilter` and `mode` had, twice, in this same function.
+    dst.currentDay     = src.currentDay;
+    dst.nextDay        = src.nextDay;
     std::memcpy(dst.currentTitle, src.currentTitle, sizeof dst.currentTitle);
     std::memcpy(dst.currentRoom, src.currentRoom, sizeof dst.currentRoom);
     std::memcpy(dst.nextTitle, src.nextTitle, sizeof dst.nextTitle);

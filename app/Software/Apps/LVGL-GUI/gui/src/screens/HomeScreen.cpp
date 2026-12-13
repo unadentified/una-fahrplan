@@ -388,15 +388,20 @@ void HomeScreen::redraw()
     lv_label_set_text(mPillLabel, mPillBuf);
     lv_label_set_text(mRoomLabel, mRoomBuf);
     lv_label_set_text(mTitleLabel, mTitleBuf);
-    // The day sits in front of the countdown, because DOWN day changes nothing else on this
-    // screen: the filter took effect and the wearer had no way to see that it had.
-    if (mModel.activeDay() == fahrplan::Message::kAllDays) {
+    // The day in front of the countdown is the DAY OF THE TALK ON SCREEN, not the filter's day.
+    // They were one field, which is why a wearer who picked Day 3 was told "D3 - in 14 days"
+    // about a talk on Day 1: the filter had moved and the talk had not. With no day filter the
+    // talk's own day is still the honest answer, and it is the one thing that says where in the
+    // programme this talk sits.
+    // While nothing is running the screen shows the NEXT talk, so its day is the one to print.
+    const fahrplan::Message::Snapshot& snap = mModel.snapshot();
+    const uint8_t talkDay = (snap.current >= 0) ? snap.currentDay : snap.nextDay;
+    if (talkDay == 0) {
         lv_label_set_text(mTimeLabel, mTimeBuf);
     } else {
         char buf[sizeof mTimeBuf + 8];
         // A plain hyphen, not a middle dot: the Hack faces carry no U+00B7 and drew a box.
-        std::snprintf(buf, sizeof buf, "D%u - %s",
-                      static_cast<unsigned>(mModel.activeDay()), mTimeBuf);
+        std::snprintf(buf, sizeof buf, "D%u - %s", static_cast<unsigned>(talkDay), mTimeBuf);
         lv_label_set_text(mTimeLabel, buf);
     }
     lv_label_set_text(mNextLabel, mNextBuf);

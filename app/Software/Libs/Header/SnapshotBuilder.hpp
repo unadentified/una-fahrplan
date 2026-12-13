@@ -32,7 +32,8 @@ void buildSnapshot(const Schedule& s,
                    bool stale,
                    uint32_t rev,
                    fahrplan::Message::Snapshot& out,
-                   uint8_t trackFilter = fahrplan::Message::kAllTracks);
+                   uint8_t trackFilter = fahrplan::Message::kAllTracks,
+                   uint8_t dayFilter = fahrplan::Message::kAllDays);
 
 // Fills one page of the list screen. `first` indexes the FILTERED sequence (so page 2
 // starts after skipping the talks the filter excludes), which is what the GUI's scroll

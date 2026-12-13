@@ -43,14 +43,17 @@ struct NowNext {
 // `roomFilter` is a room index, or -1 for "any room". `trackFilter` is a track index, or
 // -1 for "any track". The two are independent and both default to "no filter", so a
 // caller that only cares about rooms is unchanged.
+// `dayFilter` is a 1-based day, or -1 for "any day". It belongs here rather than in the
+// caller: the day is the same axis as the room and the track, and leaving it out of this
+// function is how Home came to ignore the day entirely.
 NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch,
-                       int roomFilter = -1, int trackFilter = -1);
+                       int roomFilter = -1, int trackFilter = -1, int dayFilter = -1);
 
 // Index of the first talk (in file order, which the bridge writes in start order)
 // that has not finished by `nowEpoch`, admitted by the filter. -1 when there is
 // none. The GUI's list uses this to decide where to start.
 int firstUnfinished(const Schedule& schedule, int64_t nowEpoch,
-                    int roomFilter = -1, int trackFilter = -1);
+                    int roomFilter = -1, int trackFilter = -1, int dayFilter = -1);
 
 // Formats a minute count as "in 5 min" / "in 1 h 5 min" / "now". Writes at most
 // `cap` bytes including the NUL. Kept here, next to the maths it describes, so the
