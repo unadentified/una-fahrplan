@@ -73,6 +73,9 @@ constexpr lv_coord_t kTitleViewH = 62;   // 116..178: up to the room row
 // glitch, not as scrolling. One line is the smallest move that carries meaning.
 constexpr lv_coord_t kMinScrollTravel = 17;
 constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
+/// How long the speaker hint stays up. Long enough to read on arrival, short enough that it is
+/// gone before the wearer has settled into reading the title.
+constexpr uint32_t kHintMs = 2500;
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -251,18 +254,39 @@ void DetailScreen::build()
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
     lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_CLIP);
 
+    // The one act this screen cannot signal with an arc alone: L1 opens the speakers, and
+    // nothing on the screen says so. Saving needs no hint - the SAVED pill already carries
+    // that state.
+    //
+    // It takes the track word's own line rather than a band of its own: measured, a 14 px line
+    // at y=200 sits on top of the track word at 194, and lower than that the circle clips it.
+    // So the two swap - the hint for the first couple of seconds, the track word after - and
+    // the track is still in the list header for anyone who arrives wanting it.
+    mHintLabel = Draw::label(mRoot, &hack_italic_14, "L1 speakers", 0, kTrackY, 240,
+                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
+    lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
+
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
     // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
     // on Settings) and L1 opens a VIEW (the track picker there, and the picker again from the
     // list). Saving is a state change the service owns, so it is R1; the speakers are a view
     // behind the talk, so they are L1. Both arcs are amber, because both are acts.
     //
-    // There is no text hint for either: this screen's bands are already full (the title alone
-    // can reach three lines) and the app's other screens name an act only when there is a free
-    // band to name it in. The amber arcs are the signal.
+    // The arcs are the signal, and the hint above names only what an arc cannot: the view
+    // behind L1. Saving is a state change the wearer can see in the pill, so it needs no
+    // words - and a permanent line for either would cost the track word.
     mButtons = new SDK::LVGL::Buttons(mRoot);
     mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+}
+
+void DetailScreen::hintTimerCb(lv_timer_t* t)
+{
+    auto* self = static_cast<DetailScreen*>(lv_timer_get_user_data(t));
+    if (self != nullptr) {
+        self->showTrackAgain();
+    }
+    lv_timer_pause(t);
 }
 
 void DetailScreen::onShow()
@@ -273,6 +297,19 @@ void DetailScreen::onShow()
     mTalkIdx   = fahrplan::Message::kNotInSequence;  // and it does not know WHICH talk yet
     mModel.requestDetail(mRequested);
 
+    // Name the invisible act once, on arrival, in the track word's place. The timer is
+    // restarted rather than recreated, so opening ten talks in a row does not leak one.
+    if (mHintLabel != nullptr) {
+        lv_obj_clear_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+        if (mHintTimer == nullptr) {
+            mHintTimer = lv_timer_create(&DetailScreen::hintTimerCb, kHintMs, this);
+        } else {
+            lv_timer_reset(mHintTimer);
+            lv_timer_resume(mHintTimer);
+        }
+    }
+
     // Until the answer lands, say so rather than leaving the previous talk on screen -
     // a detail view showing the WRONG talk is worse than one admitting it is loading.
     lv_label_set_text(mWhenLabel, "");
@@ -280,8 +317,20 @@ void DetailScreen::onShow()
     lv_label_set_text(mRoomLabel, "");
 }
 
+void DetailScreen::showTrackAgain()
+{
+    if (mHintLabel != nullptr) {
+        lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (mTrackLabel != nullptr) {
+        lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 void DetailScreen::onHide()
 {
+    // Leaving mid-hint must not leave the track word hidden behind it.
+    showTrackAgain();
 }
 
 void DetailScreen::onKey(uint8_t code)
