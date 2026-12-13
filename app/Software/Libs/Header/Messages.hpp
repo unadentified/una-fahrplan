@@ -57,6 +57,11 @@ constexpr uint8_t kAllTracks = 255;
 // The day filter is 1-based (Day 1..N) so the value can be shown as-is, with its own
 // sentinel rather than 0 - a zero would read as "no day" and silently empty the list.
 constexpr uint8_t kAllDays = 255;
+// "the next day, you work it out": the GUI asked the service to step the day because the
+// count of days lives in the schedule, and the GUI's copy of it is only as fresh as the
+// last status - which the service suppresses when nothing changed. One value, computed
+// where the data is, instead of a second copy of the calendar in the view.
+constexpr uint8_t kNextDay = 254;
 
 // --- The list's view mode: which SET of talks the list walks ---
 //

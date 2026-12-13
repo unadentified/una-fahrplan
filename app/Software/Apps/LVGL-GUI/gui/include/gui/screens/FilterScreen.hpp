@@ -85,6 +85,7 @@ private:
 
     uint16_t mMenuCount  = 0;      ///< row count the live wheel was built for
     uint8_t  mShownFilter = 0;     ///< filter the texts were last written for
+    bool     mShownSaved  = false; ///< list mode the texts were last written for
     /// Whether the texts have ever been filled. A separate flag, NOT a magic value in
     /// mShownFilter: kAllTracks is 255, so an unset marker of 0xFF compares equal to
     /// "no filter" and the fill would be skipped - which is precisely the bug this

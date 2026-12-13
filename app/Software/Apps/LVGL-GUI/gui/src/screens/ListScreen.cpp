@@ -50,9 +50,11 @@ constexpr int32_t kCharPx = 8;
 // box centred at x=120 leaves a real margin; Hack Italic 14 advances ~8.4 px/char, so the
 // budget is 16 characters. Measured, the wheel never draws the row above its lens, so this
 // band is free - see mTrackLabel.
-constexpr lv_coord_t kTrackX     = 50;
+constexpr lv_coord_t kTrackX     = 45;
 constexpr lv_coord_t kTrackY     = 36;
-constexpr lv_coord_t kTrackW     = 140;
+// 150, not 140: "All tracks  11:00" is 17 characters and the header cut it to "11...".
+// At y 36..50 the circle still spans x 44..196, so 45..195 is inside the rim.
+constexpr lv_coord_t kTrackW     = 150;
 constexpr int        kTrackChars = 16;
 
 void wrapTitle(char* dst, std::size_t cap, const char* src)
@@ -531,9 +533,22 @@ void ListScreen::showHeader()
 
     // "My day" first, because in that view the filters are not in force - the saved talks
     // are the wearer's own selection, whatever room or track the programme is filtered to.
-    // Stating a filter there would describe a narrowing that is not being applied.
+    // Saving narrows WHICH talks; the filter still narrows which part of the programme, so
+    // the header names both: "SAVED · Ethics, Soc D2". "MY DAY" alone claimed the filters
+    // were off, which is exactly what the wearer did not want them to be.
     if (mModel.listMode() == fahrplan::Message::kListModeSaved) {
-        lv_label_set_text(mTrackLabel, "MY DAY");
+        char sraw[kTrackW + 24];
+        char shead[kTrackW + 24];
+        const char* sname = mModel.trackFilter() == fahrplan::Message::kAllTracks
+                                ? "All tracks" : mModel.trackName(mModel.trackFilter());
+        if (mModel.activeDay() == fahrplan::Message::kAllDays) {
+            std::snprintf(sraw, sizeof sraw, "SAVED %s", sname);
+        } else {
+            std::snprintf(sraw, sizeof sraw, "SAVED %s D%u", sname,
+                          static_cast<unsigned>(mModel.activeDay()));
+        }
+        mFit.fit(shead, sizeof shead, sraw, kTrackW);
+        lv_label_set_text(mTrackLabel, shead);
         return;
     }
 

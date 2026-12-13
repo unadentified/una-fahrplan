@@ -1,0 +1,14 @@
+# Market tour: save a SHORT title first, so the home screen has nothing to ellipsise.
+2500   click R1
+3100   click L2
+3600   screenshot 01-list
+4200   click R1
+5200   screenshot 02-detail
+5800   click R1
+6600   screenshot 03-saved
+7200   click R2
+7800   click R2
+8800   screenshot 04-home-saved
+9600   click L1
+10800  screenshot 05-filter
+11500  exit

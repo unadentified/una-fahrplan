@@ -164,7 +164,31 @@ void Service::run()
                     break;
 
                 case fahrplan::Message::SET_DAY: {
-                    const uint8_t day = static_cast<fahrplan::Message::SetDay*>(msg)->day;
+                    uint8_t day = static_cast<fahrplan::Message::SetDay*>(msg)->day;
+                    if (day == fahrplan::Message::kNextDay) {
+                        // All -> D1 -> D2 ... -> all. The count is the highest day any talk
+                        // carries, the same rule status uses.
+                        uint8_t highest = 0;
+                        const auto& s = mStore.schedule();
+                        for (int i = 0; i < s.talkCount(); ++i) {
+                            const uint8_t d = s.talk(i).day;
+                            if (d > highest) {
+                                highest = d;
+                            }
+                        }
+                        // kAllDays is 255, so it is "past the last day" as well: the
+                        // "all" test has to come first, or every press lands on all again.
+                        const uint8_t nowDay = fahrplan::dayFilter();
+                        if (highest == 0) {
+                            day = fahrplan::Message::kAllDays;
+                        } else if (nowDay == fahrplan::Message::kAllDays) {
+                            day = 1;
+                        } else if (nowDay >= highest) {
+                            day = fahrplan::Message::kAllDays;
+                        } else {
+                            day = static_cast<uint8_t>(nowDay + 1);
+                        }
+                    }
                     fahrplan::setDayFilter(day);
                     LOG_INFO("day filter now %u\n", static_cast<unsigned>(day));
                     pushSnapshot(true);
@@ -564,7 +588,21 @@ void Service::pushStatus()
     // The DAY is part of "change" - picking a day sends no new error code, so a status
     // comparing only the result would leave the picker showing the previous day.
     const uint8_t dayNow = fahrplan::dayFilter();
-    if (mStatusPushed && code == mLastStatusPushed && dayNow == mLastDayPushed) {
+    // The DAY COUNT belongs to "change" too. The first status goes out before the schedule
+    // is parsed, carrying zero days; without it in the comparison nothing ever corrected
+    // that, so the GUI believed the programme had no days and its day button moved nothing.
+    uint8_t days = 0;
+    {
+        const auto& s = mStore.schedule();
+        for (int i = 0; i < s.talkCount(); ++i) {
+            const uint8_t d = s.talk(i).day;
+            if (d > days) {
+                days = d;
+            }
+        }
+    }
+    if (mStatusPushed && code == mLastStatusPushed && dayNow == mLastDayPushed
+        && days == mLastDayCountPushed) {
         return;
     }
 
@@ -576,16 +614,7 @@ void Service::pushStatus()
     msg->rev    = kStatusRev;
     msg->result = code;
     msg->flags  = mStale ? 1 : 0;
-    // The programme's day count is the highest day any talk carries (0-based in Talk::day,
-    // shown 1-based). Derived rather than stored: a congress with two days then shows two.
-    uint8_t days = 0;
-    const auto& sched = mStore.schedule();
-    for (int i = 0; i < sched.talkCount(); ++i) {
-        const uint8_t d = sched.talk(i).day;
-        if (d > days) {
-            days = d;
-        }
-    }
+    // Derived rather than stored: a congress with two days then shows two.
     msg->dayCount  = days;
     msg->dayFilter = dayNow;
     std::snprintf(msg->text, sizeof msg->text, "%s", mStore.lastError());
@@ -595,6 +624,7 @@ void Service::pushStatus()
 
     mLastStatusPushed = code;
     mLastDayPushed    = dayNow;
+    mLastDayCountPushed = days;
     mStatusPushed = true;
 }
 

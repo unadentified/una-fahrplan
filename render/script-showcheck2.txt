@@ -1,0 +1,26 @@
+# Flip the saved toggle, land in the list, then check that DOWN day really steps the day.
+2000  click L1
+2600  click L2
+2950  click L2
+3300  click L2
+3650  click L2
+4000  click L2
+4350  click L2
+4700  click L2
+5050  click L2
+5400  click L2
+5750  click L2
+6100  click L2
+6450  click L2
+6800  click L2
+7400  screenshot 01-show-row
+7900  click R1
+8900  screenshot 02-list-saved
+9400  click R2
+9900  click R2
+10600 screenshot 03-home
+11100 click L2
+11800 screenshot 04-home-after-day
+12400 click R1
+13400 screenshot 05-list-day
+14000 exit
