@@ -10,6 +10,7 @@
 
 #include "gui/model/Model.hpp"
 #include "gui/model/ModelListener.hpp"
+#include "gui/model/SnapshotCopy.hpp"
 
 #include "SDK/Kernel/KernelProviderGUI.hpp"
 #include "SDK/Messages/MessageGuard.hpp"
@@ -25,36 +26,6 @@ namespace {
 // the payload must be copied out during the call. Field by field, not memcpy: these
 // structs derive from MessageBase, which carries atomics, so they are not trivially
 // copyable and copying the base would corrupt the pool's reference counting.
-
-void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Message::Snapshot& src)
-{
-    dst.rev            = src.rev;
-    dst.generatedEpoch = src.generatedEpoch;
-    dst.current        = src.current;
-    dst.next           = src.next;
-    dst.talkCount      = src.talkCount;
-    dst.startsInMin    = src.startsInMin;
-    dst.remainingMin   = src.remainingMin;
-    dst.roomFilter     = src.roomFilter;
-    // trackFilter has to be NAMED here as well. This copy is field by field, so a field
-    // added to the message is silently dropped until it is listed - and it was: the GUI
-    // read kAllTracks for ever, which made the picker's active marker, the stale-page
-    // guard and the list's hint all agree that nothing was filtered while the service was
-    // filtering. See the note on the items loop below: wholesale assignment is the cure.
-    dst.trackFilter    = src.trackFilter;
-    dst.flags          = src.flags;
-    dst.progressPct    = src.progressPct;
-    dst.runningNow     = src.runningNow;
-    // The day of the talk on screen. It rotted here first: the field was added to the message
-    // and not to this copy, so Home kept reading 0 and printed no day at all - the same failure
-    // that `trackFilter` and `mode` had, twice, in this same function.
-    dst.currentDay     = src.currentDay;
-    dst.nextDay        = src.nextDay;
-    std::memcpy(dst.currentTitle, src.currentTitle, sizeof dst.currentTitle);
-    std::memcpy(dst.currentRoom, src.currentRoom, sizeof dst.currentRoom);
-    std::memcpy(dst.nextTitle, src.nextTitle, sizeof dst.nextTitle);
-    std::memcpy(dst.nextRoom, src.nextRoom, sizeof dst.nextRoom);
-}
 
 void copyDetail(fahrplan::Message::Detail& dst, const fahrplan::Message::Detail& src)
 {
@@ -261,7 +232,7 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             auto* msg = static_cast<fahrplan::Message::Snapshot*>(message);
             if (msg->rev < mSnapshotRev) break;  // stale or reordered: never go backwards
             mSnapshotRev = msg->rev;
-            copySnapshot(mSnapshot, *msg);
+            gui::copySnapshot(mSnapshot, *msg);
             mHaveSnapshot = true;
             listener->onSnapshot(mSnapshot);
         } break;

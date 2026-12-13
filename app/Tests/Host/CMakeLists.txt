@@ -94,6 +94,14 @@ target_include_directories(snapshot_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
     $ENV{UNA_SDK}/Libs/Header)
 
+# The GUI's field-by-field copy of the Snapshot message. Header-only, so no sources: it
+# needs the message structs (and so the SDK headers) and the GUI's include directory.
+add_executable(snapshotcopy_test snapshotcopy_test.cpp)
+target_include_directories(snapshotcopy_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Apps/LVGL-GUI/gui/include
+    $ENV{UNA_SDK}/Libs/Header)
+
 # The title normalisation that makes a Halfnarp save matchable, and the offered migration
 # that carries those saves to real guids when a guid-bearing programme arrives. Both are
 # pure, so both are host tests.
