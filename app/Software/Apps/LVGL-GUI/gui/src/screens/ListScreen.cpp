@@ -7,6 +7,7 @@
 
 #include "gui/screens/ListScreen.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -444,11 +445,14 @@ void ListScreen::onListPage(const ListPage& page)
         // A title that needs the third line gives up the timestamp instead of colliding
         // with it: three 17 px lines plus an 18 px tip is 69 px in a 66 px slot, and the
         // wearer's request was for the TITLE to be complete. Short titles keep their time.
-        // No tip under the title: the time is in the header now, for the row being looked
-        // at. With no tip the wheel draws the row as Simple, which is exactly one text
-        // block of up to three lines.
-        mItems[i].tip        = nullptr;
-        mItems[i].itemTip    = nullptr;
+        //
+        // The header still carries the time for the row being looked at, so this is not the
+        // only place it appears - but a list of bare titles cannot be scanned for "what is
+        // next", and the tip is what makes it decidable at a glance.
+        const bool needsThirdLine = std::count(mTexts[i], mTexts[i] + std::strlen(mTexts[i]),
+                                               '\n') >= 2;
+        mItems[i].tip        = needsThirdLine ? nullptr : mWhens[i];
+        mItems[i].itemTip    = mItems[i].tip;
         // The hint line is the only text whose colour the app can choose, and the SDK
         // default (white) is unreadable inside the light band: 2.86:1. Grey on black is
         // for the unselected rows, black is for the selected one - both above 7:1.
