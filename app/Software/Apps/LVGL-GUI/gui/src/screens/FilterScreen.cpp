@@ -267,7 +267,10 @@ void FilterScreen::rebuild()
             // Selected: two lines at the natural pause. Unselected: one fitted line, so the
             // neighbouring rows keep their place in the 66 px slot.
             splitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i));
-            fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 17);
+            // 14, not 17: measured on the render, a 17-character row spans x 36..200 while the
+            // circle at that height spans 33.7..206.3 - a 2 px margin, which is not a margin.
+            // The selected row still shows the whole name, so nothing is lost where it matters.
+            fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 14);
             mItems[row].text = mTexts[row];
             mItems[row].itemText = mTextsAlt[row];
             }
