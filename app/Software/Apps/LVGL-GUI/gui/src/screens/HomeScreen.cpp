@@ -67,6 +67,9 @@ constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 // and stacking them keeps the reading order of the buttons.
 constexpr int32_t kHintX = 70, kHintY = 192, kHintW = 100;
 constexpr int32_t kHint2Y = 206;
+// "UP" and "DOWN", not "L1" and "L2": that is what is printed beside the buttons on the
+// watch itself, and the wearer reads the glass and the case in the same words. A version
+// named the buttons L1/L2 for three hours; it was the only screen in the app that did.
 constexpr const char* const kHintText  = "UP filter";
 constexpr const char* const kHint2Text = "DOWN day";
 // Named as the BEZEL names them - UP and DOWN - not as the code does. The wearer asked for
