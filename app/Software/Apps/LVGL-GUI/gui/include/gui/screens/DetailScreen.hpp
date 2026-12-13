@@ -79,6 +79,18 @@ private:
     lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
     lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
     lv_obj_t* mTrackLabel = nullptr;  ///< the talk's track, in the app's track colour
+    /// Names the act the arcs cannot: L1 opens the speakers. Shown for a few seconds when the
+    /// talk opens, then hidden.
+    ///
+    /// This screen has no free band - the title reaches y=178, the room row sits there, the
+    /// track word at 194 and the circle closes by ~220 - so a permanent hint would cost the
+    /// track word or a title line. Saving is already signalled by the SAVED pill, so only the
+    /// invisible act is named, and only while the wearer is arriving rather than reading.
+    lv_obj_t*   mHintLabel = nullptr;
+    lv_timer_t* mHintTimer = nullptr;
+    static void hintTimerCb(lv_timer_t* t);
+    /// Puts the track word back where the hint was standing, and hides the hint.
+    void showTrackAgain();
     /// The tail of a title too long for the hero face, set in the body face below it.
     ///
     /// The title band holds about 39 characters at jersey10_24. One hero line (~13) plus

@@ -1,0 +1,5 @@
+2200 click R1
+3400 click R1
+3900 screenshot 00-hint-on
+7000 screenshot 01-hint-gone
+7800 exit
