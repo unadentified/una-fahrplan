@@ -31,14 +31,17 @@ namespace {
 // available is sqrt(108^2 - (y-120)^2), so every band is sized to the width the circle
 // still allows at its deepest row of ink. roundcheck.py verifies that, not an eye.
 //
-//   y= 44  NOW pill + room badge      two filled blocks, ~138 px wide together
+//   y= 44  NOW pill + room badge      two filled blocks, ~146 px wide together
 //   y= 76  headline, 2 lines of SemiBold 30 = 72 px
 //   y=152  progress bar, 150 x 8
 //   y=164  time left
 //   y=186  next up - or the error line, which REPLACES it rather than competing for
 //          the narrow band at the bottom of the circle
 constexpr int32_t kPillX = 52,  kPillY = 44, kPillW = 58, kPillH = 26;
-constexpr int32_t kRoomX = 114, kRoomY = 44, kRoomW = 76, kRoomH = 26;
+// 84 wide, not 76: "distribute" is ten characters at ~8.3 px and the badge cut it to
+// "dist..." - the store screenshot showed it. x 110..194 still sits inside the circle
+// (half-width 88 at y 57), so nothing moves but the right edge.
+constexpr int32_t kRoomX = 110, kRoomY = 44, kRoomW = 84, kRoomH = 26;
 
 constexpr int32_t kTitleX = 20, kTitleY = 76, kTitleW = 200, kTitleH = 72;
 
@@ -184,6 +187,10 @@ void HomeScreen::onShow()
     // Ask for a fresh answer rather than drawing whatever is left over: the snapshot
     // is cheap and arriving one revision behind after a screen switch looks broken.
     mModel.requestState();
+    // The day count, so DOWN day can step it. Home never used to need the table - it draws
+    // one talk - and without it the cycle saw zero days and fell through to "all", which
+    // is why the button moved nothing at all.
+    mModel.requestTracks();
 
     // The migration offer is made once, at start, and may have arrived before Home was
     // the active screen - so check for it here as well as in onMigrationOffer. Answering
@@ -217,15 +224,15 @@ void HomeScreen::onKey(uint8_t code)
             mModel.requestList(0);
             ScreenManager::instance().goTo(ScreenId::List);
             break;
-        case Btn::L2:
-            // The second view: the same list, walking only the talks the wearer saved.
-            // Same screen and same page size, because "my day" is a choice about WHICH
-            // talks, not a different kind of screen - and a wearer who has learned the
-            // list has learned this.
-            mModel.setListMode(fahrplan::Message::kListModeSaved);
-            mModel.requestList(0);
-            ScreenManager::instance().goTo(ScreenId::List);
+        case Btn::L2: {
+            // The hint under the countdown says "DOWN day", and now the button does that:
+            // it steps the day filter All -> D1 -> D2 ... -> All. It used to open the saved
+            // list instead, which meant the deepest label on the screen was the one that
+            // lied, and a wearer who pressed it looking for a day got a list that ignored
+            // every filter they had set.
+            mModel.setDay(fahrplan::Message::kNextDay);
             break;
+        }
         case Btn::L1:
             // L1 opens the PROGRAMME FILTER - what the legend under the countdown promises
             // and what the wearer asked for ("switch through categories and days"). It used
@@ -375,7 +382,17 @@ void HomeScreen::redraw()
     lv_label_set_text(mPillLabel, mPillBuf);
     lv_label_set_text(mRoomLabel, mRoomBuf);
     lv_label_set_text(mTitleLabel, mTitleBuf);
-    lv_label_set_text(mTimeLabel, mTimeBuf);
+    // The day sits in front of the countdown, because DOWN day changes nothing else on this
+    // screen: the filter took effect and the wearer had no way to see that it had.
+    if (mModel.activeDay() == fahrplan::Message::kAllDays) {
+        lv_label_set_text(mTimeLabel, mTimeBuf);
+    } else {
+        char buf[sizeof mTimeBuf + 8];
+        // A plain hyphen, not a middle dot: the Hack faces carry no U+00B7 and drew a box.
+        std::snprintf(buf, sizeof buf, "D%u - %s",
+                      static_cast<unsigned>(mModel.activeDay()), mTimeBuf);
+        lv_label_set_text(mTimeLabel, buf);
+    }
     lv_label_set_text(mNextLabel, mNextBuf);
     lv_label_set_text(mStatusLabel, mStatusBuf);
 }

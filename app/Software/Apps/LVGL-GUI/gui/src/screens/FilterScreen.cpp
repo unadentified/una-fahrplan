@@ -135,7 +135,10 @@ uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the wearer cannot back out of by scrolling.
-    const int rows = 1 + mModel.trackCount() + 1 + mModel.dayCount() + 1;
+    // +2: the "Show: all / saved" toggle and Settings. The toggle earns its row because
+    // the saved set is a curation of the wearer's own, and a curation nobody can switch on
+    // from the screen that decides what the list shows is a feature only its author knows.
+    const int rows = 1 + mModel.trackCount() + 1 + mModel.dayCount() + 2;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
 }
 
@@ -204,10 +207,13 @@ void FilterScreen::rebuild()
     const uint8_t active = mModel.trackFilter();
     const uint16_t rows  = rowCount();
 
-    if (mMenu && mTextsFilled && rows == mMenuCount && active == mShownFilter) {
+    const bool shownSaved = mModel.listMode() == fahrplan::Message::kListModeSaved;
+    if (mMenu && mTextsFilled && rows == mMenuCount && active == mShownFilter
+        && shownSaved == mShownSaved) {
         return;  // nothing the wheel draws has changed
     }
     mShownFilter = active;
+    mShownSaved  = shownSaved;
     mTextsFilled = true;
 
     // Reset every slot, then fill the ones that exist. The wheel may keep pointers into
@@ -289,6 +295,16 @@ void FilterScreen::rebuild()
                 if (last < kMaxRows) {
                 std::snprintf(mTexts[last], sizeof mTexts[last], "Settings");
                 mItems[last].text = mTexts[last];
+                }
+
+                // The saved set, named plainly. "Show: saved" is the sentence the wearer
+                // asked for - not "my day", which said nothing about what it did.
+                const uint16_t showRow = static_cast<uint16_t>(rowCount() - 2);
+                if (showRow < kMaxRows) {
+                std::snprintf(mTexts[showRow], sizeof mTexts[showRow], "Show: %s",
+                              mModel.listMode() == fahrplan::Message::kListModeSaved
+                                  ? "saved" : "all talks");
+                mItems[showRow].text = mTexts[showRow];
                 }
             }
 
@@ -378,7 +394,17 @@ void FilterScreen::onKey(uint8_t code)
                 const uint16_t row = mMenu->selected();
                 if (row + 1 == rowCount()) {
                     ScreenManager::instance().goTo(ScreenId::Settings);
-                } else if (row >= dayBase() && row < rowCount()) {
+                } else if (row + 2 == rowCount()) {
+                    // The curation toggle. It does NOT leave the screen: the wearer is
+                    // setting up what the list shows, and may want a track and a day too.
+                    mModel.setListMode(mModel.listMode() == fahrplan::Message::kListModeSaved
+                                           ? fahrplan::Message::kListModeAll
+                                           : fahrplan::Message::kListModeSaved);
+                    // Leave for the list the moment it is flipped. Staying here left the
+                    // wearer staring at a word that changed, and the obvious next move -
+                    // back, then R1 - asks for the whole programme and undoes the toggle.
+                    ScreenManager::instance().goTo(ScreenId::List);
+                } else if (row >= dayBase() && row < dayBase() + 1 + mModel.dayCount()) {
                     // A day is the coarser axis: pick it and STAY, so the wearer can narrow
                     // by track in the same visit. Selecting a track still leaves for the
                     // list, which is the common case.

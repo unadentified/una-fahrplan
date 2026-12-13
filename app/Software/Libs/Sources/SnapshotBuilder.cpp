@@ -93,7 +93,13 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
         // TITLE when it does not (a Halfnarp talk has no guid). Never on its position.
         // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
         // cannot disagree about whether a row is marked.
-        return ui.isSavedTalk(t.guid, t.title);
+        //
+        // It DOES compose with the filters. The earlier rule - saved talks ignore room and
+        // track - turned the toggle into a second programme with its own invisible state:
+        // the wearer set a day, flipped to saved, and saw talks from every day with no way
+        // to tell why. "Saved" answers WHICH TALKS, the filters answer WHICH PART OF THE
+        // PROGRAMME; both are true at once.
+        return ui.isSavedTalk(t.guid, t.title) && passesFilter(t, room, track);
     }
     return passesFilter(t, room, track);
 }

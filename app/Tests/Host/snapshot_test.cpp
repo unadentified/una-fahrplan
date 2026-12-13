@@ -590,16 +590,24 @@ TEST(saved, the_page_reports_which_set_it_is_walking) {
     EXPECT_EQ(page.mode, fahrplan::Message::kListModeAll);
 }
 
-TEST(saved, the_day_is_not_narrowed_by_the_programme_filters) {
-    // A saved talk is in the wearer's day whatever room or track they happen to have the
-    // programme filtered to. Composing the two would show an empty day with no reason why.
+TEST(saved, the_programme_filters_also_narrow_the_saved_set) {
+    // "Saved" answers WHICH talks; the filters answer WHICH PART of the programme, and both
+    // are true at once. The earlier rule - the saved set ignores room and track - made the
+    // toggle a second programme with invisible state: a wearer who had set a day flipped to
+    // saved and saw talks from every day, with nothing on screen saying why.
     Schedule s = load();
-    UiSettings ui = savedTalks({1});          // talk 1 is in room 1
+    UiSettings ui = savedTalks({1});          // talk 1, "Parallel Track", is in room 1
     ListPage page;
-    buildListPage(s, ui, 0 /* Saal 1 */, fahrplan::Message::kAllTracks,
+
+    buildListPage(s, ui, 1 /* Saal 2, the room it is in */, fahrplan::Message::kAllTracks,
                   fahrplan::Message::kListModeSaved, 0, 1, page);
     EXPECT_EQ(page.total, 1);
     EXPECT_STR_EQ(page.items[0].title, "Parallel Track");
+
+    // A room it is not in: nothing, because the filters apply to the saved set too.
+    buildListPage(s, ui, 0 /* Saal 1 */, fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page);
+    EXPECT_EQ(page.total, 0);
 }
 
 TEST(saved, the_detail_carries_the_talks_own_index_and_whether_it_is_saved) {
