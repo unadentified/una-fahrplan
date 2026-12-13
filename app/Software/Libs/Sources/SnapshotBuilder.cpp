@@ -94,12 +94,12 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
         // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
         // cannot disagree about whether a row is marked.
         //
-        // It DOES compose with the filters. The earlier rule - saved talks ignore room and
-        // track - turned the toggle into a second programme with its own invisible state:
-        // the wearer set a day, flipped to saved, and saw talks from every day with no way
-        // to tell why. "Saved" answers WHICH TALKS, the filters answer WHICH PART OF THE
-        // PROGRAMME; both are true at once.
-        return ui.isSavedTalk(t.guid, t.title) && passesFilter(t, room, track);
+        // It does NOT compose with the filters. For one release it did, and the wearer's
+        // saved set vanished: a day filter left on D3 met a saved talk on D2 and the list
+        // came up empty with nothing saying why. Saved answers WHICH TALKS; the filters
+        // answer WHICH PART OF THE PROGRAMME, and they are the programme's axes, not the
+        // curation's. The header names both ("SAVED All tracks") so neither is invisible.
+        return ui.isSavedTalk(t.guid, t.title);
     }
     return passesFilter(t, room, track);
 }

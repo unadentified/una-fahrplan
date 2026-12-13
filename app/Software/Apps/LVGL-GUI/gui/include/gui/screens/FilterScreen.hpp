@@ -41,9 +41,16 @@ public:
 
     void onShow() override;
     void onKey(uint8_t code) override;
+    /// Hold DOWN (L2) for the next day without leaving the picker. The header is the
+    /// feedback: it names the day in force, so the press has an answer on the next status.
+    void onLongPress(uint8_t code) override;
 
     void onTracks() override;
     void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
+    // The header's day comes from the STATUS, not the snapshot: without this the header
+    // kept saying "FILTER All tracks" after a day was picked, because the only rebuild
+    // came from the snapshot, which was drawn from the same stale status.
+    void onStatus(const fahrplan::Message::Status& st) override;
 
 protected:
     void build() override;

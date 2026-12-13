@@ -42,6 +42,10 @@ public:
     void onShow() override;
     void onHide() override;
     void onKey(uint8_t code) override;
+    /// Hold DOWN (L2) to move the day filter on. Leaves for the list, because the talk on
+    /// screen belongs to the day it starts on and would not change: the list is where the
+    /// new day is visible, and its header states it.
+    void onLongPress(uint8_t code) override;
 
     void onDetail(const fahrplan::Message::Detail& d) override;
 
