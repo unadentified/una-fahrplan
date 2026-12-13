@@ -26,9 +26,9 @@ how far the talk has run, and how long until it starts.
 
 ## 2. The list
 
-Two talks at a time, each with its time, room and category. The line at the top states
-what you are looking at — `FILTER`-style track and day on the picker, `All tracks 11:35`
-here, or `SAVED All tracks` when the saved set is on.
+Two talks at a time, by title. The line at the top states what you are looking at — the
+track and the day, `All tracks 11:35`, or `SAVED All tracks` when the saved set is on — and
+carries the start time of the row the cursor is on.
 
 - `L1` / `L2` — scroll; at either end of a page it turns the page
 - `R1` — open the selected talk

@@ -41,7 +41,7 @@ constexpr int32_t kPillX = 52,  kPillY = 44, kPillW = 58, kPillH = 26;
 // 84 wide, not 76: "distribute" is ten characters at ~8.3 px and the badge cut it to
 // "dist..." - the store screenshot showed it. x 110..194 still sits inside the circle
 // (half-width 88 at y 57), so nothing moves but the right edge.
-constexpr int32_t kRoomX = 110, kRoomY = 44, kRoomW = 84, kRoomH = 26;
+constexpr int32_t kRoomX = 114, kRoomY = 44, kRoomW = 84, kRoomH = 26;   // 4 px clear of the pill
 
 constexpr int32_t kTitleX = 20, kTitleY = 76, kTitleW = 200, kTitleH = 72;
 
