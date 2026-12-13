@@ -1,0 +1,25 @@
+2200 click R1
+3300 click R1
+4300 click R1
+5300 click R2
+6200 click R2
+7100 click L1
+7900 screenshot 00-picker
+8700 click L2
+9350 click L2
+10000 click L2
+10650 click L2
+11300 click L2
+11950 click L2
+12600 click L2
+13250 click L2
+13900 click L2
+14550 click L2
+15200 click L2
+15850 click L2
+16500 click L2
+17150 screenshot 01-show-row
+17550 press R1
+17650 release R1
+19750 screenshot 02-saved-list
+20550 exit
