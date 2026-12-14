@@ -232,10 +232,16 @@ void FilterScreen::rebuild()
         // "FILTER" in front, in the dim colour. Without it this line read as the first row
         // of the wheel: it names the filter in force, so it does not move as you scroll,
         // and the wearer reported exactly that - "Ethics, Society, … always stays".
+        //
+        // "SAVED" when the saved set is what the list will show. Naming the mode is this
+        // caption's job now, and only this caption's: the Show row names where pressing it
+        // GOES, so without this word the filter would no longer say which of the two is in
+        // force anywhere. It is the same word the list header uses ("SAVED All tracks").
+        const char* prefix = shownSaved ? "SAVED" : "FILTER";
         if (day == fahrplan::Message::kAllDays) {
-            std::snprintf(head, sizeof head, "FILTER %s", trackPart);
+            std::snprintf(head, sizeof head, "%s %s", prefix, trackPart);
         } else {
-            std::snprintf(head, sizeof head, "FILTER %s D%u", trackPart,
+            std::snprintf(head, sizeof head, "%s %s D%u", prefix, trackPart,
                           static_cast<unsigned>(day));
         }
         lv_label_set_text(mTitle, head);
@@ -274,9 +280,16 @@ void FilterScreen::rebuild()
 
         const uint16_t showRow = static_cast<uint16_t>(rows - 2);
         if (showRow < kMaxRows) {
+            // The row names the DESTINATION, not the state that is already in force. The
+            // header above says which of the two is showing ("FILTER All tracks" /
+            // "SAVED All tracks"), so this row is free to answer the question the wearer
+            // is actually asking: "what happens if I press this?". It used to print the
+            // state, and so read backwards - measured in the simulator: the row said
+            // "Show: all talks" while all talks were showing, and R1 landed on a list
+            // headed "SAVED All tracks".
             std::snprintf(mTexts[showRow], sizeof mTexts[showRow], "Show: %s",
                           mModel.listMode() == fahrplan::Message::kListModeSaved
-                              ? "saved" : "all talks");
+                              ? "all talks" : "saved");
             mItems[showRow].text = mTexts[showRow];
         }
 
