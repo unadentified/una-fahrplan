@@ -32,7 +32,7 @@ constexpr int32_t kValueX = 146, kValueY = 88, kValueW = 60, kValueH = 26;
 // The hints are one label per button, so each carries that button's arc colour: both acts
 // are amber, and both hints take it. The vision review asked for exactly this - naming a
 // button in a colour other than its arc leaves the wearer to map one onto the other.
-// Measured at Hack Italic 14: "L1 filter" and "R1 toggle" are 76 px each. Centring a 168 px
+// Measured at Hack Italic 14: "filter" and "toggle" are 76 px each. Centring a 168 px
 // pair inside the 170 px the circle leaves at y=186 gives x=36..204 - and the first attempt,
 // at x=30/130, put "L1"'s first pixel and "toggle"'s last one just under the bezel. A census
 // of that band caught it; the round-safety script did not, because 3 px of text is smaller
@@ -53,9 +53,9 @@ constexpr int32_t kHintL1X = 36, kHintR1X = 124, kHintY = 182, kHintH = 20;
 // against the 170 px the glass leaves there, which is why the acts are two rows and
 // not three columns.
 constexpr int32_t kAboutX = 34, kAboutY = 122, kAboutW = 100;
-// Wider than the pill above it, and offset left by the same 10 px, so "L2 open" fits
+// Wider than the pill above it, and offset left by the same 10 px, so "DOWN open" fits
 // without moving the column: the review read a bare "L2" as a value, and the foot hints
-// name a verb ("R1 toggle"), so this one does too.
+// name a verb ("toggle"), so this one does too.
 constexpr int32_t kAboutHintX = 136, kAboutHintY = 122, kAboutHintW = 80;
 
 // A filled block is read at a glance on a 64-colour panel where a word is read letter
@@ -116,7 +116,7 @@ void SettingsScreen::build()
     // hints do - one vocabulary for "which button" everywhere on this screen.
     mAboutLabel = Draw::label(mRoot, &hack_regular_16, "ABOUT", kAboutX, kAboutY,
                               kAboutW, LV_TEXT_ALIGN_CENTER, Palette::kText);
-    mAboutHint = Draw::label(mRoot, &hack_italic_14, "L2 open", kAboutHintX, kAboutHintY,
+    mAboutHint = Draw::label(mRoot, &hack_italic_14, "DOWN open", kAboutHintX, kAboutHintY,
                              kAboutHintW, LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
 
     // The label NAMES the arc, so it wears the arc's own colour rather than the app's
@@ -125,9 +125,9 @@ void SettingsScreen::build()
     // snapped to the panel). The vision review measured the difference on the render -
     // #FFAA55 against the arc's #FFAA00 - and it is visible. Both acts are amber now, so
     // both hints take it.
-    mHintL1 = Draw::label(mRoot, &hack_italic_14, "L1 filter", kHintL1X, kHintY, 80,
+    mHintL1 = Draw::label(mRoot, &hack_italic_14, "filter", kHintL1X, kHintY, 80,
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
-    mHintR1 = Draw::label(mRoot, &hack_italic_14, "R1 toggle", kHintR1X, kHintY, 80,
+    mHintR1 = Draw::label(mRoot, &hack_italic_14, "toggle", kHintR1X, kHintY, 80,
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
 
     lv_obj_set_height(mHintL1, kHintH);

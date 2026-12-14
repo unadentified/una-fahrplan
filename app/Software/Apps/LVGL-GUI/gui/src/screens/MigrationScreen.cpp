@@ -61,9 +61,9 @@ void MigrationScreen::build()
     // Hints name the button and its act in one grammar, and wear that button's arc colour
     // (see the settings screen): R1 accepts and is amber, R2 declines and is the white of
     // "back". L1/L2 are dark - there is nothing for them to do here.
-    mHintR1 = Draw::label(mRoot, &hack_italic_14, "R1 keep", kHintR1X, kHintY, kHintW,
+    mHintR1 = Draw::label(mRoot, &hack_italic_14, "keep", kHintR1X, kHintY, kHintW,
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
-    mHintR2 = Draw::label(mRoot, &hack_italic_14, "R2 not now", kHintR2X, kHintY, kHintW,
+    mHintR2 = Draw::label(mRoot, &hack_italic_14, "not now", kHintR2X, kHintY, kHintW,
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
     lv_obj_set_height(mHintR1, kHintH);
     lv_obj_set_height(mHintR2, kHintH);
