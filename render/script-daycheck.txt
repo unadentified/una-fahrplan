@@ -1,8 +1,0 @@
-# DOWN day on the home screen: does it step the day filter, and does the list obey?
-2200  click L2
-3400  screenshot 01-day1
-4200  click L2
-5400  screenshot 02-day2
-6200  click R1
-7400  screenshot 03-list
-8000  exit

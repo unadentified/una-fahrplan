@@ -1,4 +1,0 @@
-2200 screenshot 00-home
-3200 click R1
-4400 screenshot 01-list
-5600 exit

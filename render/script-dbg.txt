@@ -1,3 +1,0 @@
-2500  click L2
-3400  screenshot 01-dbg
-4200  exit

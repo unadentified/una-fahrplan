@@ -1,7 +1,0 @@
-2200 click R1
-3400 press L1
-3500 press R2
-4400 release L1
-4500 release R2
-5600 screenshot 01-after-chord
-6400 exit
