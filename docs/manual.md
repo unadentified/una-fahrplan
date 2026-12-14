@@ -60,10 +60,10 @@ the glass starts to scroll slowly up and down by itself.
 
 ## 4. The filter
 
-One wheel, top to bottom: the **day** — `Day: all`, or `Day 1` … `Day 4` — then `All tracks`,
-the seven tracks, a `Show: …` row that names what pressing it will show (`Show: saved` while
-you are on the programme, `Show: all talks` while you are on your saved set), and `Settings`
-last.
+One wheel, top to bottom: the **saved switch** (`Saved only`, ON or OFF), the **day** —
+`Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the seven tracks, and `Settings` last.
+The switch sits first because it is a mode, not a filter: it decides *which* talks the list
+walks, while everything under it narrows *which part of the programme*.
 
 The day sits at the top and cycles in place: `R1` on it walks all → D1 → D2 … → all and
 leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
@@ -76,21 +76,20 @@ D2`). It is a caption, not a row: it does not move when you scroll.
 - `L2` held — next day, without leaving the filter
 - `R1` — pick. A **day** cycles and stays put. A track takes you straight to the list,
   filtered.
-- `R1` on **Show: …** switches between the whole programme and your saved talks, and goes to
-  the list so you see the result at once. The row always names where you are going; the
-  caption above always names where you are.
+- `R1` on **Saved only** flips the switch and stays here, so a day and a track can be set in
+  the same visit. The caption above says which of the two is in force: `FILTER …` or `SAVED …`.
 - `R1` on **Settings** opens it; `R2` back to where you came from.
 
 ## 5. Your own selection
 
-Saving a talk is your own curation, separate from the programme: the `Show: …` row flips the
-list to the talks you marked, and the header then says `SAVED …`.
+Saving a talk is your own curation, separate from the programme: the switch at the top of the
+filter flips the list to the talks you marked, and the caption then says `SAVED …`.
 
 Saved does not compose with the day and the track. The filters answer *which part of the
 programme*, saved answers *which talks*; for one release they composed, and a day left on D3
 met a saved talk on D2, and the list came up empty with nothing saying why. So in the saved
-list the day and the track keep their values but narrow nothing — flip back to
-`Show: all talks` and they apply again.
+list the day and the track keep their values but narrow nothing — switch `Saved only` off and
+they apply again.
 
 ## 6. Settings
 
@@ -115,6 +114,6 @@ talks in the 40C3 feed. `R2` returns to the talk, not to the list — you came f
 - **A talk is missing** — check the day in front of the countdown on Home, and the caption
   in the filter. Both narrow the list.
 - **The list is empty** — you are probably on your saved set (the header says `SAVED …`) with
-  nothing marked in it. Pick the `Show: all talks` row to get back to the programme.
+  nothing marked in it. Switch `Saved only` off to get back to the programme.
 - **A title starts scrolling** — it is longer than the glass can show at once; it walks up,
   rests, and comes back.
