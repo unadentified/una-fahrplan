@@ -63,12 +63,19 @@ target_include_directories(FahrplanLVGLSimulator PRIVATE
 )
 
 # The identity the .uapp build derives from CMakeLists.txt and git.
+#
+# The version is a cache variable rather than a literal: the simulator is also how the
+# screenshots are rendered, and a published screenshot must not advertise a build tag that
+# exists only on a developer's machine. The .uapp build derives its own from git
+# (una_app_setup_version); pass the same value here for a screenshot run:
+#   cmake -DBUILD_VERSION=1.1.41 ...
+set(BUILD_VERSION "1.0.0" CACHE STRING "version shown on the About screen")
 target_compile_definitions(FahrplanLVGLSimulator PRIVATE
     ${UNA_SDK_DEFINES_SIMULATOR}
     ${UNA_SDK_DEFINES_GUI_LVGL}
     APP_ID="390AAE237CD87A65"
     DEV_ID="UNA Simulator"
-    BUILD_VERSION="1.0.0-sim"
+    BUILD_VERSION="${BUILD_VERSION}"
 )
 
 find_package(Threads REQUIRED)
