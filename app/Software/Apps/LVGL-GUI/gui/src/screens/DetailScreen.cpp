@@ -269,7 +269,7 @@ void DetailScreen::build()
     // at y=200 sits on top of the track word at 194, and lower than that the circle clips it.
     // So the two swap - the hint for the first couple of seconds, the track word after - and
     // the track is still in the list header for anyone who arrives wanting it.
-    mHintLabel = Draw::label(mRoot, &hack_italic_14, "L1 speakers", 0, kTrackY, 240,
+    mHintLabel = Draw::label(mRoot, &hack_italic_14, "UP speakers", 0, kTrackY, 240,
                              LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
     lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
 

@@ -54,7 +54,7 @@ constexpr int32_t kHintX = 70, kHintY = 204, kHintW = 100, kHintH = 18;
 
 // The hint names the other page, in page order: [0] is shown on the credits page,
 // [1] on the support page.
-constexpr const char* const kHintText[2] = {"L1 support", "L1 about"};
+constexpr const char* const kHintText[2] = {"UP support", "UP about"};
 
 // --- Page 2: the support QR -------------------------------------------------
 //

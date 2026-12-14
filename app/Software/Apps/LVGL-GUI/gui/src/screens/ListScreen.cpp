@@ -486,7 +486,7 @@ void ListScreen::onListPage(const ListPage& page)
             std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_regular_16;
-            std::snprintf(mWhens[0], sizeof mWhens[0], "R1 saves a talk");
+            std::snprintf(mWhens[0], sizeof mWhens[0], "SELECT saves a talk");
             mItems[0].tip        = mWhens[0];
         } else if (mTotal == 0 && trackName != nullptr) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
