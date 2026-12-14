@@ -1,7 +1,8 @@
 # DATA-SOURCE.md — the Fahrplan schedule feed
 
 Everything here was verified against the live host on **2026-12-07**, and the
-correction below on **2026-12-12**. Nothing is assumed from memory.
+correction below on **2026-12-12**, and re-checked on **2026-12-14** — the page still
+serves 430,849 B and every export path still answers 404. Nothing is assumed from memory.
 
 > **2026-12-12: for 40C3 the export does not exist — the page is the feed.** All three
 > export paths above answer **404** for 2026, as do `/schedule.json`, `/schedule.xml`,

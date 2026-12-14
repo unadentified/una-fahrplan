@@ -11,7 +11,7 @@ have to guess at anything measurable.
 
 Usage:
     python3 scripts/designcheck.py <frame.png> [<frame.png> ...]
-    python3 scripts/designcheck.py --all screenshots/
+    python3 scripts/designcheck.py --all <dir of 240x240 frames>
 
 Exit code 1 if any HARD check fails.
 """
@@ -42,7 +42,7 @@ class NotAFrame(Exception):
     """The file is not one 240 x 240 ABGR2222 frame - a montage, a strip, or a palette PNG.
 
     A montage is not a frame: measured as one it reports ink at r=710 and colours the app
-    never drew, and `--all screenshots/` used to CRASH on the first one instead
+    never drew, and `--all` on a directory of scaled or montaged images used to CRASH instead
     (ValueError: expected 8-bit RGB, got depth=4 type=3), so a documented usage could not
     finish. Skipping loudly is the honest behaviour; the numbers are simply not comparable.
     """

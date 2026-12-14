@@ -1,377 +1,104 @@
-(tutorials/scrollmenu/architecture)=
+# app/ARCHITECTURE.md — how this app is put together
 
-# ScrollMenu - Creating Scrollable Lists and Menus
+Two processes and a fixed set of messages between them. The service owns the data; the GUI
+owns the pixels; neither can reach into the other. This note is the map. The *why* of the
+app's behaviour lives in `../README.md` (the programme), `SAVED-TALKS.md` (the wearer's
+state) and `../DEVICE.md` (the screen it has to fit on).
 
-Welcome to the UNA SDK tutorial series! The ScrollMenu app demonstrates fundamental concepts of menu navigation on the UNA Watch platform. This tutorial focuses on building an application with a scrollable menu using hardware buttons, providing a foundation for more complex user interfaces.
+## The two processes
 
-[Project Folder](https://github.com/UNAWatch/una-sdk/tree/main/Docs/Tutorials/ScrollMenu)
-
-As in the earlier tutorials, the app comes with a **TouchGFX** GUI and an **LVGL** GUI over the same service. The menu is the first widget that differs substantially between the two: TouchGFX composes it from Designer containers and a `ScrollWheelWithSelectionStyle`, LVGL uses the SDK's `WheelMenu`. See [The Same Menu in Two Toolkits](#the-same-menu-in-two-toolkits).
-
-## What You'll Learn
-
-- How to implement GUI applications with TouchGFX or LVGL
-- Handling hardware button events for menu navigation
-- Understanding the UNA app framework for interactive applications
-
-## Getting Started
-
-### Prerequisites
-
-Before building the ScrollMenu app, you need to set up the UNA SDK environment. Follow the [toolchain setup](toolchain-setup) for complete installation instructions, including:
-
-- UNA SDK cloned (`git clone https://github.com/UNAWatch/una-sdk.git`)
-- ST ARM GCC Toolchain (from STM32CubeIDE/CubeCLT, not system GCC)
-- CMake 3.21+ and make
-- Python 3 with pip packages installed
-
-**Minimum requirements for ScrollMenu:**
-- `UNA_SDK` environment variable pointing to SDK root
-- ARM GCC toolchain in PATH
-- CMake and build tools
-
-**For the TouchGFX GUI:**
-- TouchGFX Designer installed (see [toolchain setup](toolchain-setup))
-
-**For the LVGL GUI:**
-- The LVGL submodule checked out once: `git submodule update --init ThirdParty/lvgl` (from the SDK root)
-
-### Building and Running ScrollMenu
-
-1. **Verify your environment setup** (see [toolchain setup](toolchain-setup) for details):
-
-   ```bash
-   echo $UNA_SDK                   # Should point to SDK root.
-                                   # Note for backward compatibility with linux path notation it uses '/'
-
-   which arm-none-eabi-gcc         # Should find ST toolchain
-   which cmake                     # Should find CMake
-   ```
-
-2. **Navigate to the ScrollMenu directory:**
-   ```bash
-   cd $UNA_SDK/Docs/Tutorials/ScrollMenu
-   ```
-
-3. **Build the application** with the GUI of your choice:
-   ```bash
-   # TouchGFX GUI
-   mkdir build && cd build
-   cmake -G "Unix Makefiles" ../Software/Apps/ScrollMenu-CMake
-   make
-
-   # LVGL GUI (from the tutorial directory again)
-   cd .. && mkdir build-lvgl && cd build-lvgl
-   cmake -G "Unix Makefiles" ../Software/Apps/ScrollMenuLVGL-CMake
-   make
-   ```
-
-The app will start and display an initial menu with three items. Use the hardware buttons to navigate the menu and perform actions, demonstrating menu navigation patterns. The two builds appear in the launcher as **ScrollMenu** and **ScrollMenuLVGL**.
-
-### Running on Simulator
-
-**TouchGFX** (Windows only):
-
-1. Open `ScrollMenu.touchgfx` in TouchGFX Designer and click **Generate Code (F4)** (do this once).
-2. Navigate to `ScrollMenu\Software\Apps\TouchGFX-GUI\simulator\msvs`
-3. Open `Application.vcxproj` in Visual Studio
-4. Press **F5** to start debugging and run the simulator
-
-**LVGL** (Windows and Linux): a CMake project in `Software/Apps/LVGL-GUI/simulator`, built the same way as HelloWorld's (see [that tutorial](../HelloWorld/ARCHITECTURE.md#running-on-simulator)); the executable is `ScrollMenuLVGLSimulator`.
-
-In either simulator, use keyboard keys to simulate hardware buttons:
-- **1** = L1 (Previous menu item)
-- **2** = L2 (Next menu item)
-- **3** = R1 (Perform action on selected item)
-- **4** = R2 (Exit)
-
-The simulator will display the scrollable menu with Counter, Increase, Decrease items. For detailed simulator setup and button mapping, see [Simulator](../../Simulator.md).
-
-## ScrollMenu App Overview
-
-### Navigation Flow
-- Start with menu displaying Counter, Increase, Decrease items
-- Press top left button (L1) → Select previous menu item
-- Press bottom left button (L2) → Select next menu item
-- Press top right button (R1) → Perform action on selected item:
-  - Counter: Reset counter to 0
-  - Increase: Increment counter
-  - Decrease: Decrement counter
-- Press bottom right button (R2) → Exit the app
-
-### Architecture Components
-
-#### The Service Layer (Backend)
-- Manages the application lifecycle
-- Handles communication with the GUI layer
-- Minimal implementation since no sensors are used
-- One copy in `Software/Libs`, linked by both `ScrollMenu-CMake` and `ScrollMenuLVGL-CMake`
-
-#### The GUI Layer (Frontend)
-- Built with TouchGFX or LVGL
-- Handles button events and screen transitions
-- Updates the display based on user input
-- Manages screen state and visual elements
-
-#### Button Event Handling
-The app responds to hardware button presses through the `handleKeyEvent` method in `MainView.cpp` (TouchGFX) or `onKey` in `MainScreen.cpp` (LVGL). L1 and L2 buttons navigate the menu by selecting previous or next items. R1 button performs the action associated with the currently selected menu item, such as resetting, incrementing, or decrementing the counter. R2 exits the application.
-
-#### Menu Item Management
-The menu displays items with different appearances for selected and unselected states:
-- **Selected items** are highlighted in the center of the menu (typically with different styling)
-- **Unselected items** are shown in the background with standard appearance
-- When updating dynamic content (like the counter value), both selected and unselected versions of the item are updated to maintain consistency when scrolling
-
-#### Screen Updates
-TouchGFX: after performing actions that change the menu display (such as updating the counter value), the `invalidate()` method is called on the menu and its items to refresh the display, ensuring changes are visible to the user.
-
-LVGL: the wheel's `refresh()` re-renders its slots from the item table, and LVGL redraws what changed on the next frame.
-
-## The Same Menu in Two Toolkits
-
-| Piece | TouchGFX (`TouchGFX-GUI/gui`) | LVGL (`LVGL-GUI/gui`) |
-|---|---|---|
-| The menu | `Menu` custom container: a `ScrollWheelWithSelectionStyle`, a background image, `Title`, `SideBarBig`, `Buttons` | `SDK::LVGL::WheelMenu` (`SDK/GUI/LVGL/WheelMenu.hpp`): lens, two item strips, `ScrollIndicator` |
-| Item appearance | `MenuItemSelected` / `MenuItemNotSelected` containers, one pair per item, copied into the wheel's drawables | one `WheelMenu::Item` per entry: style, text, optional font, tip, toggle state, icons |
-| Item texts | text keys `T_COUNTER`, `T_INCREASE`, `T_DECREASE` from Designer's Texts tab | plain `const char*` in the item table |
-| Fonts | typographies `Poppins_SemiBold_30`, `Poppins_Medium_18`, `Poppins_Italic_18` | the same three faces, converted by `lvgl_assets.py` and passed as `WheelMenu::Fonts` |
-| Navigate | `menu1.selectPrev()` / `menu1.selectNext()` (wheel + side bar animate together) | `mMenu->prev()` / `mMenu->next()` (the widget slides and moves its indicator) |
-| Which item | `menu1.getSelectedItem()` | `mMenu->selected()` |
-| Change the counter's text | `config(buffer)` on both the selected and not-selected copies, then `invalidate()` on the menu and items | the item's `text` points at a buffer the screen rewrites, then `mMenu->refresh()` |
-| The lens behind the selection | `Background_TealDark.png` bitmap | drawn by the widget (`setBackground()` recolours it) |
-| The scroll indicator | `SideBarBig` container with a rail bitmap and two `Circle` arcs | drawn by the widget's `ScrollIndicator` with `lv_arc` |
-
-The LVGL screen in full, less the boilerplate shared with the earlier tutorials:
-
-```cpp
-using SDK::LVGL::WheelMenu;
-using Style = WheelMenu::Item::Style;
-
-mItems[COUNTER]  = { Style::Simple, mCounterText };   // a buffer, so it can show the count
-mItems[INCREASE] = { Style::Simple, "Increase" };
-mItems[DECREASE] = { Style::Simple, "Decrease" };
-
-const WheelMenu::Fonts fonts = { &poppins_semibold_30, &poppins_medium_18, &poppins_italic_18 };
-mMenu = std::make_unique<WheelMenu>(mRoot, mItems, ITEM_COUNT, fonts);
-
-// ... in onKey():
-case Btn::L1: mMenu->prev(); break;
-case Btn::L2: mMenu->next(); break;
-case Btn::R1:
-    switch (mMenu->selected()) {
-        case COUNTER:  mCounter = 0; break;
-        case INCREASE: mCounter++;   break;
-        case DECREASE: mCounter--;   break;
-    }
-    snprintf(mCounterText, sizeof(mCounterText), "Counter: %d", mCounter);
-    mMenu->refresh();
-    break;
+```
+FahrplanSvc  (Libs/Sources)          the data: schedule, filters, saved set, storage
+      ▲                    │
+      │  SDK::send_msg<T>  │  fixed-size messages, ids in Libs/Header/Messages.hpp
+      ▼                    ▲
+FahrplanGui  (Apps/LVGL-GUI)         the pixels: nine screens, one wheel, four buttons
 ```
 
-`WheelMenu` keeps a pointer to the item table for as long as it lives, so the table is a member of the screen, not a local. It is the same widget the RunLVGL activity app builds its menus from; `Item::Style` also offers `Tip` (a hint line under the text), `Toggle` (an on/off switch) and `Icon` (a bitmap beside the text), and `setSlideMidCallback()` reports the moment the incoming item takes the centre.
+The split is the SDK's, not ours: an app ships a service process and one or more GUI
+processes, and they exchange `SDK::MessageBase` structs through `DualAppComm`. Every field is
+a fixed-width integer or a fixed array, because the transport copies bytes, not objects — no
+pointers, no `std::string`, no `std::vector` in a message.
 
-### Size on the watch
+**That is why `SnapshotCopy.hpp` exists, and why it has rotted three times.** The GUI keeps
+its own copy of the last `Snapshot`, written field by field. Add a field to `Snapshot`, forget
+the copy, and the GUI silently reads a default. `snapshotcopy_test.cpp` memcmps a filled
+struct through the copy to catch exactly that, and it is the reason the test sets every field
+to a distinct value rather than a zero.
 
-| Build | `.uapp` | GUI code (text) | GUI RAM (bss) |
-|---|---|---|---|
-| ScrollMenu (TouchGFX) | 295 KB | 275 KB | 88 KB |
-| ScrollMenuLVGL | 188 KB | 179 KB | 139 KB |
+Message ids: requests to the service are `0x01`–`0x0E`, pushes back are `0x10`–`0x16`, and
+they must be unique. `CLEAR_SAVED` once shared `0x0B` with `SET_MIGRATION`; the collision sat
+undetected until a wearer's saved set looked wrong.
 
-## ScrollMenu app creation process
+## The layers
 
-The steps below create the TouchGFX GUI. For the LVGL GUI, copy HelloWorld's `LVGL-GUI` and `HelloWorldLVGL-CMake`, rename them, change `APP_NAME` and `APP_ID`, add the three fonts to `assets/assets.json` and regenerate, and write `MainScreen.cpp` as shown above.
+`Libs/` is the portable core: no LVGL, no SDK GUI, no screen. It builds and runs on the host,
+which is what makes 657 assertions of it testable in about a second.
 
-1. **Copy HelloWorld tutorial**
-2. **Change naming**: Rename project directory, cmake directory and name of the project in CMakeLists.txt; Also change APP_ID to something else. Step 2 in [Creating New Apps](https://www.developers.unawatch.com/latest/sdk-setup.html#creating-new-apps) gives commmands for generating your own APP ID programatically from the name. 
-3. **Commit initial changes**: it's a good practice to use version control system like git
-4. ***Add text keys using TouchGFX Designer**:
-    - In TouchGFX Designer, go to the **Texts** tab
-    - Click **+ Add Text** to create new text entries
-    - Add three text entries with the following properties:
-      - **Text Id**: "Counter", **Alignment**: Center, **Typography**: Poppins_Medium_25, **Translation (GB)**: "Counter"
-      - **Text Id**: "Increase", **Alignment**: Center, **Typography**: Poppins_Medium_25, **Translation (GB)**: "Increase"
-      - **Text Id**: "Decrease", **Alignment**: Center, **Typography**: Poppins_Medium_25, **Translation (GB)**: "Decrease"
-    - These will generate the text keys T_COUNTER, T_INCREASE, T_DECREASE used in the code
-5. ***Edit TouchGFX**: 
-   - Rename `*.touchgfx` to `MY_APP.touchgfx`
-   - Rename `ScrollMenu.touchgfx:163` `"Name": "MY_APP"`
-   - Open the main screen in the designer
-   - From the widget palette, locate and drag a **Menu** widget onto the main screen canvas
-   - Name the menu widget `menu1` in the properties panel
-   - Configure the menu properties:
-     - Set the number of items to 3
-     - Customize the appearance of selected and unselected items (fonts, colors, etc.)
-     - Set initial text for each item using the text keys (T_COUNTER, T_INCREASE, T_DECREASE)
-   - Position and size the menu widget appropriately on the screen (typically centered)
-   - Click **Generate code**
-6. **Edit MainView.hpp**:
-    - Add member variables for state tracking:
-      ```cpp
-      class MainView : public MainViewBase
-      {
-          uint8_t lastKeyPressed = {'\0'};
-          int counter = 0;
-      public:
-          MainView();
-          virtual ~MainView() {}
-          virtual void setupScreen();
-          virtual void tearDownScreen();
+| File | What it owns |
+|---|---|
+| `Service.cpp` | the loop: message in, work, message out; the filters and the list mode |
+| `SnapshotBuilder.cpp` | the one place that turns data into messages: `Snapshot`, `ListPage`, `Detail` |
+| `Schedule.cpp` / `ScheduleStore.cpp` | the programme, and reading it back off the baked blob |
+| `UiSettings.cpp` / `UiSettingsStore.cpp` | the wearer's state: both saved sets, mascots, list mode, filters |
+| `SavedTitle.cpp` / `SavedMigration.cpp` | the title key, and the *offered* migration to guids |
+| `Guid.cpp` | the identity: 16 bytes, parsed and formatted |
+| `TitleSplit.cpp` | headline + lower line, by rules, not a model |
+| `NowNext.cpp` / `RelativeTime.cpp` | "on now", and "in 14 days" |
 
-      protected:
-          virtual void handleKeyEvent(uint8_t key) override;
-      };
-      ```
-7. **Edit MainView.cpp**:
-   - In `setupScreen()`, configure the menu items:
-      ```cpp
-      void MainView::setupScreen()
-      {
-          MainViewBase::setupScreen();
+`Apps/LVGL-GUI/gui/` is the shell: `screens/` (one file per screen, all `Screen` subclasses
+driven by `ScreenManager`), `model/` (the GUI's copy of the state, and the sends),
+`Palette.hpp` (the 40C3 colours quantised to ABGR2222), `TextFit.hpp` (measure, then choose a
+face instead of truncating).
 
-          menu1.setNumberOfItems(3);
-          menu1.getNotSelectedItem(0)->config(T_COUNTER);
-          menu1.getNotSelectedItem(1)->config(T_INCREASE);
-          menu1.getNotSelectedItem(2)->config(T_DECREASE);
-          menu1.getSelectedItem(0)->config(T_COUNTER);
-          menu1.getSelectedItem(1)->config(T_INCREASE);
-          menu1.getSelectedItem(2)->config(T_DECREASE);
-          menu1.invalidate();
+`Apps/FahrplanLVGL-CMake/` is the arm build: the same sources, the platform's toolchain, the
+`.uapp` packaging.
 
-          buttons.setL1(ButtonsSet::NONE);
-          buttons.setL2(ButtonsSet::NONE);
-          buttons.setR1(ButtonsSet::NONE);
-          buttons.setR2(ButtonsSet::AMBER);
-      }
-      ``` 
-   - Implement `handleKeyEvent` for menu navigation and actions:
-      ```cpp
-      void MainView::handleKeyEvent(uint8_t key)
-      {
-          if (key == Gui::Config::Button::L1) {
-              menu1.selectPrev();
-          }
+## The programme is compiled in
 
-          if (key == Gui::Config::Button::L2) {
-              menu1.selectNext();
-          }
+`scripts/bake-schedule.py` fetches and compacts the feed, `scripts/embed-schedule.py` writes
+it as C into `ScheduleData.c`, and `ScheduleStore` reads that blob at startup. There is no
+file to install and no network at run time; a programme update is an app update. The source
+endpoints are `../DATA-SOURCE.md`; why the trade is worth making is `../README.md`.
 
-          if (key == Gui::Config::Button::R1) {
-              int selected = menu1.getSelectedItem();
-              auto* counter_nosel_item = menu1.getNotSelectedItem(0);
-              auto* counter_sel_item = menu1.getSelectedItem(0);
+## The wearer's state
 
-              touchgfx::Unicode::UnicodeChar buffer[32];
-              switch (selected) {
-              case 0:
-                  // Reset counter
-                  counter = 0;
-                  touchgfx::Unicode::snprintf(buffer, 32, "Counter: %d", counter);
-                  counter_nosel_item->config(buffer);
-                  counter_sel_item->config(buffer);
-                  break;
-              case 1:
-                  counter++;
-                  touchgfx::Unicode::snprintf(buffer, 32, "Counter: %d", counter);
-                  counter_nosel_item->config(buffer);
-                  counter_sel_item->config(buffer);
-                  // Increment counter
-                  break;
-              case 2:
-                  // Decrement counter
-                  counter--;
-                  touchgfx::Unicode::snprintf(buffer, 32, "Counter: %d", counter);
-                  counter_nosel_item->config(buffer);
-                  counter_sel_item->config(buffer);
-                  break;
-              }
-              menu1.invalidate();
-              counter_nosel_item->invalidate();
-              counter_sel_item->invalidate();
-          }
+`UiSettings` keeps **two** saved sets, because not every source has an identity to give: a
+talk with a guid is saved by guid, one without by its normalised title. `isSavedTalk` is the
+only place that choice is made, so a list row, the detail badge and the saved list cannot
+disagree about what is saved. `SAVED-TALKS.md` is the full design.
 
-          if (key == Gui::Config::Button::R2) {
-              presenter->exit();
-          }
-      }
-      ```
-8. **Compile code** using [SDK setup](../../sdk-setup.md) instructions.
+The filters (room, track, day) and the list mode (all / saved) live in the same file, so they
+survive a restart, and saved **composes** with the filters rather than ignoring them: saved
+answers which talks, the filters answer which part of the programme.
 
-## Understanding Menu Navigation
+## The screens
 
-The ScrollMenu app demonstrates how to handle hardware button events for menu navigation. Key concepts include:
+`screens/` holds nine: Home, List, Detail, Speakers, Filter, Settings, About, Migration,
+Boot — plus the `Screen` base and the `ScreenManager`. Each prints its own button hints, and
+the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
+`L1`/`R1`.
 
-### Button Event Processing
-- Button presses are captured in the `handleKeyEvent(uint8_t key)` method (TouchGFX) or the `LV_EVENT_KEY` handler (LVGL)
-- L1 and L2 buttons navigate the menu (select previous/next item)
-- R1 button performs the action associated with the selected menu item
-- R2 button exits the app
+## Tests, in three layers
 
-### Menu State Management
-- The app maintains current menu selection state
-- Menu items display dynamic content (counter value)
-- TouchGFX needs `invalidate()` calls to refresh the display after changes; the LVGL wheel is re-rendered with `refresh()`
+| Layer | Command | What it proves |
+|---|---|---|
+| Portable core | `make` in `Tests/Host/build`, then each `*_test` | data, filters, saved sets, the message copy — 657 assertions |
+| Bridge | `python3 -m unittest discover -s bridge/tests -t bridge` | the parsers, against real-feed fixtures |
+| Simulator | `python3 tools/walkthrough.py --depth 2` | every button at every depth, and that each press changes the screen |
 
-## Common Patterns and Best Practices
+`render/release-check.sh` runs the first two plus the arm build and the packaging. The
+walkthrough is separate because it is slower and needs the simulator image.
 
-### Button Handling
-- Map button IDs to meaningful actions consistently
-- Use state variables to track multi-press sequences
-- In TouchGFX, always call `invalidate()` after visual changes
+## Adding a screen
 
-### UI Updates
-- Keep event handlers lightweight to maintain responsiveness
-- Use appropriate widgets for different content types
-- Consider user feedback for button presses (visual/audio)
+1. `screens/YourScreen.{hpp,cpp}`, a `Screen` subclass with `onKey` and `onShow`.
+2. Register it in `ScreenManager`.
+3. If it needs data the GUI does not hold, a request message in `Messages.hpp` and an answer
+   from `Service.cpp`. If the GUI can already answer it, read the model instead.
 
-### Code Organization
-- Separate UI logic from business logic
-- Use clear naming for button actions and screen states
-- Document button mappings in comments
+## What is deliberately not here
 
-### Performance Considerations
-- Minimize work in event handlers
-- Batch UI updates when possible
-- Avoid blocking operations that could delay response
-
-## Key Code Insights for New Developers
-
-### MainView.cpp / MainScreen.cpp Structure
-- `handleKeyEvent()` / `onKey()` is the central point for user input
-- Menu navigation uses `menu1.selectPrev()` / `menu1.selectNext()` or `mMenu->prev()` / `mMenu->next()`
-- Menu actions update the counter and refresh the display
-
-### Menu Configuration
-- TouchGFX: the menu is configured in `setupScreen()` with item texts and count; items are configured with `config()`
-- LVGL: the menu is built in the screen's constructor from an item table and a `Fonts` struct
-
-### State Tracking
-- Use member variables like `counter` to maintain app state
-- Update menu item text dynamically based on state changes
-
-## Next Steps
-
-1. **Run the ScrollMenu app** - Build and test the menu navigation
-2. **Modify menu items** - Experiment with different menu actions
-3. **Add new menu items** - Extend the app with additional menu options
-4. **Explore the widgets** - Add text, images, or other elements; in LVGL try the `Tip` and `Toggle` item styles
-5. **Study advanced examples** - Look at apps with more complex navigation
-
-## Troubleshooting
-
-### Build Issues
-- Ensure TouchGFX Designer is properly installed
-- Check that all project files are generated correctly
-- For the LVGL build, check that `ThirdParty/lvgl` is populated
-- Verify CMake configuration matches your environment
-
-### Runtime Issues
-- Confirm button mappings in the simulator match hardware
-- Check log output for event handling errors
-- Test on actual hardware for button responsiveness
-
-### Common Mistakes
-- Forgetting to call `invalidate()` after UI changes (TouchGFX)
-- Incorrect button ID constants
-- Not handling all button states appropriately
-
-The ScrollMenu app provides a solid foundation for understanding menu navigation on the UNA platform. Mastering these patterns will enable you to create engaging, responsive applications.
+No logging framework beyond the SDK's, no JSON at run time, no dynamic allocation in the
+message path, no touch, no network, and no settings for anything the wearer cannot change.
+Each of those was considered and left out, not forgotten.
