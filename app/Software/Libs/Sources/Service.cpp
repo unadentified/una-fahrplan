@@ -570,6 +570,13 @@ void Service::pushDetailAt(uint16_t talkIdx)
     if (!found) {
         LOG_INFO("detail request for a talk that is not in the schedule (%u)\n",
                  static_cast<unsigned>(talkIdx));
+    } else {
+        // The speakers, exactly as pushDetail fills them. Without this the two paths
+        // disagreed: a talk opened from the list carried its title and no names, so the
+        // credit screen said "No speakers listed" for a talk that has them, until
+        // something re-requested the detail by index. `talkIdx` is the SCHEDULE index
+        // here, which is what speakersFor is keyed by - no resolveTalkIndex needed.
+        mStore.speakersFor(talkIdx, msg->speakers, sizeof msg->speakers);
     }
 
     mKernel.comm.sendMessage(msg);
