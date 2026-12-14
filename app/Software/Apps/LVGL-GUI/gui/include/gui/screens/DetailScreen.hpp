@@ -56,7 +56,7 @@ private:
     /// "13:36" from minutes since local midnight; empty when the bridge sent none.
     static void formatWhen(char* out, std::size_t n, uint16_t whenMin);
 
-    /// Whether the talk on screen is in the wearer's day, read from the service's last
+    /// Whether the talk on screen is in the user's day, read from the service's last
     /// answer rather than from the button press.
     bool saved() const;
 
@@ -85,7 +85,7 @@ private:
     /// This screen has no free band - the title reaches y=178, the room row sits there, the
     /// track word at 194 and the circle closes by ~220 - so a permanent hint would cost the
     /// track word or a title line. Saving is already signalled by the SAVED pill, so only the
-    /// invisible act is named, and only while the wearer is arriving rather than reading.
+    /// invisible act is named, and only while the user is arriving rather than reading.
     lv_obj_t*   mHintLabel = nullptr;
     lv_timer_t* mHintTimer = nullptr;
     static void hintTimerCb(lv_timer_t* t);
@@ -105,7 +105,7 @@ private:
     SDK::LVGL::Buttons* mButtons = nullptr;
 
     /// The filtered index this screen asked about, so an answer to a different question
-    /// (the wearer backed out and opened another row) can be ignored.
+    /// (the user backed out and opened another row) can be ignored.
     uint16_t mRequested = 0;
 
     /// WHICH talk this screen is showing, by its index in the schedule - the numbering

@@ -15,7 +15,7 @@
 // does not break a match: case, diacritics, punctuation and runs of whitespace all
 // collapse. It is FUZZY - two different talks can share a title, or one talk's title can
 // be reworded between revisions - which is exactly why the guide back to real guids is
-// OFFERED to the wearer rather than applied silently (see SavedMigration).
+// OFFERED to the user rather than applied silently (see SavedMigration).
 //
 // Deliberately pure and SDK-free: this is the arithmetic that decides whether two titles
 // are "the same talk", and it is exhaustively host-testable.

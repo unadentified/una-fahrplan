@@ -2,7 +2,7 @@
 
 Two processes and a fixed set of messages between them. The service owns the data; the GUI
 owns the pixels; neither can reach into the other. This note is the map. The *why* of the
-app's behaviour lives in `../README.md` (the programme), `SAVED-TALKS.md` (the wearer's
+app's behaviour lives in `../README.md` (the programme), `SAVED-TALKS.md` (the user's
 state) and `../DEVICE.md` (the screen it has to fit on).
 
 ## The two processes
@@ -20,15 +20,14 @@ processes, and they exchange `SDK::MessageBase` structs through `DualAppComm`. E
 a fixed-width integer or a fixed array, because the transport copies bytes, not objects — no
 pointers, no `std::string`, no `std::vector` in a message.
 
-**That is why `SnapshotCopy.hpp` exists, and why it has rotted three times.** The GUI keeps
-its own copy of the last `Snapshot`, written field by field. Add a field to `Snapshot`, forget
-the copy, and the GUI silently reads a default. `snapshotcopy_test.cpp` memcmps a filled
-struct through the copy to catch exactly that, and it is the reason the test sets every field
-to a distinct value rather than a zero.
+**That is why `SnapshotCopy.hpp` exists.** The GUI keeps its own copy of the last `Snapshot`,
+written field by field. Add a field to `Snapshot`, forget the copy, and the GUI silently reads
+a default. `snapshotcopy_test.cpp` memcmps a filled struct through the copy to catch exactly
+that, and it is the reason the test sets every field to a distinct value rather than a zero.
 
 Message ids: requests to the service are `0x01`–`0x0E`, pushes back are `0x10`–`0x16`, and
-they must be unique. `CLEAR_SAVED` once shared `0x0B` with `SET_MIGRATION`; the collision sat
-undetected until a wearer's saved set looked wrong.
+they must be unique. Two messages that share an id make one press do two things, depending on
+which handler reads it first — so `CLEAR_SAVED` and `SET_MIGRATION` hold different ids.
 
 ## The layers
 
@@ -40,7 +39,7 @@ which is what makes 657 assertions of it testable in about a second.
 | `Service.cpp` | the loop: message in, work, message out; the filters and the list mode |
 | `SnapshotBuilder.cpp` | the one place that turns data into messages: `Snapshot`, `ListPage`, `Detail` |
 | `Schedule.cpp` / `ScheduleStore.cpp` | the programme, and reading it back off the baked blob |
-| `UiSettings.cpp` / `UiSettingsStore.cpp` | the wearer's state: both saved sets, mascots, list mode, filters |
+| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: both saved sets, mascots, list mode, filters |
 | `SavedTitle.cpp` / `SavedMigration.cpp` | the title key, and the *offered* migration to guids |
 | `Guid.cpp` | the identity: 16 bytes, parsed and formatted |
 | `TitleSplit.cpp` | headline + lower line, by rules, not a model |
@@ -61,7 +60,7 @@ it as C into `ScheduleData.c`, and `ScheduleStore` reads that blob at startup. T
 file to install and no network at run time; a programme update is an app update. The source
 endpoints are `../DATA-SOURCE.md`; why the trade is worth making is `../README.md`.
 
-## The wearer's state
+## The user's state
 
 `UiSettings` keeps **two** saved sets, because not every source has an identity to give: a
 talk with a guid is saved by guid, one without by its normalised title. `isSavedTalk` is the
@@ -100,5 +99,5 @@ walkthrough is separate because it is slower and needs the simulator image.
 ## What is deliberately not here
 
 No logging framework beyond the SDK's, no JSON at run time, no dynamic allocation in the
-message path, no touch, no network, and no settings for anything the wearer cannot change.
+message path, no touch, no network, and no settings for anything the user cannot change.
 Each of those was considered and left out, not forgotten.

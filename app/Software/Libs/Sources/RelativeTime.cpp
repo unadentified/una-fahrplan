@@ -12,7 +12,7 @@ namespace
 /// WHY A LADDER AT ALL: the app is opened DAYS before a conference, not minutes before a
 /// talk. The Home screen printed the next talk's start as raw minutes, so a programme
 /// three weeks out read "in 28273 min" - a five-digit number that is unreadable, wider
-/// than the label it sits in, and tells the wearer less than "in 20 days". The app already
+/// than the label it sits in, and tells the user less than "in 20 days". The app already
 /// scaled a talk IN PROGRESS at 100 minutes ("H:MM left"), so the ladder was half there;
 /// only the top rung was missing.
 ///

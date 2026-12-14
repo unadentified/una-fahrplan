@@ -87,7 +87,7 @@ TEST(migration, applying_writes_guids_and_drops_only_the_matched_titles) {
 
 TEST(migration, declining_leaves_the_title_keyed_saves_intact) {
     // "Declining" is simply not calling applyMigration. The saves stay exactly as they
-    // were, so a wearer who says no loses nothing.
+    // were, so a user who says no loses nothing.
     Schedule s;
     parseInto(s, kGuidProgramme);
     UiSettings ui;

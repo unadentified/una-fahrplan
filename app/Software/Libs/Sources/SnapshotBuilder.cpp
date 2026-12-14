@@ -16,7 +16,7 @@ namespace {
 ///
 /// A silent cut is the display lying about what it holds. The detail screen printed
 /// "Wie wir die Demokratie vor dem Algorithm" for a title that continues "...Algorithmus
-/// retten", and "Algorithm" reads as a complete word - so nothing told the wearer that
+/// retten", and "Algorithm" reads as a complete word - so nothing told the user that
 /// text was missing, and the same talk appeared with a different cut on Home, in the list
 /// and here. Home already marked it (its label uses the dot mode); the messages carried a
 /// bare cut to everything else.
@@ -60,7 +60,7 @@ int toTrackIndex(uint8_t trackFilter) {
 // The day filter is a property of the VIEW rather than of a call: every builder in this file
 // filters the same programme under the same three axes, and threading a fourth parameter
 // through eight signatures would touch every test for no gain. One variable, one setter, and
-// the service changes it when the wearer picks a day.
+// the service changes it when the user picks a day.
 namespace {
 uint8_t gDayFilter = fahrplan::Message::kAllDays;
 }
@@ -83,7 +83,7 @@ bool passesFilter(const fahrplan::Talk& t, int room, int track) {
 //
 // The saved mode DOES compose with the filters: saved answers WHICH TALKS, the day and the
 // track answer WHICH PART OF THE PROGRAMME, and a wheel that shows the tracks has to mean
-// them - the wearer said so: "when saved only is selected, i dont see any categories
+// them - the user said so: "when saved only is selected, i dont see any categories
 // anymore". For one release it did not compose, because composing silently emptied the
 // list (a day left on D3 met a saved talk on D2); that is answered by the empty state
 // naming the filter that emptied it, not by ignoring the filter.
@@ -222,7 +222,7 @@ void buildListPage(const Schedule& s,
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
         // Counted BEFORE the filter. The empty state has to be able to say "3 saved, none
-        // here" instead of "nothing saved", which is what made the wearer answer "but i
+        // here" instead of "nothing saved", which is what made the user answer "but i
         // have saved talks".
         if (ui.isSavedTalk(t.guid, t.title)) ++savedCount;
         if (!inSequence(t, ui, filter, track, saved)) continue;
@@ -236,7 +236,7 @@ void buildListPage(const Schedule& s,
             it.roomIdx    = static_cast<uint8_t>(t.roomIdx < 0 ? 0 : t.roomIdx);
             // The saved mark travels with every row, in both modes: it costs nothing (the
             // byte was already there for per-talk flags) and it lets the whole-programme
-            // list show WHICH of the talks in front of the wearer are already in their
+            // list show WHICH of the talks in front of the user are already in their
             // day, without a second round trip per row. A talk is marked by its guid when
             // it has one, else by its normalised title.
             it.flags      = ui.isSavedTalk(t.guid, t.title)
@@ -346,7 +346,7 @@ bool buildDetailAt(const Schedule& s,
     using namespace fahrplan::Message;
 
     // The talk's place in the list, which may be nowhere: unsaving a talk while the list
-    // walks only saved talks takes it out of the sequence the wearer is looking at, and
+    // walks only saved talks takes it out of the sequence the user is looking at, and
     // saying so (kNotInSequence) is better than naming a position that now holds a
     // different talk.
     const int place = filteredIndexOf(s, ui, roomFilter, trackFilter, mode,

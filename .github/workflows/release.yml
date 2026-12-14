@@ -46,8 +46,7 @@ jobs:
 
       - name: Clone the SDK
         # The host tests are not self-contained: the harness pulls FakeFileSystem.hpp (and
-        # the other test support) from $UNA_SDK/Tests/Host/support. Caught by this job on
-        # its first run rather than by a person wondering why CI is red.
+        # the other test support) from $UNA_SDK/Tests/Host/support.
         run: |
           git clone --depth 1 --branch "$UNA_SDK_REF" \
             https://github.com/UNAWatch/una-sdk.git "$RUNNER_TEMP/una-sdk"
@@ -92,9 +91,7 @@ jobs:
         # This is the first thing the job does that needs a package, and it needs it
         # before anything else: the SDK clone below is a SHELL clone, and this container
         # ships no git (actions/checkout is a JS action, so it does not put git on PATH
-        # for shell steps). The job's first real run - a workflow_dispatch on `main` -
-        # failed right here with `git: not found` (exit 127). It never showed up before
-        # because `build` is skipped on pull_request, and no tag had been pushed.
+        # for shell steps). Without this step the job fails here with `git: not found`.
         run: |
           apt-get -o Acquire::By-Hash=yes update
           apt-get install -y --no-install-recommends git
@@ -103,8 +100,8 @@ jobs:
         # `--depth 1` alone leaves ThirdParty/lvgl empty, and an LVGL app cannot even
         # configure without it: una-app.cmake looks for a source file literally named
         # LVGL-SUBMODULE-NOT-CHECKED-OUT--run--git-submodule-update--init-ThirdParty-lvgl.c
-        # and the generate step dies "No SOURCES given to target". Caught by this job on
-        # its second real run. Docs/sdk-setup.md: `git submodule update --init ThirdParty/lvgl`.
+        # and the generate step dies "No SOURCES given to target".
+        # Docs/sdk-setup.md: `git submodule update --init ThirdParty/lvgl`.
         run: |
           git clone --depth 1 --branch "$UNA_SDK_REF" \
             https://github.com/UNAWatch/una-sdk.git "$RUNNER_TEMP/una-sdk"
@@ -196,9 +193,8 @@ jobs:
         run: ./scripts/package-app.sh app/OutputLVGL dist
 
       - name: Show what was produced
-        # `unzip` is absent from this container (exit 127 on the job's third real run,
-        # with the zip already built). The packager zips with Python for the same reason;
-        # list the archive the same way rather than depending on another binary.
+        # `unzip` is absent from this container. The packager zips with Python for the same
+        # reason; list the archive the same way rather than depending on another binary.
         run: |
           ls -la dist/
           python3 -m zipfile -l dist/*.zip
@@ -220,8 +216,7 @@ jobs:
         with:
           # `gh release create --generate-notes` reads the commit history and the tags to
           # write the notes. A job that only downloads an artifact has no repository, and
-          # the command fails with "not a git repository" - which is how this job ran red
-          # on the first tag it was ever given.
+          # the command fails with "not a git repository".
           fetch-depth: 0
       # v5 and v6 both still declare node20, so this one warning cannot be fixed from here:
       # the runner forces it onto node24 anyway and the step works. Revisit when a

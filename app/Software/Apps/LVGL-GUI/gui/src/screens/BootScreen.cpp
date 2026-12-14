@@ -76,7 +76,7 @@ void BootScreen::build()
                          LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
     // Hidden from the start, not merely "not drawn yet": with the preference OFF the
-    // wearer must not see a single frame of artwork, and the window between this
+    // user must not see a single frame of artwork, and the window between this
     // screen appearing and the service answering is exactly when they would.
     Draw::setHidden(mMascot, true);
     Draw::setHidden(mWordmark, true);
@@ -165,7 +165,7 @@ void BootScreen::goHome()
 void BootScreen::onKey(uint8_t code)
 {
     // Clicks only: a press and its release also arrive here, and acting on those
-    // would skip the splash twice. Any of the four leaves - a wearer pressing
+    // would skip the splash twice. Any of the four leaves - a user pressing
     // anything at the splash is asking to get on with it.
     switch (code) {
         case Btn::L1:

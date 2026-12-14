@@ -38,7 +38,7 @@ private:
     void preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now);
 
     /// Ask the kernel to light the panel. 30 s, re-armed on GUI start and on every state
-    /// request: `timeout = 0` would mean "never dim", which is a battery drain the wearer
+    /// request: `timeout = 0` would mean "never dim", which is a battery drain the user
     /// cannot attribute to anything.
     void keepBacklightLit();
     void onStopGUI();
@@ -65,7 +65,7 @@ private:
     /// One talk in full, by its index in the SCHEDULE. Answers a save, which has just
     /// changed the saved set - and so may have moved the talk's place in the list, or
     /// taken it out of the list altogether. Sending back a description addressed by the
-    /// listing the wearer was looking at would name whatever slide into that position.
+    /// listing the user was looking at would name whatever slide into that position.
     void pushDetailAt(uint16_t talkIdx);
 
     // Pushes every page of the track table.
@@ -79,7 +79,7 @@ private:
 
     /// Offers the migration of title-keyed saves to guids, if a guid-bearing programme has
     /// arrived while such saves exist. Sends present=0 when there is nothing to offer (or
-    /// the wearer has already answered this session), which keeps the screen away.
+    /// the user has already answered this session), which keeps the screen away.
     void pushMigrationOffer();
 
     /// Reads the app's own preferences. Called when the GUI starts, i.e. before the
@@ -103,7 +103,7 @@ private:
     SDK::Timer mTick;
     fahrplan::ScheduleStore mStore;
 
-    // The wearer's own preferences, and the file they live in. The service owns
+    // The user's own preferences, and the file they live in. The service owns
     // both because it is the process that has the file system.
     fahrplan::UiSettingsStore mUiStore;
     fahrplan::UiSettings mUi;
@@ -137,7 +137,7 @@ private:
     bool mGUIStarted;
     uint8_t mRoomFilter;
     uint8_t mTrackFilter;
-    /// Which set the list walks: the programme, or the wearer's own saved talks. The
+    /// Which set the list walks: the programme, or the user's own saved talks. The
     /// service's, like the filters, because it is what pages the list - one copy, one
     /// place to be wrong.
     uint8_t mListMode;
@@ -148,8 +148,8 @@ private:
     uint8_t mLastDayCountPushed = 0xFF;                      ///< day count the last Status carried
     bool mStatusPushed;
 
-    // The migration offer, once the wearer has answered it this session. Session-only:
-    // a decline is not written to the file, so the wearer is asked again next launch
+    // The migration offer, once the user has answered it this session. Session-only:
+    // a decline is not written to the file, so the user is asked again next launch
     // (they may have changed their mind) but is not re-asked the moment they say no.
     bool mMigrationAnswered;
 };

@@ -67,29 +67,29 @@ constexpr uint8_t kNextDay = 254;
 // --- The list's view mode: which SET of talks the list walks ---
 //
 // Not a filter. The room and track filters narrow the programme; the mode chooses
-// between the programme and the wearer's own selection from it. Keeping them apart
+// between the programme and the user's own selection from it. Keeping them apart
 // matters, because they compose - the programme can be filtered by track AND the
-// wearer's day can be a separate view - and a single enum trying to be both would have
+// user's day can be a separate view - and a single enum trying to be both would have
 // to decide what "all rooms" means for a saved talk.
 //
 // The mode is the SERVICE's, like the filters: it is what pages the list, and one copy
 // of it is one place to be wrong.
 constexpr uint8_t kListModeAll   = 0;  // the programme, in time order
-constexpr uint8_t kListModeSaved = 1;  // "my day": only the talks the wearer marked
+constexpr uint8_t kListModeSaved = 1;  // "my day": only the talks the user marked
 
 // The Detail's `index` when the talk exists but is not in the sequence the list is
 // currently walking - unsaving a talk while the list is showing only saved talks, which
-// is a thing the wearer can do on purpose. 65535 rather than 0: index 0 is a real talk,
+// is a thing the user can do on purpose. 65535 rather than 0: index 0 is a real talk,
 // and a screen that treated "not there" as "the first one" would show the wrong talk.
 constexpr uint16_t kNotInSequence = 0xFFFF;
 
 // A talk's own flags, wherever one is described (the list row, the detail screen).
 // The saved mark travels with the talk rather than as a separate set of indices: the
-// GUI then needs no copy of the wearer's set and cannot disagree with the service
+// GUI then needs no copy of the user's set and cannot disagree with the service
 // about it, and a saved bit costs nothing - both messages already had a spare byte for
 // per-talk flags.
 enum TalkFlags : uint8_t {
-    ITEM_SAVED = 1 << 0,  // the wearer marked this talk to walk the day with
+    ITEM_SAVED = 1 << 0,  // the user marked this talk to walk the day with
 };
 
 enum SnapshotFlags : uint8_t {
@@ -99,7 +99,7 @@ enum SnapshotFlags : uint8_t {
     FLAG_EMPTY            = 1 << 3,
     FLAG_INPUT_TRUNCATED  = 1 << 4,
     FLAG_STALE            = 1 << 5,  // showing a previous load after a failed one
-    FLAG_MASCOTS_OFF      = 1 << 6,  // the wearer turned the boot-screen mascots off
+    FLAG_MASCOTS_OFF      = 1 << 6,  // the user turned the boot-screen mascots off
 };
 
 // How many titles a list page carries. Fixed by the pool ceiling, not by preference.
@@ -132,7 +132,7 @@ enum SnapshotFlags : uint8_t {
 // the simulator"). Raising the cap on simulator evidence alone would be shipping an
 // unverified claim on a device nobody here can test, so it stays at 216 until someone can
 // check it on hardware. The 312 below is the 64-bit figure for 5 items.
-// 2 rows, not 3 - and the rows are the reason. The wearer looked at a row that said "The big
+// 2 rows, not 3 - and the rows are the reason. The user looked at a row that said "The big
 // lobby hack? EU Digital Omnib..." with nothing else on it and asked why the title is not
 // shown whole when the space is free. The arithmetic that decides: an item costs
 // (8 + title + 2) rounded to 4 and the page header is ~44, so at 216 bytes
@@ -152,7 +152,7 @@ constexpr uint8_t kRoomChars     = 12;   // "distribute" fits; the 40C3 stages a
 // page; at 5 it did not, which is why this was once 22. If you raise kListPageItems, this
 // must come down again - the two are one decision, and the static_assert below is what
 // will tell you.
-// 70: the row is the whole page - two of them, not three - and the wearer asked why a row
+// 70: the row is the whole page - two of them, not three - and the user asked why a row
 // that had the screen to itself still said "The big lobby hack? EU Digital Omnib...". The
 // arithmetic: item = (8 + title + 2) rounded to 4, header ~44, so 2 x (10 + 76) + 44 = 216
 // exactly. 70 holds every title in the programme but the one 74-character outlier.
@@ -167,7 +167,7 @@ constexpr uint8_t kItemTitleChars = 70;
 /// its 40 because it carries TWO titles (current and next) and has no room to grow, and
 /// its label marks a cut with dots.
 // 84, not 64: a 40C3 title ran to 75 characters ("... und was man als Betriebsrat dagegen
-// tun kann") and the Detail screen showed it cut at 64 with dots - the truncation the wearer
+// tun kann") and the Detail screen showed it cut at 64 with dots - the truncation the user
 // saw at the bottom was happening HERE, in the message, not in the layout. The pool still
 // has to hold it: the static_assert below is what decides, not this comment.
 constexpr uint8_t kDetailTitleChars = 92;
@@ -213,7 +213,7 @@ struct RequestState : public SDK::MessageBase {
 
 /// "Someone is using the app." Sent on every key press, because scrolling never asks the
 /// service for anything - so a backlight armed only on show died in the middle of reading,
-/// which is exactly what the wearer reported ("turns off pretty quickly still").
+/// which is exactly what the user reported ("turns off pretty quickly still").
 struct UserActive : public SDK::MessageBase {
     UserActive() : SDK::MessageBase(USER_ACTIVE) {}
 };
@@ -274,9 +274,9 @@ struct ClearSaved : public SDK::MessageBase {
 };
 static_assert(sizeof(SetListMode) <= 216, "SetListMode exceeds the message pool");
 
-// GUI -> Service: the wearer's answer to the migration offer. `accept` 1 rewrites the
+// GUI -> Service: the user's answer to the migration offer. `accept` 1 rewrites the
 // matched title-keyed saves as guid-keyed ones and drops their title keys; 0 leaves them
-// exactly as they were. The act is the wearer's own - nothing migrates without this
+// exactly as they were. The act is the user's own - nothing migrates without this
 // message, which is the whole point of OFFERING rather than applying.
 struct SetMigration : public SDK::MessageBase {
     uint8_t accept;
@@ -300,7 +300,7 @@ static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
 // The whole "what is happening" answer, pre-computed. Everything the main screen
 // draws is in here, so drawing never has to consult a clock or the schedule.
 //: Snapshot.flags bit: the "next" shown is the next SAVED talk, not the next talk at all.
-/// The wearer asked for that priority ("Prio auf den nächsten saved wenn wir haben"), and the
+/// The user asked for that priority ("Prio auf den nächsten saved wenn wir haben"), and the
 /// GUI has to say which one it is showing - a title alone would look like a schedule clash.
 constexpr uint8_t kFlagNextSaved = 0x02;
 
@@ -320,13 +320,13 @@ struct Snapshot : public SDK::MessageBase {
     uint8_t runningNow;
     // The DAY of the talk in currentTitle, 1-based, 0 when there is none. Home prints it in
     // front of the countdown; until this existed the screen printed the FILTER's day instead,
-    // so a wearer on Day 3 was told "D3 - in 14 days" about a talk on Day 1.
+    // so a user on Day 3 was told "D3 - in 14 days" about a talk on Day 1.
     uint8_t currentDay;
     // The day of nextTitle. Home shows the next talk while nothing is running, so it needs
     // that talk's day too - the same field for both was the bug that made it say Day 1.
     uint8_t nextDay;
     // How many talks are saved, guid-keyed and title-keyed together. The filter screen
-    // prints it on the "Clear saved" row, and it is the only place the wearer can see the
+    // prints it on the "Clear saved" row, and it is the only place the user can see the
     // size of their own curation without opening the list.
     uint16_t savedCount;
 
@@ -393,7 +393,7 @@ struct ListPage : public SDK::MessageBase {
     uint16_t first;   // index of items[0] within the filtered schedule
     uint16_t total;   // how many talks the filter matches in total
     // How many talks are saved in the WHOLE schedule, filters ignored. The empty state needs
-    // it: "none saved here" on its own reads as "you have saved nothing", and the wearer
+    // it: "none saved here" on its own reads as "you have saved nothing", and the user
     // answered exactly that - "but i have saved talks".
     uint16_t savedTotal;
     uint8_t  roomFilter;
@@ -426,7 +426,7 @@ struct Detail : public SDK::MessageBase {
     uint16_t durMin;
     uint16_t whenMin;
     uint8_t  roomIdx;
-    // Per-talk flags; ITEM_SAVED is set when the talk is in the wearer's day. This is the
+    // Per-talk flags; ITEM_SAVED is set when the talk is in the user's day. This is the
     // single bit about the saved set that RENDERING needs - the screen draws the pill from
     // it. The talk's IDENTITY (its guid) is deliberately NOT here: a save names the talk by
     // identity, and identity belongs on the message that names it (SetSaved), not on the
@@ -470,7 +470,7 @@ static_assert(sizeof(Detail) <= 216, "Detail exceeds the message pool");
 // and nothing on that screen needs the identity. A save, though, is NAMED by the guid (a
 // schedule place is not an identity - a revision moves it), and the screen is where a save
 // happens. So the guid travels here, on a message whose whole job is to name the talk,
-// arriving with the Detail it belongs to. The screen reads it when the wearer saves, so a
+// arriving with the Detail it belongs to. The screen reads it when the user saves, so a
 // stale reply is matched by talkIdx rather than mistaking one talk's guid for another's.
 struct DetailId : public SDK::MessageBase {
     Guid     guid;
@@ -485,7 +485,7 @@ static_assert(sizeof(DetailId) <= 216, "DetailId exceeds the message pool");
 // Service -> GUI: an OFFER to carry title-keyed saves over to real guids, after a
 // guid-bearing programme has arrived while title-keyed saves existed. `present` is 0 when
 // there is nothing to offer (the screen then stays away). `matched`/`unmatched` are what
-// the wearer is shown, so a save that could NOT be matched is reported rather than
+// the user is shown, so a save that could NOT be matched is reported rather than
 // silently lost.
 struct MigrationOffer : public SDK::MessageBase {
     uint32_t rev;

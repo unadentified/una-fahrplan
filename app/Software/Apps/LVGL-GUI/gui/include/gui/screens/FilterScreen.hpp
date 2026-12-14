@@ -5,12 +5,12 @@
  *
  * A wheel, for the same reason the talk list is one: WheelMenu already knows the round
  * panel's geometry, draws the bezel indicator and animates a slide, and hand-rolling
- * that would mean re-deriving its layout on the screen where the wearer is choosing.
+ * that would mean re-deriving its layout on the screen where the user is choosing.
  *
  * Row 0 cycles the DAY filter; row 1 is "All tracks"; rows 2..N are the schedule's
  * tracks in the order the service sent them. The ACTIVE filter is marked in its text.
  * That matters: the wheel's own
- * highlight shows the CURSOR - which row the wearer is standing on - which is a
+ * highlight shows the CURSOR - which row the user is standing on - which is a
  * different thing from what the schedule is currently filtered by, and with only one
  * highlight the two would be indistinguishable.
  *
@@ -76,7 +76,7 @@ private:
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxRows] {};
     /// True between the first and the second SELECT on the clear row. Any other key, and
-    /// leaving the screen, disarms it: a destructive act must not survive the wearer
+    /// leaving the screen, disarms it: a destructive act must not survive the user
     /// walking away from it.
     bool mClearArmed = false;
     /// The wheel keeps the tip POINTER in its item table and reads it again on refresh,

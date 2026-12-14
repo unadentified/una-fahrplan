@@ -42,7 +42,7 @@ bool UiSettingsStore::save(IFileSystem& fs, const UiSettings& in) {
     }
 
     // The schedule's directory usually exists already - the bridge created it when
-    // it pushed - but a wearer who toggles the setting before the first sync must
+    // it pushed - but a user who toggles the setting before the first sync must
     // not be the one who finds out that it does not.
     fs.mkdir(kUiSettingsDir);
 

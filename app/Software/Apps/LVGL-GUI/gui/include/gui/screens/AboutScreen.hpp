@@ -4,7 +4,7 @@
  * @brief   What this app is, which build it is, and whose data it shows.
  *
  * Reached from Settings (L2). A watch app has no store page behind it and no
- * "help" somewhere else to look: this one screen is where a wearer finds out
+ * "help" somewhere else to look: this one screen is where a user finds out
  * what they are wearing, which build it is (the single fact worth quoting in a
  * bug report), and whom the schedule and the artwork come from.
  *

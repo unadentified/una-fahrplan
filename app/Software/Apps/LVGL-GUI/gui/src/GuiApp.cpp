@@ -7,7 +7,7 @@
  * the display are up. It owns the model for the life of the process; screens after
  * the first are created and destroyed on demand by the ScreenManager.
  *
- * The first screen is Boot, not Home: it is the one that knows whether the wearer
+ * The first screen is Boot, not Home: it is the one that knows whether the user
  * wants the 40C3 Citizens at app start, and it hands over to Home either way - see
  * BootScreen.
  ******************************************************************************

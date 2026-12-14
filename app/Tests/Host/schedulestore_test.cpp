@@ -104,7 +104,7 @@ TEST(store, garbage_is_rejected) {
 }
 
 TEST(store, a_bad_programme_does_not_destroy_a_good_one_already_loaded) {
-    // A corrupt programme must not cost the wearer the one already on screen.
+    // A corrupt programme must not cost the user the one already on screen.
     ScheduleStore store;
     store.loadFrom(kGood, len(kGood));
     EXPECT_EQ(store.schedule().talkCount(), 2);

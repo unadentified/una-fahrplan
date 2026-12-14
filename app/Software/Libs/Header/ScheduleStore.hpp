@@ -10,7 +10,7 @@
 // The consequence, stated plainly because it shapes releases: a programme update is an APP
 // UPDATE. Nothing about the app delivers a newer schedule at runtime, so the CI job that
 // re-bakes the feed and republishes is the update mechanism - see
-// .github/workflows/release.yml. The wearer's own state (saved talks, preferences) is kept
+// .github/workflows/release.yml. The user's own state (saved talks, preferences) is kept
 // separately in UiSettingsStore, so it survives that update.
 //
 // Still separated from Schedule (which is pure) so parsing stays host-testable without an
@@ -56,7 +56,7 @@ public:
     // SCANNED, NOT STORED. A 40-character name string on each of 400 talks is 16 KB of RAM
     // on a device whose entire parsed programme is 42 KB - kept so that one talk at a time
     // can show who is speaking. The text is already in flash, so this reads it when it is
-    // wanted: the cost is one pass over an ~19 KB array when the wearer opens a talk, and
+    // wanted: the cost is one pass over an ~19 KB array when the user opens a talk, and
     // the RAM cost is nothing.
     bool speakersFor(int idx, char* out, std::size_t cap);
 

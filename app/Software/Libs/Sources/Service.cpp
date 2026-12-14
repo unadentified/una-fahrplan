@@ -36,7 +36,7 @@ constexpr uint32_t kWaitMs = 250;   // getMessage timeout: also the loop's heart
 constexpr uint32_t kStatusRev = 1;
 
 /// The schedule index of the talk with @p guid, or -1 when the programme has none. The
-/// set the wearer saves is keyed by identity, and a saved guid can outlive its talk (a
+/// set the user saves is keyed by identity, and a saved guid can outlive its talk (a
 /// revision drops one); the caller keeps the mark either way and pushes nothing here when
 /// there is no row to answer about.
 int talkIndexForGuid(const fahrplan::Schedule& s, const fahrplan::Guid& guid)
@@ -231,7 +231,7 @@ void Service::run()
                         LOG_WARNING("could not save the preferences\n");
                     }
                     // A save names a guid; the schedule is where a guid becomes a row. If
-                    // the guid is not in the programme the wearer saved a talk that has
+                    // the guid is not in the programme the user saved a talk that has
                     // since been dropped - there is no screen to answer, so nothing is
                     // pushed, but the mark is kept for if the talk returns.
                     const int talkIdx = talkIndexForGuid(mStore.schedule(), saved->guid);
@@ -246,7 +246,7 @@ void Service::run()
                 }
 
                 case fahrplan::Message::CLEAR_SAVED: {
-                    // The wearer asked twice on the filter screen; this is the second ask
+                    // The user asked twice on the filter screen; this is the second ask
                     // arriving. Nothing is pushed per talk: the whole set goes, and the
                     // snapshot's savedCount is what every screen redraws from.
                     const int before = mUi.savedCount() + mUi.savedTitleCount();
@@ -260,7 +260,7 @@ void Service::run()
                 }
 
                 case fahrplan::Message::SET_MIGRATION: {
-                    // The wearer's answer to the offer. Only acceptance rewrites anything;
+                    // The user's answer to the offer. Only acceptance rewrites anything;
                     // declining leaves the title-keyed saves exactly as they were.
                     const bool accept =
                         static_cast<fahrplan::Message::SetMigration*>(msg)->accept != 0;
@@ -412,7 +412,7 @@ void Service::load(const char* why)
 
 void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
 {
-    // With saved talks in hand, "next" means the next one the wearer cares about. Chosen by
+    // With saved talks in hand, "next" means the next one the user cares about. Chosen by
     // the EARLIEST start among saved talks still ahead - not by list order, which is the
     // whole programme's order and would jump to the first saved talk of the week.
     if (mUi.savedCount() <= 0) {
@@ -428,7 +428,7 @@ void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
             continue;
         }
         // A saved talk is a favourite, not an exemption from the filters. Without these three
-        // lines the earliest saved talk won every time, so a wearer who picked Day 3 was shown
+        // lines the earliest saved talk won every time, so a user who picked Day 3 was shown
         // their Day 1 favourite and told "D1" - the report that Home ignores the day.
         if (dayNow != fahrplan::Message::kAllDays && t.day != dayNow) {
             continue;
@@ -580,7 +580,7 @@ void Service::pushDetailAt(uint16_t talkIdx)
     }
 
     // The reply says where the talk now sits (`index`), which may be nowhere - unsaving
-    // the talk the wearer is looking at, while the list walks only saved talks, is a
+    // the talk the user is looking at, while the list walks only saved talks, is a
     // thing they can do on purpose. See kNotInSequence.
     const bool found = buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
                                      talkIdx, mRev, *msg);
@@ -686,9 +686,9 @@ void Service::pushStatus()
 void Service::pushMigrationOffer()
 {
     // An OFFER, computed fresh: a guid-bearing programme has arrived and title-keyed saves
-    // exist. mMigrationAnswered is the session latch, set once the wearer accepts or
+    // exist. mMigrationAnswered is the session latch, set once the user accepts or
     // declines, so a decline is not re-asked on every tick. Nothing is migrated here - the
-    // message only describes what WOULD happen, and the counts are what the wearer is shown
+    // message only describes what WOULD happen, and the counts are what the user is shown
     // ("2 carried over, 1 could not be matched").
     fahrplan::MigrationOffer offer;
     if (!mMigrationAnswered) {

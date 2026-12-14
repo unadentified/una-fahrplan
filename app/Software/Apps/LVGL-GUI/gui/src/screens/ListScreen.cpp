@@ -229,14 +229,14 @@ void ListScreen::ensureMenu()
     // weiss", i.e. the panel renders that level LIGHT while the title stays pale. The
     // simulator cannot see this: it maps the level to #555555, the panel does not.
     //
-    // So the selected row is drawn in the colours the wearer already called comfortable -
+    // So the selected row is drawn in the colours the user already called comfortable -
     // the same white-on-background as every other row - and the selection is carried by
     // the wheel's own centre slot instead of by a fill.
     mMenu->setBackground(Palette::kDark);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
     // NO LEFT RAIL. It counts rows WITHIN the three-row page, so it jumps back to the bottom
-    // at every page flip while the programme has barely moved - the wearer called this "what
+    // at every page flip while the programme has barely moved - the user called this "what
     // makes the paging most confusing". The wheel's centre slot already says which row is
     // selected, so the rail carried no information the app does not show twice.
     // `setCount(1)` alone only hides the HANDLE; the rail is an arc between two angles, so it
@@ -314,6 +314,14 @@ void ListScreen::onKey(uint8_t code)
                 mModel.requestList(0);
                 break;
             }
+            // Every other empty state is one placeholder row with no talk behind it, and the
+            // wheel cannot tell: mItemCount is 1 for it. Without this the user's SELECT on
+            // "Nothing saved yet" opened a detail that said "Talk not found" (measured in the
+            // simulator: saved mode, nothing saved, filter cleared). "End of list" is the
+            // same row - it names talks that are not on this page - so it is refused too.
+            if (mPlaceholder) {
+                break;
+            }
             if (mMenu && mItemCount > 0) {
                 const uint16_t absolute = static_cast<uint16_t>(mFirst + mMenu->selected());
                 mModel.setSelected(absolute);
@@ -329,11 +337,11 @@ void ListScreen::onKey(uint8_t code)
             break;
 
         case Btn::L1R2:
-            // The chord carries "jump to what is on now" - the one thing a wearer wants
+            // The chord carries "jump to what is on now" - the one thing a user wants
             // mid-conference and is otherwise several scrolls away. It lives here rather
             // than on R1 because R1 is the common action and this is the power one: the
             // Home screen already answers "what is on now", so nothing is lost if a
-            // wearer never finds the chord. The SDK provides it for exactly this.
+            // user never finds the chord. The SDK provides it for exactly this.
             if (mModel.haveSnapshot() && mModel.snapshot().current >= 0) {
                 const uint8_t rf = mModel.snapshot().roomFilter;
                 if (rf == fahrplan::Message::kAllRooms) {
@@ -366,7 +374,7 @@ void ListScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // Both axes have to be tested. This guard originally watched the room filter alone,
     // and the track filter moves the count in exactly the same way - so picking a track
     // left the wheel showing the previous track's talks, and the selected row's tip (see
-    // onListPage) kept naming the track the wearer had just moved away from. It compiled
+    // onListPage) kept naming the track the user had just moved away from. It compiled
     // and the suite passed either way, which is why it took a render to see.
     if (mHavePage && (snap.roomFilter != mModel.listPage().roomFilter ||
                       snap.trackFilter != mModel.listPage().trackFilter)) {
@@ -393,7 +401,7 @@ void ListScreen::onListPage(const ListPage& page)
     // is the ONLY place on this screen a filter can be shown, because the wheel's rows are
     // 66 px with no gap and three of them fill the circle (kWheelY 87, kItemH 66), so a
     // separate indicator would have to cover a row. The tip is already the secondary line
-    // on the row the wearer is looking at, which makes it the honest home for it.
+    // on the row the user is looking at, which makes it the honest home for it.
     // The filter THIS page was built with, taken from the page rather than from the
     // snapshot. The two travel as separate messages and the page can be filled before the
     // snapshot that describes the same change has been handled - which is exactly what
@@ -458,7 +466,7 @@ void ListScreen::onListPage(const ListPage& page)
         mItems[i].text       = mTexts[i];
         // A title that needs the third line gives up the timestamp instead of colliding
         // with it: three 17 px lines plus an 18 px tip is 69 px in a 66 px slot, and the
-        // wearer's request was for the TITLE to be complete. Short titles keep their time.
+        // user's request was for the TITLE to be complete. Short titles keep their time.
         //
         // The header still carries the time for the row being looked at, so this is not the
         // only place it appears - but a list of bare titles cannot be scanned for "what is
@@ -480,32 +488,32 @@ void ListScreen::onListPage(const ListPage& page)
         // attempt, and it read as a duplicate the moment the header existed.
     }
 
+    mPlaceholder = (n == 0);
     if (n == 0) {
         mItems[0].style   = SDK::LVGL::WheelMenu::Item::Style::Simple;
         mItems[0].tip     = nullptr;
         mItems[0].itemTip = nullptr;
         if (savedMode) {
             // An empty day is not a sync fault and not an empty programme: the schedule
-            // loaded and the wearer has not picked anything yet. So it says WHICH of those
+            // loaded and the user has not picked anything yet. So it says WHICH of those
             // it is, and the hint says how to change it - the one moment the app can teach
             // the save without a manual is the moment there is nothing to save yet.
             //
             // Style::Tip, not Simple, and that is a real distinction rather than a detail:
-            // Simple draws the text ALONE, so the hint set below it was never rendered -
-            // an empty view that explained nothing, caught by the render review after the
-            // code read as though it did. Tip is the style that draws a second line, and
-            // it is the same one the rows use for their time, so the hint lands where a
-            // row's time does with no new geometry.
+            // Simple draws the text ALONE, so a hint set below it is never rendered and the
+            // view explains nothing. Tip is the style that draws a second line, and it is
+            // the same one the rows use for their time, so the hint lands where a row's
+            // time does with no new geometry.
             mItems[0].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
             // The filters narrow the saved set too, so an empty saved list may be the
-            // filter's doing rather than an empty curation. Name the filter, or the wearer
+            // filter's doing rather than an empty curation. Name the filter, or the user
             // goes looking for a sync fault - the same mistake the programme list made
             // before "None in <track>" existed.
             const uint8_t day = mModel.activeDay();
             const bool narrowed = (trackName != nullptr) ||
                                   day != fahrplan::Message::kAllDays;
             if (narrowed && mSavedTotal > 0) {
-                // "None saved here" alone read as "you have saved nothing" - the wearer
+                // "None saved here" alone read as "you have saved nothing" - the user
                 // answered "but i have saved talks". So the count comes first and the
                 // filter second, and the tip says how to get out: SELECT clears it.
                 std::snprintf(mTexts[0], sizeof mTexts[0], "%u saved, none here",
@@ -522,14 +530,17 @@ void ListScreen::onListPage(const ListPage& page)
                 }
             } else {
                 std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
-                std::snprintf(mWhens[0], sizeof mWhens[0], "SELECT saves a talk");
+                // Names the button that ACTUALLY saves: SELECT here does nothing, because
+                // the row is a message and not a talk. Saving lives on the detail screen,
+                // where R1 is the toggle.
+                std::snprintf(mWhens[0], sizeof mWhens[0], "R1 saves a talk");
             }
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_regular_16;
             mItems[0].tip        = mWhens[0];
         } else if (mTotal == 0 && trackName != nullptr) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
-            // filter excluded all of it, so "Nothing yet" would send the wearer looking
+            // filter excluded all of it, so "Nothing yet" would send the user looking
             // for a sync fault instead of changing the filter. Name the filter - in the
             // body face, because the 40 px heading face overruns 240 px at this length.
             std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
@@ -548,7 +559,7 @@ void ListScreen::onListPage(const ListPage& page)
     // A page is a new set of items, so the index the wheel was left on means nothing
     // here: land on the item the caller asked for - the first of the page, or the talk
     // that is on now after an R1 jump. (A snapshot arriving mid-page goes through
-    // rebuild() instead, which deliberately keeps the wearer's position.)
+    // rebuild() instead, which deliberately keeps the user's position.)
     if (mWantIndex >= static_cast<int16_t>(mItemCount)) {
         mWantIndex = 0;
     }
@@ -575,10 +586,10 @@ void ListScreen::showHeader()
     }
 
     // "My day" first, because in that view the filters are not in force - the saved talks
-    // are the wearer's own selection, whatever room or track the programme is filtered to.
+    // are the user's own selection, whatever room or track the programme is filtered to.
     // Saving narrows WHICH talks; the filter still narrows which part of the programme, so
     // the header names both: "SAVED · Ethics, Soc D2". "MY DAY" alone claimed the filters
-    // were off, which is exactly what the wearer did not want them to be.
+    // were off, which is exactly what the user did not want them to be.
     const bool savedMode = mModel.listMode() == fahrplan::Message::kListModeSaved;
     const uint8_t day = mModel.activeDay();
 
@@ -609,7 +620,7 @@ void ListScreen::showHeader()
     // can differ for a moment after a pick, and the header has to end up agreeing with
     // what the list is actually showing, whichever message lands last.
     // The TIME OF THE SELECTED TALK rides in the header. The row itself needs its three
-    // lines for the title - the wearer asked for the whole title AND said the time is too
+    // lines for the title - the user asked for the whole title AND said the time is too
     // important to drop - and a 66 px slot with a pinned tip cannot hold both. The header
     // has the room, and it is already describing what the list is showing.
     char head[kTrackW + 24];
