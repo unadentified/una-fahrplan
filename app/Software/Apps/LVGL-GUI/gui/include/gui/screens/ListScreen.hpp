@@ -106,6 +106,7 @@ private:
     uint16_t mItemCount   = 0;  ///< items shown from the current page
     uint16_t mFirst       = 0;  ///< filtered index of the page's first item
     uint16_t mTotal       = 0;  ///< how many talks the room filter matches in total
+    uint16_t mSavedTotal  = 0;  ///< saved talks in the whole schedule, filters ignored
     bool     mHavePage    = false;
 };
 

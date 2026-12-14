@@ -63,6 +63,7 @@ void copyListPage(fahrplan::Message::ListPage& dst, const fahrplan::Message::Lis
     // looked plausible; only a pixel check of the tip line found it.
     dst.mode       = src.mode;
     dst.count      = src.count;
+    dst.savedTotal = src.savedTotal;
     // Item is a plain aggregate - no base class, no atomics - so it can be assigned
     // wholesale. The field-by-field version this replaces silently dropped the display
     // time when that field was added, and the list then rendered "0:00" from an

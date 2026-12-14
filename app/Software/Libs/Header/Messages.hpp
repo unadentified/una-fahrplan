@@ -380,13 +380,17 @@ struct ListPage : public SDK::MessageBase {
     uint32_t rev;
     uint16_t first;   // index of items[0] within the filtered schedule
     uint16_t total;   // how many talks the filter matches in total
+    // How many talks are saved in the WHOLE schedule, filters ignored. The empty state needs
+    // it: "none saved here" on its own reads as "you have saved nothing", and the wearer
+    // answered exactly that - "but i have saved talks".
+    uint16_t savedTotal;
     uint8_t  roomFilter;
     uint8_t  trackFilter;
     uint8_t  mode;    // kListModeAll or kListModeSaved - which sequence this pages over
     uint8_t  count;   // items actually filled
     Item items[kListPageItems];
 
-    ListPage() : SDK::MessageBase(LIST_PAGE), rev(0), first(0), total(0),
+    ListPage() : SDK::MessageBase(LIST_PAGE), rev(0), first(0), total(0), savedTotal(0),
                  roomFilter(kAllRooms), trackFilter(kAllTracks), mode(kListModeAll),
                  count(0) {}
 };

@@ -90,8 +90,8 @@ filter flips the list to the talks you marked, and the caption then says `SAVED 
 Saved composes with the day and the track: the filters answer *which part of the programme*,
 saved answers *which talks*, and together they answer *which of my talks*. The one trap is
 an empty list — a saved talk on D2 under a `Day 3` filter is not shown — so when nothing
-matches, the list says `None saved here` and names the filter under it instead of leaving
-you to guess.
+matches the list says `3 saved, none here` with the filter under it, and `SELECT` clears
+that filter. The count says your talks exist; the filter says why they are not on screen.
 
 ## 6. Settings
 
