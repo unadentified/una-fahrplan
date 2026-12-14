@@ -63,7 +63,9 @@ the glass starts to scroll slowly up and down by itself.
 One wheel, top to bottom: the **saved switch** (`Saved only`, ON or OFF), the **day** —
 `Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the seven tracks, and `Settings` last.
 The switch sits first because it is a mode, not a filter: it decides *which* talks the list
-walks, while everything under it narrows *which part of the programme*.
+walks, while everything under it narrows *which part of the programme*. Switch it on and the
+wheel keeps only the switch and `Settings` — the day and the track narrow nothing in the
+saved set, so they are not offered.
 
 The day sits at the top and cycles in place: `R1` on it walks all → D1 → D2 … → all and
 leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
@@ -87,9 +89,9 @@ filter flips the list to the talks you marked, and the caption then says `SAVED 
 
 Saved does not compose with the day and the track. The filters answer *which part of the
 programme*, saved answers *which talks*; for one release they composed, and a day left on D3
-met a saved talk on D2, and the list came up empty with nothing saying why. So in the saved
-list the day and the track keep their values but narrow nothing — switch `Saved only` off and
-they apply again.
+met a saved talk on D2, and the list came up empty with nothing saying why. So while the
+switch is on, the filter rows are not shown at all — switch it off and your day and track
+come back as you left them.
 
 ## 6. Settings
 
