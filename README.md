@@ -5,7 +5,7 @@ Chaos Communication Congress, Hamburg, 27–30 December 2026.
 
 ## The idea
 
-The congress programme runs to ~140 talks across several stages over four days, and
+The congress programme runs to 204 talks across four days, seven tracks and five rooms, and
 the printed/phone schedule is useless when your hands are busy or your phone is in
 your bag. The watch should answer two questions with one glance and no scrolling:
 
@@ -65,7 +65,7 @@ design.
 - `bridge/fahrplan_bridge/schedule.py` — parses the c3voc/pretalx feed
 - `bridge/fahrplan_bridge/halfnarp.py` — the second source: reads Halfnarp's programme,
   and gives each talk no identity rather than inventing one
-- `scripts/bake-schedule.py` — the bake driver; `--source {auto,fahrplan,halfnarp}`
+- `scripts/bake-schedule.py` — the bake driver; `--source {auto,fahrplan,fahrplan-html,ics,halfnarp}`
 - `scripts/embed-schedule.py` — the wire text, as C
 - `DATA-SOURCE.md` — both sources' endpoints and exact shapes, all verified live
 - `bridge/tests/` — unit tests, including one that parses the **real 38C3 feed**
@@ -122,5 +122,16 @@ JSON format.
 ## Run the tests
 
 ```bash
+# the parsers, against real-feed fixtures
 python3 -m unittest discover -s bridge/tests -t bridge
+
+# the portable core: service, filters, saved sets, the message copy
+cd app/Tests/Host/build && make && for t in *_test; do ./"$t"; done
+
+# every button at every depth, in the simulator (from the repo root)
+python3 tools/walkthrough.py --depth 2 --out render/walk
 ```
+
+The last one is separate from the first two because it needs the simulator container and
+takes minutes. `render/release-check.sh` runs the first two plus the arm build and the
+packaging.
