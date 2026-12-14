@@ -77,16 +77,47 @@ design.
 | Data source, verified against the live host | **done** — `DATA-SOURCE.md` |
 | Schedule parser + tests | **done** — bridge suite green, against real-feed fixtures |
 | Title splitter, headline + lower line | **done** — rules, not a model; `bridge/fahrplan_bridge/titles.py` |
-| Watch app (UNA SDK) | **built** — eight screens; host suite green; the arm build packages a `.uapp` |
+| Watch app (UNA SDK) | **shipped** — nine screens; 657 host assertions; a tag builds the `.uapp` |
 | Programme compiled in, no sideloading | **done** — `scripts/embed-schedule.py`, verified byte-for-byte |
+| Saved talks — identity, filters, clearing | **done** — `app/SAVED-TALKS.md` |
 | Second source: Halfnarp, while the feed is unpublished | **done** — `bridge/fahrplan_bridge/halfnarp.py`, 204 talks for 40C3 (no rooms, correctly) |
 | Re-bake + republish when the feed changes | **the CI job** — see `.github/workflows/release.yml` |
 
-**Known blocker, not an error:** the 40C3 schedule is not published yet — the feed
-for 2026 returned 404 on 2026-12-07, three weeks before the event. The client must
-treat "not yet published" as a normal state, and the build falls back to Halfnarp
-(`DATA-SOURCE.md`), which carries the 40C3 programme in the meantime. Development also
-progresses against the 38C3 feed, which uses the identical format.
+**Known blocker, not an error:** the 40C3 pretalx export is not published — every
+`…/congress/2026/fahrplan/schedule/export/*` path returned 404 when re-checked on
+2026-12-14, three weeks out — while the server-rendered page
+`…/congress/2026/fahrplan/` serves the complete programme (430,849 B, 204 talks). The client
+treats "not yet published" as a normal state, and the build reads whichever is there
+(`DATA-SOURCE.md`). Development also runs against the 38C3 feed, which uses the identical
+JSON format.
+
+## The screens
+
+| | |
+|---|---|
+| ![Home](docs/screens/home.png) | ![List](docs/screens/list.png) |
+| **Home** — now, next, and how long | **List** — two at a time, cursor time in the header |
+| ![Talk](docs/screens/talk.png) | ![Filter](docs/screens/filter.png) |
+| **Talk** — the whole title, never cut | **Filter** — saved switch, day, track |
+| ![Settings](docs/screens/settings.png) | ![About](docs/screens/about.png) |
+| **Settings** — mascots, and the way to About | **About** — what it is, where the data is from |
+
+## Where the pieces are
+
+| Path | What |
+|---|---|
+| `bridge/fahrplan_bridge/` | the parsers: pretalx JSON, the server-rendered page, Halfnarp, ICS |
+| `scripts/` | the bake (`bake-schedule.py`) and the embed (`embed-schedule.py`), plus the title and dep checks |
+| `app/Software/Libs/` | the portable core: service, snapshot builder, schedule, saved talks |
+| `app/Software/Apps/LVGL-GUI/` | the nine screens, the model, the palette |
+| `app/Tests/Host/` | the host suite over the portable core |
+| `tools/walkthrough.py` | the exhaustive simulator walk: every button, every depth |
+| `render/release-check.sh` | the gate: arm build, package, host suite |
+| `docs/manual.md` | the wearer's manual |
+| `docs/marketplace.md` | the app-portal listing |
+| `DEVICE.md` | the screen and input the UI is designed against |
+| `app/ARCHITECTURE.md` | how the two processes and the message protocol fit together |
+| `app/SAVED-TALKS.md` | the saved set: identity, storage, migration |
 
 ## Run the tests
 

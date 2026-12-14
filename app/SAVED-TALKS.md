@@ -41,25 +41,32 @@ collides in **4.7%** of programmes at 400 talks (3 characters: 82%). Packing bas
 characters to 2 bytes, since the alphabet is exactly 36 — was the clever alternative, and it
 is exact, but the guid makes the whole question moot: fixed width means nothing to truncate.
 
-## The design
+## What shipped
 
-Durability and lookup speed are separated, which is the part that changed last:
+Simpler than what was designed below it, and the reason is worth keeping: the design that
+follows assumed a lookup in the hot path of every list row, on a Cortex-M4 with no branch
+predictor. Measured against the real thing, that is not where the time goes — a page is two
+rows, the LVGL redraw costs orders of magnitude more than 400 16-byte compares, and
+`isSaved` runs once per row, not once per frame.
 
 ```
 FILE   one 32-hex guid per line,  ~13 KB at 400    durable, shift-proof, human-readable
-RAM    uint8_t bits[kMaxTalks/8],  50 BYTES        O(1) per row
+RAM    Guid mSaved[kMaxSaved] + count              exact, no collision arithmetic
+       TitleSave mSavedTitles[kMaxSavedTitles]     the Halfnarp keying, beside it
 ```
 
-At startup, sort the programme by guid, stamp each `Talk` with its `sortedIndex`, then parse
-the file: for each guid, binary-search the sorted mapping and set a bit. The list screen's
-per-row question — "is this row bookmarked?" — becomes **a bit test**, not a scan.
+`kMaxSaved` is `kMaxTalks`, so a full programme is never refused, and both sets are capped
+the same way. A guid in the file that is **not** in the programme is kept, not treated as
+corruption: that is the dropped-talk case, and keeping it is what makes the mark recoverable
+if the talk comes back.
 
-A guid in the file that is **not in the programme is kept, not treated as corruption.** That
-is the dropped-talk case, and keeping it is what makes the mark recoverable if the talk comes
-back. Nothing dangles, because no bit is set for it.
+### The design that was considered, and not built
 
-Memory: 50 bytes of RAM, not the 6.4 KB a guid array would need — a 128x saving that keeps
-the compactness the original bitmask had, with the correctness it never had.
+Kept because the arithmetic is the argument, not because it shipped: a file of guids, sorted
+by guid at startup, each `Talk` stamped with its `sortedIndex`, and a 50-byte bitset in RAM
+so the per-row question is a bit test. It is exact and it is 128× smaller than a guid array.
+It also needs `sortedIndex` on every `Talk`, a runtime sort, and a bitset kept in step with
+the array — three moving parts to save a scan that costs nothing at two rows a page.
 
 ## Pitfalls, and what to do about them
 
@@ -84,9 +91,11 @@ rather than inferred later from a wearer's odd-looking list.
 
 ## Migration
 
-None needed: nothing has shipped with saved talks in it. That window closes the moment the
-store version ships, and the cost of getting this wrong is a wearer losing their marks with
-no way to tell why.
+None needed when this was written: nothing had shipped with saved talks in it. That is no
+longer true — the store has been in a released app since the 1.1.3x builds, so a wearer's
+file now exists on a watch and the format is a compatibility surface. Adding a line type is
+free; changing what an existing line means is not, and would need a migration that reads the
+old meaning before it writes the new one.
 
 ## Halfnarp: a title-keyed save, and the migration to guids
 
@@ -118,15 +127,45 @@ not the moment they say no. A save that could not be matched is **SHOWN** on the
 
 Once migrated, the guid is the identity and the title never matters again.
 
+## The saved list, and clearing it
+
+The saved set answers *which talks*; the day and track filters answer *which part of the
+programme*. They compose: `saved` narrows the list to the saved talks, and a track or day on
+top narrows it again. That is the behaviour the wearer asked for, and it has one trap worth
+naming — a saved talk on D2 under a `Day 3` filter is not on screen, and a bare "nothing here"
+would read as "you saved nothing".
+
+So the empty state carries the count taken **before** the filter (`ListPage::savedTotal`,
+`Snapshot::savedCount`): `3 saved, none here`, with the filter named under it, and one press
+clears the filter. The count is the honest part; the filter is the explanation.
+
+Clearing is the one destructive act in the app, and it is deliberately awkward:
+
+- the filter wheel's last row but one reads `Clear saved (N)` — the count says how much it
+  would forget, so a wearer can check it against what they think they saved;
+- the first `SELECT` only arms it (`Clear all? again`);
+- any `UP`/`DOWN`/`BACK` disarms it, and only the second `SELECT` sends `ClearSaved`;
+- the service clears both keyings at once and pushes a fresh snapshot, so every screen that
+  shows a saved mark redraws from one source.
+
+Two implementation notes, both found by watching a render rather than by reading the code:
+`onShow` runs again on pushes the wearer did not cause, so resetting the arm there wiped the
+confirmation between the two presses; and the framework delivers a RELEASE event as well as a
+press, so "any key other than SELECT disarms" disarmed on the release of the very press that
+armed it. The disarm names its keys.
+
 ## Where the pieces live
 
 ```
 Guid.hpp / Guid.cpp            the identity type, 16 bytes, parsing and formatting
 SavedTitle.hpp / .cpp          the normalised title key a Halfnarp save is stored under
 SavedMigration.hpp / .cpp      the OFFERED migration: what would match, and applying it
-Schedule.hpp / Schedule.cpp    Talk.guid, Talk.hasGuid, Talk.sortedIndex; GUID <i> <guid>
-UiSettings                     BOTH saved sets (guid-keyed and title-keyed) and isSavedTalk
+Schedule.hpp / Schedule.cpp    Talk.guid, Talk.hasGuid; GUID <i> <guid>
+UiSettings                     BOTH saved sets (guid-keyed and title-keyed), isSavedTalk, clearSaved
 bridge/wire.py                 emits one GUID record per talk (none at all for Halfnarp)
 bridge/halfnarp.py             reads Halfnarp; gives each talk NO guid
+Service / Message::ClearSaved  clears both sets, persists, pushes a snapshot
+FilterScreen                   the Clear saved (N) row, its arming, and its count
+ListScreen                     the empty state's count and the press that clears the filter
 Service / MigrationScreen      the offer, and the one-press confirm
 ```
