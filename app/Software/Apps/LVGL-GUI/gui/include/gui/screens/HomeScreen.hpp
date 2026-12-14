@@ -36,6 +36,7 @@ public:
     void onShow() override;
     void onHide() override;
     void onKey(uint8_t code) override;
+    void onLongPress(uint8_t code) override;  ///< a held DOWN steps the day like a click
 
     void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
     void onStatus(const fahrplan::Message::Status& st) override;
@@ -88,6 +89,9 @@ private:
     char mTimeBuf[32]   = {};
     char mNextBuf[72]   = {};
     char mStatusBuf[64] = {};
+
+    uint8_t mShownDay = 0xFE;       ///< caches the day state last drawn so a status that only moves the day filter still repaints
+    uint8_t mShownDayCount = 0xFE;  ///< 0xFE not 0xFF because kAllDays is 255 and an unset marker of 255 would equal the commonest real value and skip the first redraw
 };
 
 #endif // HOME_SCREEN_HPP

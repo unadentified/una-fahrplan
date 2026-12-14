@@ -7,8 +7,9 @@
  * panel's geometry, draws the bezel indicator and animates a slide, and hand-rolling
  * that would mean re-deriving its layout on the screen where the wearer is choosing.
  *
- * Row 0 is "All tracks"; rows 1..N are the schedule's tracks in the order the service
- * sent them. The ACTIVE filter is marked in its text. That matters: the wheel's own
+ * Row 0 cycles the DAY filter; row 1 is "All tracks"; rows 2..N are the schedule's
+ * tracks in the order the service sent them. The ACTIVE filter is marked in its text.
+ * That matters: the wheel's own
  * highlight shows the CURSOR - which row the wearer is standing on - which is a
  * different thing from what the schedule is currently filtered by, and with only one
  * highlight the two would be indistinguishable.
@@ -61,21 +62,17 @@ private:
     void rebuild();
     void ensureMenu();
 
-    /// Rows = "All tracks" + the tracks the model holds.
+    /// Rows = day picker, "All tracks", one row per track, then "Show"/Settings.
     uint16_t rowCount() const;
-    /// The filter a row stands for: row 0 is kAllTracks, row i is track i-1.
+    /// The filter a row stands for: rows 0-1 are not tracks; row i>=2 is track i-2.
     uint8_t filterForRow(uint16_t row) const;
-    uint16_t dayBase() const;             ///< first day row (after tracks)
-    uint8_t  dayForRow(uint16_t row) const;
     uint16_t rowForFilter(uint8_t filter) const;
 
     /// The faces the wheel draws with (file scope would be a static-init order risk).
     static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
-    /// "All tracks", plus one row per track, plus slack for the "loading" row.
-    // One row per track, "All tracks", then "All days" and one row per congress day.
-    // tracks + "All tracks", "All days" + one row per day, and a final "Settings" row.
-    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 1 + 1 + 8 + 1;
+    /// Day row + "All tracks" + every track + Show/Settings + slack for the loading row.
+    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 4;
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxRows] {};
     /// The wheel keeps the tip POINTER in its item table and reads it again on refresh,
@@ -91,7 +88,8 @@ private:
     SDK::LVGL::Buttons* mButtons = nullptr;
 
     uint16_t mMenuCount  = 0;      ///< row count the live wheel was built for
-    uint8_t  mShownFilter = 0;     ///< filter the texts were last written for
+    uint8_t  mShownFilter = 0;     ///< track filter the texts were last written for
+    uint8_t  mShownDay    = fahrplan::Message::kAllDays;   ///< day filter the texts reflect
     bool     mShownSaved  = false; ///< list mode the texts were last written for
     /// Whether the texts have ever been filled. A separate flag, NOT a magic value in
     /// mShownFilter: kAllTracks is 255, so an unset marker of 0xFF compares equal to

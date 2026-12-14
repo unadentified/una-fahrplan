@@ -402,7 +402,7 @@ void ListScreen::onListPage(const ListPage& page)
         char* when = mWhens[i];
         const uint32_t now = mModel.haveSnapshot() ? mModel.snapshot().generatedEpoch : 0;
         if (it.whenMin != fahrplan::Message::kWhenNone) {
-            std::snprintf(when, sizeof mWhens[i], "%u:%02u",
+            std::snprintf(when, sizeof mWhens[i], "%02u:%02u",
                           static_cast<unsigned>(it.whenMin / 60),
                           static_cast<unsigned>(it.whenMin % 60));
         } else if (now != 0 && it.startEpoch >= now) {
@@ -540,17 +540,27 @@ void ListScreen::showHeader()
     // Saving narrows WHICH talks; the filter still narrows which part of the programme, so
     // the header names both: "SAVED · Ethics, Soc D2". "MY DAY" alone claimed the filters
     // were off, which is exactly what the wearer did not want them to be.
-    if (mModel.listMode() == fahrplan::Message::kListModeSaved) {
+    const bool savedMode = mModel.listMode() == fahrplan::Message::kListModeSaved;
+    const uint8_t day = mModel.activeDay();
+
+    // The day goes in front of both branches. "All" rather than "All tracks" because 150 px
+    // of Hack Italic 14 does not fit "D3 All tracks 00:25" - the fitter gave up the time.
+    char dayPart[12];
+    dayPart[0] = '\0';
+    if (day != fahrplan::Message::kAllDays) {
+        std::snprintf(dayPart, sizeof dayPart, "D%u ",
+                      static_cast<unsigned>(day));
+    }
+
+    // Once a day narrows the list, "All" says the same as "All tracks" in half the width.
+    const char* nameShort = (mModel.trackFilter() == fahrplan::Message::kAllTracks)
+                                ? (dayPart[0] != '\0' ? "All" : "All tracks")
+                                : mModel.trackName(mModel.trackFilter());
+
+    if (savedMode) {
         char sraw[kTrackW + 24];
         char shead[kTrackW + 24];
-        const char* sname = mModel.trackFilter() == fahrplan::Message::kAllTracks
-                                ? "All tracks" : mModel.trackName(mModel.trackFilter());
-        if (mModel.activeDay() == fahrplan::Message::kAllDays) {
-            std::snprintf(sraw, sizeof sraw, "SAVED %s", sname);
-        } else {
-            std::snprintf(sraw, sizeof sraw, "SAVED %s D%u", sname,
-                          static_cast<unsigned>(mModel.activeDay()));
-        }
+        std::snprintf(sraw, sizeof sraw, "%sSAVED %s", dayPart, nameShort);
         mFit.fit(shead, sizeof shead, sraw, kTrackW);
         lv_label_set_text(mTrackLabel, shead);
         return;
@@ -565,10 +575,6 @@ void ListScreen::showHeader()
     // has the room, and it is already describing what the list is showing.
     char head[kTrackW + 24];
     char raw[kTrackW + 24];
-    const char* name = "All tracks";
-    if (mModel.trackFilter() != fahrplan::Message::kAllTracks) {
-        name = mModel.trackName(mModel.trackFilter());
-    }
     // From mWhens, not from the item's tip: the tip is gone (the row draws as Simple now),
     // and the strings are still what the service sent.
     const char* time = nullptr;
@@ -576,11 +582,10 @@ void ListScreen::showHeader()
         time = mWhens[mMenu->selected()];
     }
     if (time != nullptr && time[0] != '\0') {
-        // Fit into a DIFFERENT buffer: mFit.fit(dst, cap, src, w) clears dst first, so
-        // passing the same array for both produced an empty header - the render showed the
-        // title with no line above it at all.
-        std::snprintf(raw, sizeof raw, "%s  %s", name, time);
-        mFit.fit(head, sizeof head, raw, kTrackW);
+        char timed[kTrackW + 24];
+        std::snprintf(raw, sizeof raw, "%s  %s", nameShort, time);
+        std::snprintf(timed, sizeof timed, "%s%s", dayPart, raw);
+        mFit.fit(head, sizeof head, timed, kTrackW);
         lv_label_set_text(mTrackLabel, head);
         return;
     }
@@ -591,14 +596,17 @@ void ListScreen::showHeader()
         // filtered to, and "everything" is a state too - an empty band reads as "this screen
         // has no such concept". It also matches the picker, whose committed value reads the
         // same when nothing is chosen.
-        lv_label_set_text(mTrackLabel, "All tracks");
+        char buf[kTrackW + 24];
+        std::snprintf(buf, sizeof buf, "%s%s", dayPart, nameShort);
+        lv_label_set_text(mTrackLabel, buf);
         return;
     }
 
     // Fitted to the box by the font itself, so a long track name ellipsises rather than
     // being clipped mid-glyph - a count of characters is not a width on this display.
     char buf[kTrackW];
-    mFit.fit(buf, sizeof buf, mModel.trackName(filter), kTrackW);
+    std::snprintf(buf, sizeof buf, "%s%s", dayPart, mModel.trackName(filter));
+    mFit.fit(buf, sizeof buf, buf, kTrackW);
     lv_label_set_text(mTrackLabel, buf);
 }
 

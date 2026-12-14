@@ -32,9 +32,11 @@ how far the talk has run, and how long until it starts.
 
 ## 2. The list
 
-Two talks at a time, by title. The line at the top states what you are looking at — the
-track and the day, `All tracks 11:35`, or `SAVED All tracks` when the saved set is on — and
-carries the start time of the row the cursor is on.
+Two talks at a time, by title. The line at the top states what you are looking at — the day
+if one is set, then the track, then the start time of the row the cursor is on:
+`All tracks 11:35`, `D3 All 00:25`, or `SAVED All tracks` when the saved set is on. `All` is
+short for `All tracks` whenever a day already narrows the list: both words beside the time do
+not fit, and the fitter used to drop the time instead.
 
 - `L1` / `L2` — scroll; at either end of a page it turns the page
 - `R1` — open the selected talk
@@ -58,16 +60,20 @@ the glass starts to scroll slowly up and down by itself.
 
 ## 4. The filter
 
-One wheel, top to bottom: `All tracks`, the seven tracks, `All days`, `Day 1` … `Day 4`,
-`Show: all talks` / `Show: saved`, and `Settings` last.
+One wheel, top to bottom: the **day** — `Day: all`, or `Day 1` … `Day 4` — then `All tracks`,
+the seven tracks, `Show: all talks` / `Show: saved`, and `Settings` last.
 
-The caption at the top names what is in force (`FILTER All tracks`, `FILTER Ethics, Soc
+The day sits at the top and cycles in place: `R1` on it walks all → D1 → D2 … → all and
+leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
+below the tracks, which on a wheel that shows two rows at a time meant nobody ever found it.
+
+The caption above the wheel names what is in force (`FILTER All tracks`, `FILTER Ethics, Soc
 D2`). It is a caption, not a row: it does not move when you scroll.
 
 - `L1` / `L2` — scroll
 - `L2` held — next day, without leaving the filter
-- `R1` — pick. A track takes you straight to the list, filtered. A **day** is the coarser
-  choice, so it stays put and you can narrow by track in the same visit.
+- `R1` — pick. A **day** cycles and stays put. A track takes you straight to the list,
+  filtered.
 - `R1` on **Show: …** flips between the whole programme and your saved talks, and goes to
   the list so you see the result at once.
 - `R1` on **Settings** opens it; `R2` back to where you came from.

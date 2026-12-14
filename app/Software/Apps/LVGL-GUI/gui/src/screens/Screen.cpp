@@ -1,5 +1,9 @@
 #include "gui/screens/Screen.hpp"
 
+#define LOG_MODULE_PRX      "Screen"
+#define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
+#include "SDK/UnaLogger/Logger.h"
+
 Screen::Screen(Model& model)
     : mModel(model)
 {
@@ -113,9 +117,11 @@ bool Screen::trackHold(uint8_t code)
     }
     mHoldLive[idx] = false;
 
-    if (lv_tick_elaps(mHoldFrom[idx]) < kLongPressMs) {
+    const uint32_t heldFor = lv_tick_elaps(mHoldFrom[idx]);
+    if (heldFor < kLongPressMs) {
         return false;
     }
+    LOG_INFO("long press idx %d held %u ms\n", idx, static_cast<unsigned>(heldFor));
     onLongPress(clickOf(idx));
     return true;
 }
