@@ -30,9 +30,10 @@ constexpr int32_t kTitleX = 20, kTitleY = 38, kTitleW = 200;
 constexpr int32_t kHintX = 30, kHintY = 194, kHintW = 180, kHintH = 18;
 
 /// Row indices in the wheel.
-constexpr uint16_t kDayRow        = 0;
-constexpr uint16_t kAllRow        = 1;
-constexpr uint16_t kFirstTrackRow = 2;   ///< day row, "All tracks", then the tracks
+constexpr uint16_t kSavedRow      = 0;   ///< the all/saved mode switch
+constexpr uint16_t kDayRow        = 1;
+constexpr uint16_t kAllRow        = 2;
+constexpr uint16_t kFirstTrackRow = 3;   ///< switch, day, "All tracks", then the tracks
 
 const char* kAllText     = "All tracks";
 
@@ -141,9 +142,11 @@ uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the wearer cannot back out of by scrolling.
-    // +2: the "Show: all / saved" toggle and Settings. The toggle earns its row because
-    // the saved set is a curation of the wearer's own, and a curation nobody can switch on
-    // from the screen that decides what the list shows is a feature only its author knows.
+    // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 Settings = trackCount + 4.
+    // The switch earns its row because the saved set is a curation of the wearer's own,
+    // and a curation nobody can switch on from the screen that decides what the list
+    // shows is a feature only its author knows. It sits FIRST: it is a mode, not a filter,
+    // and the rows under it are the filter proper.
     const int rows = 1 + 1 + mModel.trackCount() + 2;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
 }
@@ -247,6 +250,13 @@ void FilterScreen::rebuild()
         lv_label_set_text(mTitle, head);
     }
 
+    // The mode switch, drawn whether or not the track table has arrived: it does not
+    // depend on the table, and a blank first row on a cold open would read as a bug.
+    mItems[kSavedRow].style = Wheel::Item::Style::Toggle;
+    mItems[kSavedRow].toggleState =
+        (mModel.listMode() == fahrplan::Message::kListModeSaved);
+    mItems[kSavedRow].text = "Saved only";
+
     if (!mModel.haveTracks()) {
         std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "%s", kLoadingText);
         mItems[kDayRow].text = mTexts[kDayRow];
@@ -276,21 +286,6 @@ void FilterScreen::rebuild()
             fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 14);
             mItems[row].text = mTexts[row];
             mItems[row].itemText = mTextsAlt[row];
-        }
-
-        const uint16_t showRow = static_cast<uint16_t>(rows - 2);
-        if (showRow < kMaxRows) {
-            // The row names the DESTINATION, not the state that is already in force. The
-            // header above says which of the two is showing ("FILTER All tracks" /
-            // "SAVED All tracks"), so this row is free to answer the question the wearer
-            // is actually asking: "what happens if I press this?". It used to print the
-            // state, and so read backwards - measured in the simulator: the row said
-            // "Show: all talks" while all talks were showing, and R1 landed on a list
-            // headed "SAVED All tracks".
-            std::snprintf(mTexts[showRow], sizeof mTexts[showRow], "Show: %s",
-                          mModel.listMode() == fahrplan::Message::kListModeSaved
-                              ? "all talks" : "saved");
-            mItems[showRow].text = mTexts[showRow];
         }
 
         const uint16_t last = static_cast<uint16_t>(rows - 1);
@@ -381,20 +376,15 @@ void FilterScreen::onKey(uint8_t code)
             // not be drawn as though it had taken.
             if (mMenu) {
                 const uint16_t row = mMenu->selected();
-                if (row == kDayRow) {
-                    mModel.setDay(fahrplan::Message::kNextDay);
-                } else if (row + 1 == rowCount()) {
-                    ScreenManager::instance().goTo(ScreenId::Settings);
-                } else if (row + 2 == rowCount()) {
-                    // The curation toggle. It does NOT leave the screen: the wearer is
-                    // setting up what the list shows, and may want a track and a day too.
+                if (row == kSavedRow) {
                     mModel.setListMode(mModel.listMode() == fahrplan::Message::kListModeSaved
                                            ? fahrplan::Message::kListModeAll
                                            : fahrplan::Message::kListModeSaved);
-                    // Leave for the list the moment it is flipped. Staying here left the
-                    // wearer staring at a word that changed, and the obvious next move -
-                    // back, then R1 - asks for the whole programme and undoes the toggle.
-                    ScreenManager::instance().goTo(ScreenId::List);
+                    rebuild();   // the switch and the caption repaint; the screen stays
+                } else if (row == kDayRow) {
+                    mModel.setDay(fahrplan::Message::kNextDay);
+                } else if (row + 1 == rowCount()) {
+                    ScreenManager::instance().goTo(ScreenId::Settings);
                 } else {
                     mModel.setTrack(filterForRow(row));
                     ScreenManager::instance().goTo(ScreenId::List);
