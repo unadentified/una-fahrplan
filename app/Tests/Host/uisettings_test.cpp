@@ -454,3 +454,39 @@ TEST(ui, a_parse_of_a_file_replaces_the_title_set_too) {
     s.parse(text, std::strlen(text));
     EXPECT_EQ(s.savedTitleCount(), 0);
 }
+
+TEST(ui, clear_saved_forgets_both_keyings) {
+    // The clear row on the filter screen sends one message and expects both sets gone: a
+    // guid-keyed save and a title-keyed one are the same thing to the wearer, and leaving
+    // either behind would make the row lie about what it did.
+    UiSettings s;
+    Guid g {};
+    g.bytes[0] = 0xAB;
+    s.setSaved(g, true);
+    s.setSavedByTitle("Opening Ceremony", true);
+    EXPECT_EQ(s.savedCount(), 1);
+    EXPECT_EQ(s.savedTitleCount(), 1);
+
+    s.clearSaved();
+
+    EXPECT_EQ(s.savedCount(), 0);
+    EXPECT_EQ(s.savedTitleCount(), 0);
+    EXPECT_TRUE(!s.isSaved(g));
+    EXPECT_TRUE(!s.isSavedByTitle("opening ceremony"));
+}
+
+TEST(ui, clear_saved_survives_a_round_trip) {
+    // A clear that is not written is a clear that comes back on the next start.
+    UiSettings s;
+    Guid g {};
+    g.bytes[0] = 0xCD;
+    s.setSaved(g, true);
+    s.clearSaved();
+    std::string text;
+    const std::size_t n = writeGuarded(s, 4096, text);
+
+    UiSettings back;
+    back.parse(text.c_str(), n);
+    EXPECT_EQ(back.savedCount(), 0);
+    EXPECT_TRUE(!back.isSaved(g));
+}

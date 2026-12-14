@@ -72,9 +72,13 @@ private:
     static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
     /// Day row + "All tracks" + every track + Show/Settings + slack for the loading row.
-    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 4;
+    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 5;
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxRows] {};
+    /// True between the first and the second SELECT on the clear row. Any other key, and
+    /// leaving the screen, disarms it: a destructive act must not survive the wearer
+    /// walking away from it.
+    bool mClearArmed = false;
     /// The wheel keeps the tip POINTER in its item table and reads it again on refresh,
     /// so the text has to outlive the fill loop - see the same note in ListScreen.
     char mTexts[kMaxRows][fahrplan::kTrackNameMax + 16] {};      ///< selected: may be 2 lines
@@ -91,6 +95,11 @@ private:
     uint8_t  mShownFilter = 0;     ///< track filter the texts were last written for
     uint8_t  mShownDay    = fahrplan::Message::kAllDays;   ///< day filter the texts reflect
     bool     mShownSaved  = false; ///< list mode the texts were last written for
+    /// The clear row's armed state and the saved count it printed. Both are drawn, so both
+    /// have to be part of the early-out - the first version left them out and the row never
+    /// repainted between the two asks.
+    bool     mShownArmed  = false;
+    uint16_t mShownSavedCount = 0;
     /// Whether the texts have ever been filled. A separate flag, NOT a magic value in
     /// mShownFilter: kAllTracks is 255, so an unset marker of 0xFF compares equal to
     /// "no filter" and the fill would be skipped - which is precisely the bug this

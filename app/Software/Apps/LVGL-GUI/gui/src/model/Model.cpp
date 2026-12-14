@@ -163,6 +163,11 @@ void Model::setListMode(uint8_t mode)
     SDK::send_msg<fahrplan::Message::SetListMode>(mKernel, mode);
 }
 
+void Model::clearSaved()
+{
+    SDK::send_msg<fahrplan::Message::ClearSaved>(mKernel);
+}
+
 void Model::acceptMigration()
 {
     // Clear the local copy at once, so returning to Home does not bounce straight back

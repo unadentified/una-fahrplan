@@ -142,10 +142,10 @@ uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the wearer cannot back out of by scrolling.
-    // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 Settings = trackCount + 4.
+    // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 clear + 1 Settings = trackCount + 5.
     // The same rows in both modes: the filters narrow the saved list too, so hiding them
     // in saved mode took away the categories the wearer expects to see.
-    const int rows = 1 + 1 + mModel.trackCount() + 2;
+    const int rows = 1 + 1 + mModel.trackCount() + 3;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
 }
 
@@ -208,12 +208,15 @@ void FilterScreen::rebuild()
     const bool shownSaved = mModel.listMode() == fahrplan::Message::kListModeSaved;
     const uint8_t dayShown = mModel.activeDay();
     if (mMenu && mTextsFilled && rows == mMenuCount && active == mShownFilter
-        && shownSaved == mShownSaved && dayShown == mShownDay) {
+        && shownSaved == mShownSaved && dayShown == mShownDay
+        && mClearArmed == mShownArmed && mModel.savedCount() == mShownSavedCount) {
         return;  // nothing the wheel draws has changed
     }
     mShownFilter = active;
     mShownDay    = dayShown;
     mShownSaved  = shownSaved;
+    mShownArmed  = mClearArmed;
+    mShownSavedCount = mModel.savedCount();
     mTextsFilled = true;
 
     // Reset every slot, then fill the ones that exist. The wheel may keep pointers into
@@ -297,6 +300,23 @@ void FilterScreen::rebuild()
     }
 
     // Settings is the last row in both modes, and it does not wait for the table.
+    // The clear row sits under the tracks and above Settings: it acts on the saved set the
+    // switch at the top selects, and it is the only destructive act in the app, so it says
+    // how much it would forget and asks twice.
+    const uint16_t clearRow = static_cast<uint16_t>(kFirstTrackRow + mModel.trackCount());
+    if (clearRow < kMaxRows) {
+        const uint16_t saved = mModel.savedCount();
+        if (mClearArmed) {
+            std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear all? again");
+        } else if (saved == 0) {
+            std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear saved");
+        } else {
+            std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear saved (%u)",
+                          static_cast<unsigned>(saved));
+        }
+        mItems[clearRow].text = mTexts[clearRow];
+    }
+
     const uint16_t last = static_cast<uint16_t>(rows - 1);
     if (last < kMaxRows) {
         std::snprintf(mTexts[last], sizeof mTexts[last], "Settings");
@@ -354,6 +374,11 @@ void FilterScreen::build()
 
 void FilterScreen::onShow()
 {
+    // NOTE: the clear row's armed state is NOT reset here. onShow runs again on pushes the
+    // wearer did not cause, and resetting here wiped the confirmation between the two
+    // SELECTs - measured: the row never repainted and the second press re-armed instead of
+    // clearing. It is disarmed by any other key instead, which is the only way the wearer
+    // can actually leave the row.
     // Ask on every show. The service answers with the whole table in a handful of small
     // messages, so this is cheap - and it means a picker opened before the start-up push
     // landed, or after a reload changed the programme, still fills in.
@@ -370,6 +395,15 @@ void FilterScreen::onShow()
 
 void FilterScreen::onKey(uint8_t code)
 {
+    // Moving the cursor or leaving disarms the clear row: the wearer moved on, and a
+    // destructive act must not be left half-asked. Named keys only - the framework also
+    // delivers a RELEASE event, and "any key but SELECT" disarmed on that, so the
+    // confirmation never survived the press that made it.
+    if (mClearArmed && (code == Btn::L1 || code == Btn::L2 || code == Btn::R2)) {
+        mClearArmed = false;
+        rebuild();
+    }
+
     switch (code) {
         case Btn::L1:
             if (mMenu) mMenu->prev();
@@ -392,6 +426,21 @@ void FilterScreen::onKey(uint8_t code)
                     rebuild();   // the switch and the caption repaint; the screen stays
                 } else if (row == kDayRow) {
                     mModel.setDay(fahrplan::Message::kNextDay);
+                } else if (row == static_cast<uint16_t>(kFirstTrackRow + mModel.trackCount())) {
+                    // The clear row. First SELECT arms it and the row says so; the second
+                    // does the act. Nothing to clear means nothing happens, and the row
+                    // carries no count to say otherwise.
+                    if (mModel.savedCount() == 0) {
+                        break;
+                    }
+                    if (!mClearArmed) {
+                        mClearArmed = true;
+                        rebuild();
+                    } else {
+                        mClearArmed = false;
+                        mModel.clearSaved();
+                        rebuild();
+                    }
                 } else if (row + 1 == rowCount()) {
                     ScreenManager::instance().goTo(ScreenId::Settings);
                 } else {

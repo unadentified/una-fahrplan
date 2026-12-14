@@ -245,6 +245,20 @@ void Service::run()
                     break;
                 }
 
+                case fahrplan::Message::CLEAR_SAVED: {
+                    // The wearer asked twice on the filter screen; this is the second ask
+                    // arriving. Nothing is pushed per talk: the whole set goes, and the
+                    // snapshot's savedCount is what every screen redraws from.
+                    const int before = mUi.savedCount() + mUi.savedTitleCount();
+                    mUi.clearSaved();
+                    if (!mUiStore.save(mKernel.fs, mUi)) {
+                        LOG_WARNING("could not save the preferences after clearing\n");
+                    }
+                    LOG_INFO("cleared %d saved talks\n", before);
+                    pushSnapshot(true);
+                    break;
+                }
+
                 case fahrplan::Message::SET_MIGRATION: {
                     // The wearer's answer to the offer. Only acceptance rewrites anything;
                     // declining leaves the title-keyed saves exactly as they were.
@@ -475,6 +489,9 @@ void Service::pushSnapshot(bool force)
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                   mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter,
                   fahrplan::dayFilter());
+    // Set here, not in buildSnapshot: the builder takes no UiSettings, and threading one
+    // through for a single count would change a signature every test calls.
+    msg->savedCount = static_cast<uint16_t>(mUi.savedCount() + mUi.savedTitleCount());
     applyUiFlags(*msg);
     preferNextSaved(*msg, nowEpoch());
 
