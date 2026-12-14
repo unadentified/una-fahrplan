@@ -64,8 +64,8 @@ One wheel, top to bottom: the **saved switch** (`Saved only`, ON or OFF), the **
 `Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the seven tracks, and `Settings` last.
 The switch sits first because it is a mode, not a filter: it decides *which* talks the list
 walks, while everything under it narrows *which part of the programme*. Switch it on and the
-wheel keeps only the switch and `Settings` — the day and the track narrow nothing in the
-saved set, so they are not offered.
+same day and track rows narrow your saved talks — pick `Ethics` and the list shows only the
+talks you saved in it.
 
 The day sits at the top and cycles in place: `R1` on it walks all → D1 → D2 … → all and
 leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
@@ -87,11 +87,11 @@ D2`). It is a caption, not a row: it does not move when you scroll.
 Saving a talk is your own curation, separate from the programme: the switch at the top of the
 filter flips the list to the talks you marked, and the caption then says `SAVED …`.
 
-Saved does not compose with the day and the track. The filters answer *which part of the
-programme*, saved answers *which talks*; for one release they composed, and a day left on D3
-met a saved talk on D2, and the list came up empty with nothing saying why. So while the
-switch is on, the filter rows are not shown at all — switch it off and your day and track
-come back as you left them.
+Saved composes with the day and the track: the filters answer *which part of the programme*,
+saved answers *which talks*, and together they answer *which of my talks*. The one trap is
+an empty list — a saved talk on D2 under a `Day 3` filter is not shown — so when nothing
+matches, the list says `None saved here` and names the filter under it instead of leaving
+you to guess.
 
 ## 6. Settings
 

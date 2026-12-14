@@ -81,10 +81,12 @@ bool passesFilter(const fahrplan::Talk& t, int room, int track) {
 // both questions answered: "is this talk in the programme under these filters" (a
 // property of the talk) and "is it in the list right now" (a property of the view).
 //
-// The saved mode is deliberately NOT composed with the filters - a saved talk is in
-// "my day" whatever room or track the programme filters say. The saved set is the
-// wearer's own selection; narrowing it by a filter they set on the programme would show
-// them an empty day and no reason why.
+// The saved mode DOES compose with the filters: saved answers WHICH TALKS, the day and the
+// track answer WHICH PART OF THE PROGRAMME, and a wheel that shows the tracks has to mean
+// them - the wearer said so: "when saved only is selected, i dont see any categories
+// anymore". For one release it did not compose, because composing silently emptied the
+// list (a day left on D3 met a saved talk on D2); that is answered by the empty state
+// naming the filter that emptied it, not by ignoring the filter.
 bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int room, int track,
                 bool savedMode)
 {
@@ -93,13 +95,7 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
         // TITLE when it does not (a Halfnarp talk has no guid). Never on its position.
         // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
         // cannot disagree about whether a row is marked.
-        //
-        // It does NOT compose with the filters. For one release it did, and the wearer's
-        // saved set vanished: a day filter left on D3 met a saved talk on D2 and the list
-        // came up empty with nothing saying why. Saved answers WHICH TALKS; the filters
-        // answer WHICH PART OF THE PROGRAMME, and they are the programme's axes, not the
-        // curation's. The header names both ("SAVED All tracks") so neither is invisible.
-        return ui.isSavedTalk(t.guid, t.title);
+        return ui.isSavedTalk(t.guid, t.title) && passesFilter(t, room, track);
     }
     return passesFilter(t, room, track);
 }

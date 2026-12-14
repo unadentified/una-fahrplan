@@ -590,11 +590,13 @@ TEST(saved, the_page_reports_which_set_it_is_walking) {
     EXPECT_EQ(page.mode, fahrplan::Message::kListModeAll);
 }
 
-TEST(saved, the_saved_set_is_not_narrowed_by_the_programme_filters) {
-    // "Saved" answers WHICH talks; the filters answer WHICH PART of the programme. For one
-    // release the two composed, and the wearer's saved set vanished: a day filter left on
-    // from another screen emptied a list that only ever claimed to hold their own selection,
-    // and nothing on the screen said why. The curation is not a slice of the programme.
+TEST(saved, the_saved_set_is_narrowed_by_the_programme_filters) {
+    // Saved answers WHICH talks; the filters answer WHICH PART of the programme, and the
+    // wearer wants both: "when saved only is selected, i dont see any categories anymore".
+    // Picking a track inside the saved set has to mean something, so the two compose. What
+    // keeps that honest is the empty state naming the filter (see ListScreen), not ignoring
+    // the filter - which is what an earlier release did, after a day left on D3 emptied a
+    // saved list with nothing on screen saying why.
     Schedule s = load();
     UiSettings ui = savedTalks({1});          // talk 1, "Parallel Track", is in room 1
     ListPage page;
@@ -604,11 +606,10 @@ TEST(saved, the_saved_set_is_not_narrowed_by_the_programme_filters) {
     EXPECT_EQ(page.total, 1);
     EXPECT_STR_EQ(page.items[0].title, "Parallel Track");
 
-    // A room it is NOT in: still there. The saved set ignores the room, the track and the day.
+    // A room it is NOT in: the filter excludes it, exactly as it does in the programme.
     buildListPage(s, ui, 0 /* Saal 1 */, fahrplan::Message::kAllTracks,
                   fahrplan::Message::kListModeSaved, 0, 1, page);
-    EXPECT_EQ(page.total, 1);
-    EXPECT_STR_EQ(page.items[0].title, "Parallel Track");
+    EXPECT_EQ(page.total, 0);
 }
 
 TEST(saved, the_detail_carries_the_talks_own_index_and_whether_it_is_saved) {
