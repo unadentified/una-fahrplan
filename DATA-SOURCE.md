@@ -82,10 +82,9 @@ Measured for 38C3: **140 talks** over 4 days and 3 rooms
 
 ## Why the watch cannot fetch this itself
 
-The feed is HTTPS + JSON and the watch has no network stack of its own — the same
-constraint openGym solves with a phone-side bridge. So: the **bridge** fetches and
-compacts the feed, and pushes a fixed-size form to the watch, exactly as
-`una-opengym`'s bridge does for plans and sessions.
+The feed is HTTPS + JSON and the watch has no network stack of its own. So the **bridge**
+fetches and compacts the feed, and produces a fixed-size form the watch can consume — the
+shape any phone-side companion would have to produce as well.
 
 ## The fallback source: Halfnarp
 
