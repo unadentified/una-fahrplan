@@ -1,7 +1,0 @@
-# Scroll to the long lobby title in the list.
-2500   click R1
-3600   click L2
-4200   click L2
-4800   click L2
-5600   screenshot 01-lobby
-7000   exit

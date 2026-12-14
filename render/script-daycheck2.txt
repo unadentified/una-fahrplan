@@ -1,9 +1,0 @@
-2500  click L2
-4200  screenshot 01-day1
-5000  click L2
-6700  screenshot 02-day2
-7400  click L2
-9100  screenshot 03-day3
-9800  click R1
-11000 screenshot 04-list
-11600 exit
