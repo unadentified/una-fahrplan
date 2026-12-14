@@ -42,7 +42,7 @@ public:
 
     /// A button held past kLongPressMs. The platform sends press and release as their own
     /// codes and deliberately withholds a long-press code of its own, so the timing has to
-    /// happen here. A release that ends a hold is NOT passed on as a click: the wearer's
+    /// happen here. A release that ends a hold is NOT passed on as a click: the user's
     /// finger coming up is not a tap, and letting it through would fire the short action
     /// and the long one from one gesture.
     virtual void onLongPress(uint8_t clickCode) { (void)clickCode; }

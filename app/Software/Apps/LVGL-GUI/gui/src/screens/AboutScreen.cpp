@@ -133,7 +133,7 @@ void AboutScreen::build()
                             kDescNextY, kDescW, LV_TEXT_ALIGN_CENTER, Palette::kText);
 
     // Dim, and deliberately so: a credit is not news, and the guide's "less is more"
-    // leaves the bright type for what the wearer came for.
+    // leaves the bright type for what the user came for.
     // The credits are the two longest lines on the screen and they sit where the glass is
     // narrowest, so they are the two the measurement decides. As first written they
     // cleared it by 6 px and 4 px, which the review called thin; both lost two characters
@@ -213,7 +213,7 @@ void AboutScreen::showPage(int page)
 
 void AboutScreen::onShow()
 {
-    // Back to the credits page every time: the wearer came here from Settings to read
+    // Back to the credits page every time: the user came here from Settings to read
     // about the app, and a page turned on a previous visit would be a surprise.
     showPage(0);
 }

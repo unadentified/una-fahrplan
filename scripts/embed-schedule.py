@@ -92,7 +92,7 @@ def records(text: str) -> dict[str, int]:
 def check_guids(text: str) -> None:
     """Refuse to bake a programme whose talk identities are missing or duplicated.
 
-    The whole reason a talk carries a guid is that a wearer's saved talks are keyed on it.
+    The whole reason a talk carries a guid is that a user's saved talks are keyed on it.
     Two talks sharing one guid would merge their saved state - the exact silent failure
     this design exists to prevent - and it would surface as a bookmark appearing on a talk
     nobody saved, days later, with nothing in any log to explain it.
@@ -195,7 +195,7 @@ def generate(text: str, source: str) -> str:
  *   scripts/embed-schedule.py <feed.txt> -o app/Software/Libs/Sources/Generated/ScheduleData.c
  *
  * A .uapp is a plain binary with no room for extra files, so this is the only way a
- * programme reaches the wearer with no action on their part: a programme update is an app
+ * programme reaches the user with no action on their part: a programme update is an app
  * update. ScheduleStore parses these bytes with the same code path it uses for any
  * programme, so there is one parser and not two.
  */

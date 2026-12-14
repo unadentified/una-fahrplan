@@ -1,4 +1,4 @@
-// The app's own preferences: the handful of choices that belong to the wearer
+// The app's own preferences: the handful of choices that belong to the user
 // rather than to the schedule.
 //
 // WHY NOT THE SDK'S SETTINGS. SDK::Interface::ISettings is the SYSTEM's settings -
@@ -50,7 +50,7 @@ public:
     bool mascots() const { return mMascots; }
     void setMascots(bool on) { mMascots = on; }
 
-    /// --- The talks the wearer marked to walk the day with ("my day"), by GUID ---
+    /// --- The talks the user marked to walk the day with ("my day"), by GUID ---
     ///
     /// A GUID identifies a talk ACROSS programme revisions, which its position never
     /// did. The set is a fixed array of the raw 16-byte guids, one line per guid in the
@@ -67,7 +67,7 @@ public:
     /// placeholder, so "I have no identity" never becomes a stored, matchable value.
     static constexpr int kMaxSaved = kMaxTalks;
 
-    /// Is @p guid in the wearer's saved set? A null guid is never saved.
+    /// Is @p guid in the user's saved set? A null guid is never saved.
     bool isSaved(const Guid& guid) const;
 
     /// Add @p guid to the set (@p on) or remove it (@p off). Idempotent in both
@@ -107,7 +107,7 @@ public:
     /// Drops every title-keyed save. Called once a migration has carried them to guids.
     void clearTitleSaves() { mSavedTitleCount = 0; }
 
-    /// Forget every saved talk, guid-keyed and title-keyed alike. The wearer asks for this
+    /// Forget every saved talk, guid-keyed and title-keyed alike. The user asks for this
     /// on the filter screen and confirms it there; nothing here is undoable, which is why
     /// the screen asks twice.
     void clearSaved() { mSavedCount = 0; mSavedTitleCount = 0; }
@@ -123,7 +123,7 @@ public:
     /// half-written line. What is not understood simply leaves the default in place.
     ///
     /// A parse REPLACES the saved set: the store parses over a live object, and a merge
-    /// would bring back a talk the wearer had unsaved and restarted over.
+    /// would bring back a talk the user had unsaved and restarted over.
     void parse(const char* text, std::size_t len);
 
     /// Writes every setting as `key=value\n`, then every saved guid as one 32-hex line,
@@ -144,7 +144,7 @@ public:
 
     /// The largest the file can be: the mascots line, every guid line at the cap, every
     /// title line at the cap, and a little slack. Constant, so the store's read and write
-    /// buffers are constants too and nothing depends on how many talks a wearer saved.
+    /// buffers are constants too and nothing depends on how many talks a user saved.
     ///
     /// NOTE this grew when the title set was added (from ~13 KB to ~42 KB at the caps):
     /// the store's buffer is a member, so a build that skips the change still links but a

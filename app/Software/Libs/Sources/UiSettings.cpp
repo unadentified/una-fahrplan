@@ -251,7 +251,7 @@ void UiSettings::parse(const char* text, std::size_t len) {
     }
 
     // A parse REPLACES the saved set. The store reads into a live object, and a merge
-    // would resurrect a talk the wearer had unsaved and then restarted over.
+    // would resurrect a talk the user had unsaved and then restarted over.
     mSavedCount = 0;
     mSavedTitleCount = 0;
 

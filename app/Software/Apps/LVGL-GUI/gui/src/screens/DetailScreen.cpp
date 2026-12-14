@@ -74,7 +74,7 @@ constexpr lv_coord_t kTitleViewH = 62;   // 116..178: up to the room row
 constexpr lv_coord_t kMinScrollTravel = 17;
 constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
 /// How long the speaker hint stays up. Long enough to read on arrival, short enough that it is
-/// gone before the wearer has settled into reading the title.
+/// gone before the user has settled into reading the title.
 constexpr uint32_t kHintMs = 2500;
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
@@ -163,7 +163,7 @@ void DetailScreen::build()
     Draw::applyScreen(mRoot);
 
     // The save state, first and above everything: it is the one thing on this screen the
-    // wearer can CHANGE, and on a watch the answer to "did that work?" has to be where the
+    // user can CHANGE, and on a watch the answer to "did that work?" has to be where the
     // eye already is. Box before label, because LVGL draws in creation order.
     mSavedBox = Draw::box(mRoot, kSavedX, kSavedY, kSavedW, kSavedH, Palette::kSurface,
                           LV_RADIUS_CIRCLE);
@@ -171,7 +171,7 @@ void DetailScreen::build()
                               LV_TEXT_ALIGN_CENTER, Palette::kText);
     lv_obj_set_height(mSavedLabel, kSavedH);
 
-    // The time leads, small and dim: it is how a wearer finds this talk again in the
+    // The time leads, small and dim: it is how a user finds this talk again in the
     // list, so it is the label they arrived with rather than the thing they came to read.
     // kText, not kNow. Teal is a FILL colour on this panel - as type on the dark background
     // it reads as a darker blue than the panel behind it, which is exactly how it looked on
@@ -223,7 +223,7 @@ void DetailScreen::build()
     // placeable. Tighten the leading instead of pushing the layout down: 3 x 16 - 2 x 4 = 40.
     // NORMAL leading, three lines. The -4 that squeezed four lines in also closed the gap
     // between them until "EU Digital Omnibus" and "targeting GDPR" looked stacked - the
-    // wearer's report. Three lines at the font's own spacing read properly; a title that
+    // user's report. Three lines at the font's own spacing read properly; a title that
     // needs a fourth is ellipsised rather than crammed.
     lv_obj_set_style_text_line_space(mTitleRest, 0, 0);
     // Tall enough for any title. The WINDOW clips; the label must not clip itself, because
@@ -240,17 +240,17 @@ void DetailScreen::build()
     lv_label_set_long_mode(mRoomLabel, LV_LABEL_LONG_WRAP);
 
     // The talk's track, at the bottom. Green is this app's track colour on every screen -
-    // the filter header on the list, the committed value in the picker - so a wearer who
+    // the filter header on the list, the committed value in the picker - so a user who
     // has seen a filter sees the same mark here. It sits below the meta line rather than
     // beside it because the title can reach three lines (to about y145), and beside the
     // time because at y=60 the circle leaves only ~180 px - not enough for both the time
     // and a track name, and cutting the track name is the worst of the three options.
     // 186, not 196, and narrower than the body column. The panel is a CIRCLE: at y=204 its
     // usable width is already down to x 34..206, and a centred 190 px line starting at 196
-    // ran to x 29..210 - both ends outside the glass, which is exactly what the wearer
+    // ran to x 29..210 - both ends outside the glass, which is exactly what the user
     // reported as "the bottom line is not fully visible". 160 px at y=186 ends at y=200,
     // where the circle still offers +-89 px.
-    // ONE WORD. The wearer's call on the detail screen: the full category is not needed here
+    // ONE WORD. The user's call on the detail screen: the full category is not needed here
     // ("we don't have to render the category - at least not in full - one word maybe"). The
     // full name lives in the picker, where it is being chosen; here it only has to say which
     // strand the talk belongs to. Two lines at the bottom also read as a broken edge, which
@@ -280,7 +280,7 @@ void DetailScreen::build()
     // behind the talk, so they are L1. Both arcs are amber, because both are acts.
     //
     // The arcs are the signal, and the hint above names only what an arc cannot: the view
-    // behind L1. Saving is a state change the wearer can see in the pill, so it needs no
+    // behind L1. Saving is a state change the user can see in the pill, so it needs no
     // words - and a permanent line for either would cost the track word.
     mButtons = new SDK::LVGL::Buttons(mRoot);
     mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
@@ -352,7 +352,7 @@ void DetailScreen::onKey(uint8_t code)
             break;
 
         case Btn::R1:
-            // Save this talk to the wearer's day, or take it out of it. The DESIRED state
+            // Save this talk to the user's day, or take it out of it. The DESIRED state
             // travels rather than a toggle, so the service cannot be asked to flip
             // something it has already flipped - and the pill does not move here: it
             // moves when the service says so, which is what makes a failed write visible
@@ -408,7 +408,7 @@ void DetailScreen::formatWhen(char* out, std::size_t n, uint16_t whenMin)
 void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
 {
     // Ignore an answer to a question we are no longer asking: a reply can be in flight
-    // when the wearer has already gone back and opened a different row.
+    // when the user has already gone back and opened a different row.
     //
     // Matched on talkIdx once there is one, because a save is answered in the schedule's
     // numbering and the list's numbering may have moved underneath it - in "my day",
@@ -528,7 +528,7 @@ void DetailScreen::showSaved()
 {
     // The state comes from the MODEL - the last thing the service said - and never from the
     // button press. A save that failed to reach the service, or that the service refused,
-    // therefore shows as it is rather than as the wearer hoped.
+    // therefore shows as it is rather than as the user hoped.
     const bool on = saved();
 
     lv_obj_remove_flag(mSavedBox, LV_OBJ_FLAG_HIDDEN);
@@ -565,7 +565,7 @@ void DetailScreen::startTitleScroll()
     if (textH > kTitleViewH) {
         // Step the face down before moving anything. 14 px is ~8.3 px per character, so the
         // same window holds four lines instead of three - which is every title in the feed,
-        // and still text reads better than text that slides. The wearer asked for a marquee
+        // and still text reads better than text that slides. The user asked for a marquee
         // "FALLS nötig"; with the smaller face it usually is not.
         lv_obj_set_style_text_font(mTitleRest, &hack_italic_14, 0);
         lv_obj_update_layout(mTitleRest);
@@ -575,7 +575,7 @@ void DetailScreen::startTitleScroll()
         const lv_coord_t over = textH - kTitleViewH;
         if (over < kMinScrollTravel) {
             // A few pixels over is not worth sliding: the title rocked one line down and up,
-            // forever, which the wearer read as the screen being broken. Tighten the leading
+            // forever, which the user read as the screen being broken. Tighten the leading
             // by up to 4 px instead and leave it still.
             lv_obj_set_style_text_line_space(mTitleRest, static_cast<lv_coord_t>(-(over / 4 + 1)), 0);
             lv_obj_update_layout(mTitleRest);

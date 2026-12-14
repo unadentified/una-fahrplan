@@ -31,7 +31,7 @@ constexpr int32_t kValueX = 146, kValueY = 88, kValueW = 60, kValueH = 26;
 
 // The hints are one label per button, so each carries that button's arc colour: both acts
 // are amber, and both hints take it. The vision review asked for exactly this - naming a
-// button in a colour other than its arc leaves the wearer to map one onto the other.
+// button in a colour other than its arc leaves the user to map one onto the other.
 // Measured at Hack Italic 14: "filter" and "toggle" are 76 px each. Centring a 168 px
 // pair inside the 170 px the circle leaves at y=186 gives x=36..204 - and the first attempt,
 // at x=30/130, put "L1"'s first pixel and "toggle"'s last one just under the bezel. A census
@@ -65,7 +65,7 @@ constexpr int32_t kAboutHintX = 136, kAboutHintY = 122, kAboutHintW = 80;
 // inactive pill uses. Two reasons, and the second is the one that decided it: a big
 // enough block of the dark surface (#555555 on this panel) measures 2.82:1 against the
 // background, under the 3:1 floor - the deterministic design check calls it a FAIL, and
-// it is right that a wearer should not have to read a state that dim. The mid grey is
+// it is right that a user should not have to read a state that dim. The mid grey is
 // 7.4:1, and both states then take dark type on a light fill, which is the same pairing
 // the green ON state uses.
 constexpr const char* kOnText  = "ON";
@@ -109,7 +109,7 @@ void SettingsScreen::build()
     // ("L1/L2 scroll"). L1's used to sit alone at y=136 as a sentence - "L1 picks a track" -
     // which read as a caption for the MASCOTS row above it and matched neither of the two
     // hints beside it. R2 is not named on any other screen here, because back is the one
-    // input a wearer does not have to be told, so it gives up its place.
+    // input a user does not have to be told, so it gives up its place.
     //
     // The second row. "ABOUT" is the app's own name for the screen behind it, and the
     // hint beside it names the button in that button's arc colour, exactly as the foot
@@ -141,7 +141,7 @@ void SettingsScreen::build()
     // and in each case the only route to the screen behind the button was the one input
     // the screen did not point at. Three amber arcs on Settings now name three acts:
     // L1 filter, L2 about, R1 toggle. R2 stays white because back is the one input a
-    // wearer does not have to be told.
+    // user does not have to be told.
     mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::AMBER,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 
@@ -167,7 +167,7 @@ void SettingsScreen::onKey(uint8_t code)
         case Btn::L1:
             // The track picker lives here because there is nowhere else to put it: the
             // list uses all four buttons plus the one chord the SDK defines (L1R2), so a
-            // picker reached from the list would have to displace something the wearer
+            // picker reached from the list would have to displace something the user
             // already relies on. Settings has a free button and is where a filter belongs
             // anyway.
             ScreenManager::instance().goTo(ScreenId::Filter);

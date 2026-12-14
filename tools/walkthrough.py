@@ -1,13 +1,12 @@
-# !/usr/bin/env python3
+#!/usr/bin/env python3
 """Exhaustive simulator walkthrough: every button, every depth, measured.
 
 Why: pressing an app by hand finds a dead day indicator or an inert long press only if someone
 happens to press exactly that. This enumerates instead of hoping, and judges each step by whether
 the screen CHANGED - a step that yields a pixel-identical frame is a defect nobody had to notice.
 
-Copy into the app repo (e.g. tools/walkthrough.py) and adjust the defaults:
-    python3 tools/walkthrough.py --sim-dir app/Software/Apps/LVGL-GUI/simulator \
-        --binary FahrplanLVGLSimulator --depth 2 --out render/walk
+Run from the repo root, with UNA_SDK pointing at an SDK checkout:
+    UNA_SDK=../una-sdk python3 tools/walkthrough.py --depth 2 --out render/walk
 
 Exit code 1 on any dead step or crash, so it works as a gate.
 """
@@ -46,6 +45,9 @@ def spec_for(seq, start_ms=2000, gap_ms=1500):
 
 def run_all(specs, root, out_dir, sim_dir, binary):
     """One container for every sequence - docker start-up would otherwise dominate."""
+    sdk = os.environ.get("UNA_SDK")
+    if not sdk:
+        raise SystemExit("set UNA_SDK to the SDK checkout (it is mounted read-only at /una-sdk)")
     rel = out_dir.relative_to(root)
     specs_dir = out_dir / "specs"
     shutil.rmtree(specs_dir, ignore_errors=True)
@@ -72,7 +74,7 @@ def run_all(specs, root, out_dir, sim_dir, binary):
     subprocess.run(
         ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
          "-e", "HOME=/tmp", "-v", f"{root}:/work",
-         "-v", "/home/hermes/una-sdk:/una-sdk:ro", "-e", "UNA_SDK=/una-sdk",
+         "-v", f"{sdk}:/una-sdk:ro", "-e", "UNA_SDK=/una-sdk",
          "-w", f"/work/{rel}", "una-sim", "bash", f"/work/{rel}/run.sh"],
         check=False)
     exits = {}

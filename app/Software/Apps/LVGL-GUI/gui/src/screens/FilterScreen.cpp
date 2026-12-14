@@ -141,10 +141,10 @@ FilterScreen::~FilterScreen()
 uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
-    // at all would be a blank screen the wearer cannot back out of by scrolling.
+    // at all would be a blank screen the user cannot back out of by scrolling.
     // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 clear + 1 Settings = trackCount + 5.
     // The same rows in both modes: the filters narrow the saved list too, so hiding them
-    // in saved mode took away the categories the wearer expects to see.
+    // in saved mode took away the categories the user expects to see.
     const int rows = 1 + 1 + mModel.trackCount() + 3;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
 }
@@ -242,7 +242,7 @@ void FilterScreen::rebuild()
         const uint8_t day = mModel.activeDay();
         // "FILTER" in front, in the dim colour. Without it this line read as the first
         // row of the wheel: it names the filter in force, so it does not move as you
-        // scroll, and the wearer reported exactly that - "Ethics, Society, … always
+        // scroll, and the user reported exactly that - "Ethics, Society, … always
         // stays".
         //
         // "SAVED" when the saved set is the source. The filters narrow it too, so the
@@ -333,7 +333,7 @@ void FilterScreen::build()
 {
     Draw::applyScreen(mRoot);
 
-    // The header states what is IN FORCE - the one fact a picker must not make the wearer
+    // The header states what is IN FORCE - the one fact a picker must not make the user
     // infer from the highlight, because the lens is the CURSOR and moves as they scroll.
     // It replaces the old static "TRACKS" title, which said nothing the arcs do not.
     mTitle = Draw::label(mRoot, &hack_italic_14, "FILTER", kTitleX, kTitleY, kTitleW,
@@ -375,9 +375,9 @@ void FilterScreen::build()
 void FilterScreen::onShow()
 {
     // NOTE: the clear row's armed state is NOT reset here. onShow runs again on pushes the
-    // wearer did not cause, and resetting here wiped the confirmation between the two
+    // user did not cause, and resetting here wiped the confirmation between the two
     // SELECTs - measured: the row never repainted and the second press re-armed instead of
-    // clearing. It is disarmed by any other key instead, which is the only way the wearer
+    // clearing. It is disarmed by any other key instead, which is the only way the user
     // can actually leave the row.
     // Ask on every show. The service answers with the whole table in a handful of small
     // messages, so this is cheap - and it means a picker opened before the start-up push
@@ -385,7 +385,7 @@ void FilterScreen::onShow()
     mModel.requestTracks();
     rebuild();
 
-    // Park the cursor where the wearer's next act is: the day row when the filter is in
+    // Park the cursor where the user's next act is: the day row when the filter is in
     // force, the switch when the saved set is (the only other row there is Settings).
     if (mMenu && mMenu->count() > kSavedRow) {
         const bool saved = mModel.listMode() == fahrplan::Message::kListModeSaved;
@@ -395,7 +395,7 @@ void FilterScreen::onShow()
 
 void FilterScreen::onKey(uint8_t code)
 {
-    // Moving the cursor or leaving disarms the clear row: the wearer moved on, and a
+    // Moving the cursor or leaving disarms the clear row: the user moved on, and a
     // destructive act must not be left half-asked. Named keys only - the framework also
     // delivers a RELEASE event, and "any key but SELECT" disarmed on that, so the
     // confirmation never survived the press that made it.
@@ -451,7 +451,7 @@ void FilterScreen::onKey(uint8_t code)
             break;
 
         case Btn::R2: {
-            // BACK returns where the wearer came from - Home (L1) or Settings - instead of
+            // BACK returns where the user came from - Home (L1) or Settings - instead of
             // the talk list, which is only where the filter used to be opened from.
             ScreenId back = ScreenManager::instance().previous();
             if (back == ScreenId::Filter || back == ScreenId::List) {
@@ -487,7 +487,7 @@ void FilterScreen::onStatus(const fahrplan::Message::Status&)
 void FilterScreen::onSnapshot(const fahrplan::Message::Snapshot&)
 {
     // The active filter lives in the snapshot, and it may have changed underneath us (a
-    // reload, or the wearer arriving from another screen) - so the " *" marker is
+    // reload, or the user arriving from another screen) - so the " *" marker is
     // refreshed from here rather than tracked locally.
     rebuild();
 }

@@ -491,7 +491,7 @@ TEST(snapshotTrack, the_page_reports_the_filter_it_was_built_with)
     EXPECT_EQ(oneRoom.roomFilter, 1);
 }
 
-// ------------------------------------------------------------ the wearer's own set
+// ------------------------------------------------------------ the user's own set
 //
 // "My day" is a second view over the programme, not a separate world: the saved talks
 // are a SELECTION from the schedule, so they keep the programme's order and the
@@ -521,7 +521,7 @@ Guid guidOf(int i) {
     return g;
 }
 
-/// A saved set holding the guids of the named talks - the wearer's marks, expressed as
+/// A saved set holding the guids of the named talks - the user's marks, expressed as
 /// the identities the store actually keeps.
 UiSettings savedTalks(std::initializer_list<int> indexes) {
     UiSettings ui;
@@ -535,7 +535,7 @@ UiSettings savedTalks(std::initializer_list<int> indexes) {
 
 TEST(saved, my_day_lists_only_the_saved_talks_in_programme_order) {
     Schedule s = load();
-    UiSettings ui = savedTalks({3, 1});   // saved out of order, as a wearer would
+    UiSettings ui = savedTalks({3, 1});   // saved out of order, as a user would
     ListPage page;
     buildListPage(s, ui, fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                   fahrplan::Message::kListModeSaved, 0, 1, page);
@@ -550,7 +550,7 @@ TEST(saved, my_day_lists_only_the_saved_talks_in_programme_order) {
 
 TEST(saved, an_empty_day_is_empty_rather_than_falling_back_to_the_programme) {
     // The failure this guards against is a mode that is IGNORED and silently shows
-    // everything: a wearer who has saved nothing must not be handed the whole congress
+    // everything: a user who has saved nothing must not be handed the whole congress
     // and told it is their day.
     Schedule s = load();
     ListPage page;
@@ -562,7 +562,7 @@ TEST(saved, an_empty_day_is_empty_rather_than_falling_back_to_the_programme) {
 
 TEST(saved, a_saved_talk_is_marked_in_the_whole_programme_too) {
     // The mark travels with the talk rather than with the view, so the programme can show
-    // the wearer which of the talks in front of them they have already picked.
+    // the user which of the talks in front of them they have already picked.
     Schedule s = load();
     // Talk 1 is the second row on a two-row page; talk 2 would be the third and no longer
     // fits, which is the point of the page being 2 - the rows carry whole titles instead.
@@ -592,7 +592,7 @@ TEST(saved, the_page_reports_which_set_it_is_walking) {
 
 TEST(saved, the_saved_set_is_narrowed_by_the_programme_filters) {
     // Saved answers WHICH talks; the filters answer WHICH PART of the programme, and the
-    // wearer wants both: "when saved only is selected, i dont see any categories anymore".
+    // user wants both: "when saved only is selected, i dont see any categories anymore".
     // Picking a track inside the saved set has to mean something, so the two compose. What
     // keeps that honest is the empty state naming the filter (see ListScreen), not ignoring
     // the filter - which is what an earlier release did, after a day left on D3 emptied a
@@ -645,7 +645,7 @@ TEST(saved, the_detail_of_a_saved_talk_answers_in_the_days_numbering) {
 }
 
 TEST(saved, unsaving_in_my_day_leaves_the_talk_with_no_place_in_the_list) {
-    // The wearer can unsave the talk they are looking at, which takes it out of the view
+    // The user can unsave the talk they are looking at, which takes it out of the view
     // they are looking at it FROM. Saying so is the point: index 0 would be a different
     // talk, and a screen told "0" would highlight the wrong row.
     Schedule s = load();
@@ -679,7 +679,7 @@ TEST(saved, saving_from_the_programme_view_keeps_the_index_it_was_opened_at) {
 }
 
 TEST(saved, an_index_past_the_end_of_the_programme_is_not_a_talk) {
-    // The wearer cannot produce this - the save names a talk they were shown - but a
+    // The user cannot produce this - the save names a talk they were shown - but a
     // stale save, or a programme that shrank between the message and the answer, can.
     Schedule s = load();
     Detail d;
@@ -710,7 +710,7 @@ TEST(saved, the_position_and_the_talk_are_two_views_of_one_sequence) {
 }
 
 TEST(saved, the_mark_follows_the_guid_across_a_programme_that_dropped_a_talk) {
-    // The whole reason the saved set is keyed by identity. The wearer saved "After The
+    // The whole reason the saved set is keyed by identity. The user saved "After The
     // Break" (talk 2); a revision drops the first talk, so every later talk shifts up a
     // slot. An index-keyed mark would now point at "Closing" - a different talk,
     // silently, with nothing on screen to say so. The guid keeps it on the talk chosen.

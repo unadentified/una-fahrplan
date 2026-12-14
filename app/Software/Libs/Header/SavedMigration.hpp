@@ -11,9 +11,9 @@
 //
 // A title match is FUZZY, though: two talks can share a title, and a talk can be reworded
 // between revisions. So the migration is not applied silently. It is COMPUTED here and
-// OFFERED to the wearer, and only an explicit acceptance rewrites anything. The property
+// OFFERED to the user, and only an explicit acceptance rewrites anything. The property
 // that matters is that a FAILED match is VISIBLE: the offer reports how many saves could
-// not be matched, so the wearer sees "3 of your saved talks could not be matched" rather
+// not be matched, so the user sees "3 of your saved talks could not be matched" rather
 // than silently losing them. Declining leaves the title-keyed saves exactly as they were.
 //
 // Deliberately pure and SDK-free, so the matching rule is exhaustively host-testable.
@@ -45,7 +45,7 @@ MigrationOffer computeMigrationOffer(const Schedule& s, const UiSettings& ui);
 /// keys. Unmatched saves are left untouched. Returns the number migrated.
 ///
 /// Called only on an explicit ACCEPTANCE - this is the one place a save changes key,
-/// and the wearer must have said so.
+/// and the user must have said so.
 int applyMigration(const Schedule& s, UiSettings& ui);
 
 }  // namespace fahrplan

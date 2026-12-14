@@ -46,7 +46,7 @@ class TitleSplitTests(unittest.TestCase):
         """<big> <space> <lower> must reproduce the title, for every talk.
 
         A wrong reading is still readable; a dropped fragment is a wrong title on
-        the wearer's wrist, and nothing else in the pipeline would notice.
+        the user's wrist, and nothing else in the pipeline would notice.
         """
         broken = []
         for t in self.titles:

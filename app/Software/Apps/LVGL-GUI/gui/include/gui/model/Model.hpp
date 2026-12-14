@@ -107,7 +107,7 @@ public:
     void setSelected(uint16_t idx) { mSelected = idx; }
 
     /**
-     * @brief Whether the wearer turned the boot-screen mascots off.
+     * @brief Whether the user turned the boot-screen mascots off.
      *
      * Read from the last snapshot rather than kept as state of its own: the service
      * owns the preference (it is the process with the file system) and reports it in
@@ -135,14 +135,14 @@ public:
     uint8_t activeDay() const { return mStatus.dayFilter; }
     void setDay(uint8_t day);
 
-    /// Save a talk to the wearer's day, or take it out of it. Named by the talk's GUID
+    /// Save a talk to the user's day, or take it out of it. Named by the talk's GUID
     /// (Model::detailGuid(), sent alongside the Detail rather than on it), not by its place
     /// in the schedule: a programme position moves when a talk is added or dropped, so a
     /// place-keyed save would come to mean a different talk after a revision. The guid is
     /// the talk's identity and does not move.
     void setSaved(const fahrplan::Guid& guid, bool on);
 
-    /// Which set the list walks: the programme, or the wearer's own saved talks.
+    /// Which set the list walks: the programme, or the user's own saved talks.
     void setListMode(uint8_t mode);
 
     /// Forget every saved talk. The screen that calls this has already asked twice.

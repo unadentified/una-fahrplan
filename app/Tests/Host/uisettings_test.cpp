@@ -3,7 +3,7 @@
 //
 // The two failure modes worth pinning are the quiet ones. A parser that REJECTS an
 // unknown line stops the app from starting after an upgrade, and a writer that
-// reports success on a short write leaves a wearer toggling a setting that never
+// reports success on a short write leaves a user toggling a setting that never
 // comes back. Both are cheap to test here and expensive to find on a watch.
 //
 // The saved set is keyed by GUID, not by index. That is the whole point of the
@@ -353,7 +353,7 @@ TEST(ui, store_missing_file_is_not_a_failure) {
 }
 
 TEST(ui, store_loads_an_empty_file_as_nothing_saved) {
-    // A file that exists but holds nothing: not corruption, simply a wearer who has saved
+    // A file that exists but holds nothing: not corruption, simply a user who has saved
     // nothing. It must load clean rather than failing the load.
     FakeFileSystem fs;
     fs.seedFile(kUiSettingsPath, "");
@@ -457,7 +457,7 @@ TEST(ui, a_parse_of_a_file_replaces_the_title_set_too) {
 
 TEST(ui, clear_saved_forgets_both_keyings) {
     // The clear row on the filter screen sends one message and expects both sets gone: a
-    // guid-keyed save and a title-keyed one are the same thing to the wearer, and leaving
+    // guid-keyed save and a title-keyed one are the same thing to the user, and leaving
     // either behind would make the row lie about what it did.
     UiSettings s;
     Guid g {};

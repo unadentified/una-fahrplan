@@ -1,9 +1,8 @@
 // Tests for the GUI's copy of the Snapshot message out of the framework's buffer.
 //
-// copySnapshot is field by field (the base class is not copyable), and that copy has
-// rotted three times: trackFilter, mode and currentDay/nextDay were each added to a
-// message and not to its copy. Every time it compiled, the suite passed, and the GUI
-// showed defaults. This test makes a dropped field a failure.
+// copySnapshot is field by field (the base class is not copyable), and a field added to
+// the message but not to its copy compiles, passes every other test, and leaves the GUI
+// showing a default. This test makes a dropped field a failure.
 //
 // The technique: fill both objects with 0xAA, give every field of src a distinct
 // non-default value, copy, and compare the whole object byte for byte. Padding and the

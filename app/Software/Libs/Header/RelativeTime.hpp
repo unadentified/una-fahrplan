@@ -1,7 +1,7 @@
 /**
  ******************************************************************************
  * @file    RelativeTime.hpp
- * @brief   "in 3 days", "1:20 left" - a relative time a wearer can read.
+ * @brief   "in 3 days", "1:20 left" - a relative time a user can read.
  *
  * Pure logic, deliberately SDK-free: this is arithmetic that looks right and is not, so
  * it earns a host test that runs in milliseconds (app/Tests/Host/relativetime_test.cpp)

@@ -21,7 +21,7 @@ namespace fahrplan {
 // describe how the schedule was obtained, which is the store's business, not the
 // snapshot's.
 /// The day axis of the programme view: kAllDays, or 1..N. Set by the service when the
-/// wearer picks a day; every builder in SnapshotBuilder honours it.
+/// user picks a day; every builder in SnapshotBuilder honours it.
 void setDayFilter(uint8_t day);
 uint8_t dayFilter();
 
@@ -41,7 +41,7 @@ void buildSnapshot(const Schedule& s,
 //
 // `mode` (kListModeAll / kListModeSaved) decides WHAT the filtered sequence is: the
 // whole programme, or only the talks `ui` has saved. Both the page's numbering and its
-// total come from that one sequence, so a page can never mix the two sets - the wearer
+// total come from that one sequence, so a page can never mix the two sets - the user
 // would be scrolling through a list whose length changed under them.
 void buildListPage(const Schedule& s,
                    const UiSettings& ui,
@@ -84,7 +84,7 @@ bool resolveTalkIndex(const Schedule& s,
                       int* outGlobal);
 
 // The same, but addressed by the talk's index in the SCHEDULE rather than by its place
-// in the list. This is how the service answers a SetSaved: the wearer saved or unsaved
+// in the list. This is how the service answers a SetSaved: the user saved or unsaved
 // the talk they were looking at, the saved set has changed, and the list numbering may
 // have moved underneath them - so the answer is addressed in the numbering that does not
 // move, and says where the talk now sits (`out.index`, or kNotInSequence when unsaving
@@ -118,7 +118,7 @@ int talkIndexAt(const Schedule& s,
                 uint16_t filteredIndex);
 
 // The inverse: where a talk sits in the filtered sequence, or -1 when the current view
-// does not contain it at all. Without this, "the talk the wearer just unsaved" has no
+// does not contain it at all. Without this, "the talk the user just unsaved" has no
 // position, and a screen would be told a position that belongs to a different talk.
 int filteredIndexOf(const Schedule& s,
                     const UiSettings& ui,

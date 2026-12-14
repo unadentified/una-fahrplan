@@ -4,7 +4,7 @@
 /// that fitted the hero line and pushed the rest down. That is why the watch showed
 /// "…vor dem Algorithm" and "KI-Bullshit im Beruf - und was man als Betriebsrat dagegen t…":
 /// the break landed wherever the pixels ran out, which is almost never where the title means
-/// something. The wearer asked for the opposite - break it where it makes sense, h1 then h2.
+/// something. The user asked for the opposite - break it where it makes sense, h1 then h2.
 ///
 /// The rules are ordered by how strongly the punctuation marks a real boundary:
 ///

@@ -5,7 +5,7 @@
 // parsing itself is UiSettings' and is host-tested without an SDK.
 //
 // The failures are deliberately quiet. A watch that cannot write a preference must
-// still start, still show the schedule, and still let the wearer toggle the
+// still start, still show the schedule, and still let the user toggle the
 // setting - it just will not remember it, and the log says so. Refusing to run
 // because a settings file is missing would be a far worse trade.
 
@@ -30,7 +30,7 @@ public:
     bool save(SDK::Interface::IFileSystem& fs, const UiSettings& in);
 
     /// Bytes read or written at most. One line per saved talk, so the file's size now
-    /// grows with the wearer's set: the ceiling is the whole file at the cap, which
+    /// grows with the user's set: the ceiling is the whole file at the cap, which
     /// UiSettings owns, so the two cannot drift. The parser tolerates a file cut short.
     static constexpr std::size_t kMaxBytes = UiSettings::kMaxFileBytes;
 

@@ -53,7 +53,7 @@ constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 
 // ONE legend line, and it has to fit the circle rather than the screen: at y=206 the glass is
 // 133 px wide, at y=220 only 133 - so two lines of "everything" were 133 px outside the
-// glass on the first attempt (measured). This names the two buttons the wearer cannot guess
+// glass on the first attempt (measured). This names the two buttons the user cannot guess
 // - the two that open a VIEW - and leaves R1/R2 to the press they reward immediately.
 // ASCII only: the 14 px italic face has no U+00B7, so a middle dot rendered as a hollow
 // box - measured on the render, not assumed.
@@ -68,11 +68,11 @@ constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
 constexpr int32_t kHintX = 70, kHintY = 192, kHintW = 100;
 constexpr int32_t kHint2Y = 206;
 // "UP" and "DOWN", not "L1" and "L2": that is what is printed beside the buttons on the
-// watch itself, and the wearer reads the glass and the case in the same words. A version
+// watch itself, and the user reads the glass and the case in the same words. A version
 // named the buttons L1/L2 for three hours; it was the only screen in the app that did.
 constexpr const char* const kHintText  = "UP filter";
 constexpr const char* const kHint2Text = "DOWN day";
-// Named as the BEZEL names them - UP and DOWN - not as the code does. The wearer asked for
+// Named as the BEZEL names them - UP and DOWN - not as the code does. The user asked for
 // this directly: "l1, l2 are hard, i dont think anyone really knows what l1, l2 means". A hint
 // beside each button is impossible: the buttons sit outside the glass, so a label there would
 // be under the bezel (DEVICE.md: glass r=119, content circle r=108).
@@ -174,11 +174,11 @@ void HomeScreen::build()
 
     // All four arcs are lit now, and each one is named by its own arc colour rather than
     // by a legend: R1 amber = act (the whole programme), L1 amber = act (the app's own
-    // preferences), L2 amber = act (the wearer's own day, a SECOND VIEW of the same
+    // preferences), L2 amber = act (the user's own day, a SECOND VIEW of the same
     // list), R2 white = back, which from here is exit.
     //
     // L2 was the last dark arc on this screen, and it is the right home for the second
-    // view: the wearer's day is not a setting (it is a thing to look at), and it is not
+    // view: the user's day is not a setting (it is a thing to look at), and it is not
     // something to reach through the list, because the point of it is to be the view you
     // start from. A lit arc promises a button that does something - now all four do.
     mButtons = new SDK::LVGL::Buttons(mRoot);
@@ -225,7 +225,7 @@ void HomeScreen::onKey(uint8_t code)
         case Btn::R1:
             // R1 is "act" on every screen. Here, act means the whole programme - and it
             // says so to the service rather than relying on whatever the list was left
-            // in, so the button names its destination however the wearer arrived here.
+            // in, so the button names its destination however the user arrived here.
             mModel.setListMode(fahrplan::Message::kListModeAll);
             mModel.requestList(0);
             ScreenManager::instance().goTo(ScreenId::List);
@@ -234,14 +234,14 @@ void HomeScreen::onKey(uint8_t code)
             // The hint under the countdown says "DOWN day", and now the button does that:
             // it steps the day filter All -> D1 -> D2 ... -> All. It used to open the saved
             // list instead, which meant the deepest label on the screen was the one that
-            // lied, and a wearer who pressed it looking for a day got a list that ignored
+            // lied, and a user who pressed it looking for a day got a list that ignored
             // every filter they had set.
             mModel.setDay(fahrplan::Message::kNextDay);
             break;
         }
         case Btn::L1:
             // L1 opens the PROGRAMME FILTER - what the legend under the countdown promises
-            // and what the wearer asked for ("switch through categories and days"). It used
+            // and what the user asked for ("switch through categories and days"). It used
             // to open Settings, which is why the hint was a lie: nothing on this screen led
             // to a filter. Settings moved to the filter screen's last row, where it is still
             // one press away and no longer invisible.
@@ -288,7 +288,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
         // there is nothing to wait for and nothing to sync. It means the build carried no
         // programme, which is the case until the congress publishes its feed and the bake
         // picks it up. The previous wording ("Waiting for the first sync") described the
-        // push-from-phone model this app no longer has, and would send a wearer looking for
+        // push-from-phone model this app no longer has, and would send a user looking for
         // a sync that does not exist.
         std::snprintf(mPillBuf, sizeof mPillBuf, "NO DATA");
         pillColor = Palette::kSurface;
@@ -305,7 +305,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
             // In a gap, or before the conference: lead with what is coming, because an
             // empty headline reads as "nothing is happening".
             // SAVED when the service preferred a saved talk: the pill has to name what the
-            // headline is, or a talk the wearer never marked looks like the schedule's own
+            // headline is, or a talk the user never marked looks like the schedule's own
             // next one.
             std::snprintf(mPillBuf, sizeof mPillBuf, "%s",
                           (snap.flags & fahrplan::Message::kFlagNextSaved) ? "SAVED" : "NEXT");
@@ -323,7 +323,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
         }
     } else {
         // Something is on. The headline is the current talk; if several run in
-        // parallel, say so rather than pretending there is only one - the wearer is
+        // parallel, say so rather than pretending there is only one - the user is
         // the only one who knows which room they are standing in.
         std::snprintf(mPillBuf, sizeof mPillBuf, "NOW");
         if (snap.runningNow > 1) {
@@ -403,7 +403,7 @@ void HomeScreen::redraw()
     lv_label_set_text(mTitleLabel, mTitleBuf);
     // The separator is a plain hyphen because the Hack faces carry no U+00B7 and drew a box.
     // The label names the DAY FILTER in force and says 'All' when there is none. Printing the
-    // next talk's day made the first DOWN step from all to D1 pixel-identical - the wearer pressed,
+    // next talk's day made the first DOWN step from all to D1 pixel-identical - the user pressed,
     // the state moved, and the glass showed no change.
     const uint8_t filterDay = mModel.activeDay();
     if (mTimeBuf[0] == '\0') {

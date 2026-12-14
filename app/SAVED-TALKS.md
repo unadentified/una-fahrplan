@@ -1,8 +1,8 @@
 # Saved talks: the identity, the file, and the lookup
 
-The wearer marks talks to walk the day with. This is how that set is stored, why it is stored
-this way, and what was rejected getting here. It changed twice in one session, and both
-reversals were for good reasons — so the reasons are the point of this note.
+The user marks talks to walk the day with. This is how that set is stored, why it is stored
+this way, and which alternatives were rejected getting here — the reasons are the point of
+this note.
 
 ## The requirement
 
@@ -16,7 +16,7 @@ A bitmask over the programme's talk **indices**, one bit per talk, 50 bytes. Com
 width, no identity type needed.
 
 But a programme position is not an identity. Drop one talk and every later talk moves up a
-slot, so the wearer's marks silently come to point at **different talks**. No error, nothing
+slot, so the user's marks silently come to point at **different talks**. No error, nothing
 visible to notice, no way to tell afterwards. The design was compact and *wrong*, and wrong
 in the quiet direction.
 
@@ -87,12 +87,12 @@ the array — three moving parts to save a scan that costs nothing at two rows a
 `embed-schedule.py` should assert that **every talk has a guid and that they are unique**. A
 duplicate in the feed would silently merge two saved talks — the exact failure this design
 exists to prevent — and it costs a sort at build time, where it is caught before shipping
-rather than inferred later from a wearer's odd-looking list.
+rather than inferred later from a user's odd-looking list.
 
 ## Migration
 
 None needed when this was written: nothing had shipped with saved talks in it. That is no
-longer true — the store has been in a released app since the 1.1.3x builds, so a wearer's
+longer true — the store has been in a released app since the 1.1.3x builds, so a user's
 file now exists on a watch and the format is a compatibility surface. Adding a line type is
 free; changing what an existing line means is not, and would need a migration that reads the
 old meaning before it writes the new one.
@@ -121,7 +121,7 @@ and reports how many matched and how many did **not**. A title match is fuzzy, s
 migration is **OFFERED, never applied silently**: the service pushes a `MigrationOffer`,
 the `MigrationScreen` shows the counts and answers in one press, and only an explicit
 accept rewrites the matched saves as guids and drops their title keys. Declining leaves
-them exactly as they were, and is session-only — the wearer is asked again next launch,
+them exactly as they were, and is session-only — the user is asked again next launch,
 not the moment they say no. A save that could not be matched is **SHOWN** on the screen
 ("N could not be matched"), never silently dropped.
 
@@ -131,7 +131,7 @@ Once migrated, the guid is the identity and the title never matters again.
 
 The saved set answers *which talks*; the day and track filters answer *which part of the
 programme*. They compose: `saved` narrows the list to the saved talks, and a track or day on
-top narrows it again. That is the behaviour the wearer asked for, and it has one trap worth
+top narrows it again. That is the behaviour the user asked for, and it has one trap worth
 naming — a saved talk on D2 under a `Day 3` filter is not on screen, and a bare "nothing here"
 would read as "you saved nothing".
 
@@ -142,17 +142,17 @@ clears the filter. The count is the honest part; the filter is the explanation.
 Clearing is the one destructive act in the app, and it is deliberately awkward:
 
 - the filter wheel's last row but one reads `Clear saved (N)` — the count says how much it
-  would forget, so a wearer can check it against what they think they saved;
+  would forget, so a user can check it against what they think they saved;
 - the first `SELECT` only arms it (`Clear all? again`);
 - any `UP`/`DOWN`/`BACK` disarms it, and only the second `SELECT` sends `ClearSaved`;
 - the service clears both keyings at once and pushes a fresh snapshot, so every screen that
   shows a saved mark redraws from one source.
 
-Two implementation notes, both found by watching a render rather than by reading the code:
-`onShow` runs again on pushes the wearer did not cause, so resetting the arm there wiped the
-confirmation between the two presses; and the framework delivers a RELEASE event as well as a
-press, so "any key other than SELECT disarms" disarmed on the release of the very press that
-armed it. The disarm names its keys.
+Two implementation notes that the code alone does not make obvious: `onShow` runs again on
+pushes the user did not cause, so resetting the arm there wipes the confirmation between the
+two presses; and the framework delivers a RELEASE event as well as a press, so "any key other
+than SELECT disarms" would disarm on the release of the very press that armed it. The disarm
+names its keys.
 
 ## Where the pieces live
 
