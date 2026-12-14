@@ -1,9 +1,8 @@
 # Device: UNA Watch
 
-The constraints the UI is designed against. Kept here as a versioned file so a design
-review can be grounded in them rather than in generic advice — the app-design pipeline
-calls this out as a rule, because "review the design" with no device context produces
-advice that does not apply.
+The constraints the UI is designed against, kept in the repository so that a design review is
+grounded in measurements rather than in generic advice: "review the design" with no device
+context produces advice that does not apply.
 
 ## Display
 

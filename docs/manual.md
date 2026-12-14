@@ -6,15 +6,15 @@ needs a connection.
 
 ## The four buttons
 
-`L1` and `L2` are the two buttons on the left, upper and lower; `R1` and `R2` the two on
+The case has four buttons: `UP` and `DOWN` on the left, upper and lower; `SELECT` and `BACK` on
 the right. Most screens print what their buttons do in the strip at the foot, in that
 button's own colour, so the hints are the manual while you learn. The talk screen has no
-room for a strip: it names the one act an arc cannot show — `L1 speakers` — for a moment
+room for a strip: it names the one act an arc cannot show — `UP speakers` — for a moment
 when the talk opens, then gives that line back to the track.
 
-Two rules hold everywhere: **R2 goes back**, and **R1 is the act** — open, pick, save.
+Two rules hold everywhere: **BACK goes back**, and **SELECT is the act** — open, pick, save.
 
-**Holding `L2`** for half a second steps the day, the same as `L2` does on Home. It works on
+**Holding `DOWN`** for half a second steps the day, the same as `DOWN` does on Home. It works on
 the talk and in the filter, where a tap would otherwise scroll. While the app is open it
 also owns that button: the watch's music shortcut comes back when you leave.
 
@@ -24,11 +24,11 @@ What you see: the talk that is on now, or the next one, in large letters. Above 
 saying `SAVED` when you have saved that talk, and the room it is in. Below it a bar for
 how far the talk has run, and how long until it starts.
 
-- `L1` — **filter** (tracks and days)
-- `L2` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
+- `UP` — **filter** (tracks and days)
+- `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
   shown in front of the countdown, e.g. `D1 - in 14 days`.
-- `R1` — **the whole programme**, as a list
-- `R2` — leave the app
+- `SELECT` — **the whole programme**, as a list
+- `BACK` — leave the app
 
 ## 2. The list
 
@@ -38,11 +38,11 @@ if one is set, then the track, then the start time of the row the cursor is on:
 short for `All tracks` whenever a day already narrows the list: both words beside the time do
 not fit, and the fitter used to drop the time instead.
 
-- `L1` / `L2` — scroll; at either end of a page it turns the page
-- `R1` — open the selected talk
-- `L1` + `R2` together — jump to whatever is running right now. Only meaningful while the
+- `UP` / `DOWN` — scroll; at either end of a page it turns the page
+- `SELECT` — open the selected talk
+- `UP` + `BACK` together — jump to whatever is running right now. Only meaningful while the
   congress is on; before it starts, the list stays where it is.
-- `R2` — back to Home
+- `BACK` — back to Home
 
 ## 3. A talk
 
@@ -53,10 +53,10 @@ with the track as a single word below it (`Ethics`).
 Long titles are set in a smaller face so they fit; only a title that is still too tall for
 the glass starts to scroll slowly up and down by itself.
 
-- `R1` — save / unsave this talk (the `SAVED` pill appears at once)
-- `L1` — speakers and credits
-- `L2` held — next day, and back to the list
-- `R2` — back to the list
+- `SELECT` — save / unsave this talk (the `SAVED` pill appears at once)
+- `UP` — speakers and credits
+- `DOWN` held — next day, and back to the list
+- `BACK` — back to the list
 
 ## 4. The filter
 
@@ -67,20 +67,20 @@ walks, while everything under it narrows *which part of the programme*. Switch i
 same day and track rows narrow your saved talks — pick `Ethics` and the list shows only the
 talks you saved in it.
 
-The day sits at the top and cycles in place: `R1` on it walks all → D1 → D2 … → all and
+The day sits at the top and cycles in place: `SELECT` on it walks all → D1 → D2 … → all and
 leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
 below the tracks, which on a wheel that shows two rows at a time meant nobody ever found it.
 
 The caption above the wheel names what is in force (`FILTER All tracks`, `FILTER Ethics, Soc
 D2`). It is a caption, not a row: it does not move when you scroll.
 
-- `L1` / `L2` — scroll
-- `L2` held — next day, without leaving the filter
-- `R1` — pick. A **day** cycles and stays put. A track takes you straight to the list,
+- `UP` / `DOWN` — scroll
+- `DOWN` held — next day, without leaving the filter
+- `SELECT` — pick. A **day** cycles and stays put. A track takes you straight to the list,
   filtered.
-- `R1` on **Saved only** flips the switch and stays here, so a day and a track can be set in
+- `SELECT` on **Saved only** flips the switch and stays here, so a day and a track can be set in
   the same visit. The caption above says which of the two is in force: `FILTER …` or `SAVED …`.
-- `R1` on **Settings** opens it; `R2` back to where you came from.
+- `SELECT` on **Settings** opens it; `BACK` back to where you came from.
 
 ## 5. Your own selection
 
@@ -100,21 +100,21 @@ the app, and it is not undoable.
 
 ## 6. Settings
 
-- `R1` — toggle `MASCOTS` (the small figures that appear on the talk screens)
-- `L1` — filter
-- `L2` — about
-- `R2` — home
+- `SELECT` — toggle `MASCOTS` (the small figures that appear on the talk screens)
+- `UP` — filter
+- `DOWN` — about
+- `BACK` — home
 
 ## 7. About
 
-Two pages: what the app is, and where the programme data comes from. `L1` turns the page,
-`R2` goes back to Settings.
+Two pages: what the app is, and where the programme data comes from. `UP` turns the page,
+`BACK` goes back to Settings.
 
 ## 8. Speakers
 
-Reached from a talk with `L1`. The people and their credit as the programme lists them —
+Reached from a talk with `UP`. The people and their credit as the programme lists them —
 or `No speakers listed` when the programme does not name them, which is the case for most
-talks in the 40C3 feed. `R2` returns to the talk, not to the list — you came from there.
+talks in the 40C3 feed. `BACK` returns to the talk, not to the list — you came from there.
 
 ## If something looks wrong
 
