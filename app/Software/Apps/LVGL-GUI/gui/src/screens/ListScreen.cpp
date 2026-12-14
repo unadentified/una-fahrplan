@@ -483,10 +483,30 @@ void ListScreen::onListPage(const ListPage& page)
             // it is the same one the rows use for their time, so the hint lands where a
             // row's time does with no new geometry.
             mItems[0].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
-            std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
+            // The filters narrow the saved set too, so an empty saved list may be the
+            // filter's doing rather than an empty curation. Name the filter, or the wearer
+            // goes looking for a sync fault - the same mistake the programme list made
+            // before "None in <track>" existed.
+            const uint8_t day = mModel.activeDay();
+            const bool narrowed = (trackName != nullptr) ||
+                                  day != fahrplan::Message::kAllDays;
+            if (narrowed) {
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None saved here");
+                if (day == fahrplan::Message::kAllDays) {
+                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.16s", trackName);
+                } else if (trackName == nullptr) {
+                    std::snprintf(mWhens[0], sizeof mWhens[0], "All tracks D%u",
+                                  static_cast<unsigned>(day));
+                } else {
+                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.10s D%u", trackName,
+                                  static_cast<unsigned>(day));
+                }
+            } else {
+                std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
+                std::snprintf(mWhens[0], sizeof mWhens[0], "SELECT saves a talk");
+            }
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_regular_16;
-            std::snprintf(mWhens[0], sizeof mWhens[0], "SELECT saves a talk");
             mItems[0].tip        = mWhens[0];
         } else if (mTotal == 0 && trackName != nullptr) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the

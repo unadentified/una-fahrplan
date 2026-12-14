@@ -140,15 +140,11 @@ FilterScreen::~FilterScreen()
 
 uint16_t FilterScreen::rowCount() const
 {
-    // In the saved set the day and the track narrow nothing, so the wheel offers only the
-    // switch and Settings. Rows that do nothing are what made the screen contradict
-    // itself: "Saved only" on, and "All tracks D1" still advertised above a "Day 1" row.
-    if (mModel.listMode() == fahrplan::Message::kListModeSaved) {
-        return 2;
-    }
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the wearer cannot back out of by scrolling.
     // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 Settings = trackCount + 4.
+    // The same rows in both modes: the filters narrow the saved list too, so hiding them
+    // in saved mode took away the categories the wearer expects to see.
     const int rows = 1 + 1 + mModel.trackCount() + 2;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
 }
@@ -234,29 +230,27 @@ void FilterScreen::rebuild()
     // once the cursor moved off the active row, nothing on screen said what was set.
     {
         char head[48];
-        if (shownSaved) {
-            // The mode and nothing else. It used to read "SAVED All tracks D1", which
-            // advertised two filters that are not applied in the saved set - the screen
-            // contradicted its own switch, and the wearer said so: "This I don't get".
-            std::snprintf(head, sizeof head, "SAVED");
+        char trackPart[24];
+        if (!mModel.haveTracks() || active == fahrplan::Message::kAllTracks) {
+            std::snprintf(trackPart, sizeof trackPart, "All tracks");
         } else {
-            char trackPart[24];
-            if (!mModel.haveTracks() || active == fahrplan::Message::kAllTracks) {
-                std::snprintf(trackPart, sizeof trackPart, "All tracks");
-            } else {
-                fitName(trackPart, sizeof trackPart, mModel.trackName(active), 12);
-            }
-            const uint8_t day = mModel.activeDay();
-            // "FILTER" in front, in the dim colour. Without it this line read as the first
-            // row of the wheel: it names the filter in force, so it does not move as you
-            // scroll, and the wearer reported exactly that - "Ethics, Society, … always
-            // stays".
-            if (day == fahrplan::Message::kAllDays) {
-                std::snprintf(head, sizeof head, "FILTER %s", trackPart);
-            } else {
-                std::snprintf(head, sizeof head, "FILTER %s D%u", trackPart,
-                              static_cast<unsigned>(day));
-            }
+            fitName(trackPart, sizeof trackPart, mModel.trackName(active), 12);
+        }
+        const uint8_t day = mModel.activeDay();
+        // "FILTER" in front, in the dim colour. Without it this line read as the first
+        // row of the wheel: it names the filter in force, so it does not move as you
+        // scroll, and the wearer reported exactly that - "Ethics, Society, … always
+        // stays".
+        //
+        // "SAVED" when the saved set is the source. The filters narrow it too, so the
+        // caption names them either way: "SAVED Ethics D2" says both what is being walked
+        // and what is being left out, which is what the empty state needs to be legible.
+        const char* prefix = shownSaved ? "SAVED" : "FILTER";
+        if (day == fahrplan::Message::kAllDays) {
+            std::snprintf(head, sizeof head, "%s %s", prefix, trackPart);
+        } else {
+            std::snprintf(head, sizeof head, "%s %s D%u", prefix, trackPart,
+                          static_cast<unsigned>(day));
         }
         lv_label_set_text(mTitle, head);
     }
@@ -268,42 +262,37 @@ void FilterScreen::rebuild()
         (mModel.listMode() == fahrplan::Message::kListModeSaved);
     mItems[kSavedRow].text = "Saved only";
 
-    // The filter proper, only when it applies. In the saved set the day and the track
-    // narrow nothing (see SnapshotBuilder: the saved list is the wearer's curation, not a
-    // slice of the programme), so the wheel does not offer them - offering rows that do
-    // nothing is what made the screen read as a contradiction.
-    if (!shownSaved) {
-        if (!mModel.haveTracks()) {
-            std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "%s", kLoadingText);
-            mItems[kDayRow].text = mTexts[kDayRow];
+    // The filter proper, in both modes: the day and the track narrow the saved list too.
+    if (!mModel.haveTracks()) {
+        std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "%s", kLoadingText);
+        mItems[kDayRow].text = mTexts[kDayRow];
+    } else {
+        const uint8_t day = mModel.activeDay();
+        if (day == fahrplan::Message::kAllDays) {
+            std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "Day: all");
         } else {
-            const uint8_t day = mModel.activeDay();
-            if (day == fahrplan::Message::kAllDays) {
-                std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "Day: all");
-            } else {
-                std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "Day %u",
-                              static_cast<unsigned>(day));
-            }
-            mItems[kDayRow].text = mTexts[kDayRow];
+            std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "Day %u",
+                          static_cast<unsigned>(day));
+        }
+        mItems[kDayRow].text = mTexts[kDayRow];
 
-            std::snprintf(mTexts[kAllRow], sizeof mTexts[kAllRow], "%s", kAllText);
-            mItems[kAllRow].text = mTexts[kAllRow];
+        std::snprintf(mTexts[kAllRow], sizeof mTexts[kAllRow], "%s", kAllText);
+        mItems[kAllRow].text = mTexts[kAllRow];
 
-            const int n = mModel.trackCount();
-            for (int i = 0; i < n; ++i) {
-                const uint16_t row = static_cast<uint16_t>(kFirstTrackRow + i);
-                if (row >= kMaxRows) {
-                    break;
-                }
-                // 14, not 17: measured on the render, a 17-character row spans x 36..200
-                // while the circle at that height spans 33.7..206.3 - a 2 px margin, which
-                // is not a margin. The selected row still shows the whole name, so nothing
-                // is lost where it matters.
-                splitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i));
-                fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 14);
-                mItems[row].text = mTexts[row];
-                mItems[row].itemText = mTextsAlt[row];
+        const int n = mModel.trackCount();
+        for (int i = 0; i < n; ++i) {
+            const uint16_t row = static_cast<uint16_t>(kFirstTrackRow + i);
+            if (row >= kMaxRows) {
+                break;
             }
+            // 14, not 17: measured on the render, a 17-character row spans x 36..200
+            // while the circle at that height spans 33.7..206.3 - a 2 px margin, which
+            // is not a margin. The selected row still shows the whole name, so nothing
+            // is lost where it matters.
+            splitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i));
+            fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 14);
+            mItems[row].text = mTexts[row];
+            mItems[row].itemText = mTextsAlt[row];
         }
     }
 
