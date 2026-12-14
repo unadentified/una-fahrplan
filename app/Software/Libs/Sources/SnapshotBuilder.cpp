@@ -217,9 +217,14 @@ void buildListPage(const Schedule& s,
 
     uint16_t matched = 0;  // position within the FILTERED sequence
     uint8_t  filled  = 0;  // items written into this page
+    uint16_t savedCount = 0;  // saved talks in the whole schedule, filters ignored
 
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
+        // Counted BEFORE the filter. The empty state has to be able to say "3 saved, none
+        // here" instead of "nothing saved", which is what made the wearer answer "but i
+        // have saved talks".
+        if (ui.isSavedTalk(t.guid, t.title)) ++savedCount;
         if (!inSequence(t, ui, filter, track, saved)) continue;
 
         if (matched >= first && filled < kListPageItems) {
@@ -248,6 +253,7 @@ void buildListPage(const Schedule& s,
     }
 
     out.total = matched;  // total matches, not page size - the GUI needs it to size the scrollbar
+    out.savedTotal = savedCount;
     out.count = filled;
 }
 

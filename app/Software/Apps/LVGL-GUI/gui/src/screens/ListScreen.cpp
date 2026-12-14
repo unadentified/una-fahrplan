@@ -301,6 +301,19 @@ void ListScreen::onKey(uint8_t code)
             //
             // The index passed on is the FILTERED one (mFirst + the wheel's position),
             // because that is the numbering the service pages over and answers with.
+            // The empty state says "1 saved, none here - D4 - SELECT clears", so SELECT has
+            // to do exactly that, and it has to be tested BEFORE the open-a-row branch: the
+            // empty state is itself one row (mItemCount is 1), so the open branch would
+            // otherwise take it and land on "Talk not found".
+            if (mTotal == 0 &&
+                mModel.listMode() == fahrplan::Message::kListModeSaved &&
+                (mModel.activeDay() != fahrplan::Message::kAllDays ||
+                 mModel.trackFilter() != fahrplan::Message::kAllTracks)) {
+                mModel.setDay(fahrplan::Message::kAllDays);
+                mModel.setTrack(fahrplan::Message::kAllTracks);
+                mModel.requestList(0);
+                break;
+            }
             if (mMenu && mItemCount > 0) {
                 const uint16_t absolute = static_cast<uint16_t>(mFirst + mMenu->selected());
                 mModel.setSelected(absolute);
@@ -369,6 +382,7 @@ void ListScreen::onListPage(const ListPage& page)
 {
     mFirst = page.first;
     mTotal = page.total;
+    mSavedTotal = page.savedTotal;
 
     uint16_t n = page.count;
     if (n > kMaxItems) {
@@ -490,16 +504,21 @@ void ListScreen::onListPage(const ListPage& page)
             const uint8_t day = mModel.activeDay();
             const bool narrowed = (trackName != nullptr) ||
                                   day != fahrplan::Message::kAllDays;
-            if (narrowed) {
-                std::snprintf(mTexts[0], sizeof mTexts[0], "None saved here");
+            if (narrowed && mSavedTotal > 0) {
+                // "None saved here" alone read as "you have saved nothing" - the wearer
+                // answered "but i have saved talks". So the count comes first and the
+                // filter second, and the tip says how to get out: SELECT clears it.
+                std::snprintf(mTexts[0], sizeof mTexts[0], "%u saved, none here",
+                              static_cast<unsigned>(mSavedTotal));
                 if (day == fahrplan::Message::kAllDays) {
-                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.16s", trackName);
+                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.8s - SELECT clears",
+                                  trackName);
                 } else if (trackName == nullptr) {
-                    std::snprintf(mWhens[0], sizeof mWhens[0], "All tracks D%u",
+                    std::snprintf(mWhens[0], sizeof mWhens[0], "D%u - SELECT clears",
                                   static_cast<unsigned>(day));
                 } else {
-                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.10s D%u", trackName,
-                                  static_cast<unsigned>(day));
+                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.6s D%u - SELECT clears",
+                                  trackName, static_cast<unsigned>(day));
                 }
             } else {
                 std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
