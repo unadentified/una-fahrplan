@@ -37,6 +37,7 @@ constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the
 constexpr SDK::MessageType::Type SET_MIGRATION  = 0x0000000B;  // answer the migration offer
 constexpr SDK::MessageType::Type USER_ACTIVE    = 0x0000000C;  // a button was pressed
 constexpr SDK::MessageType::Type SET_DAY        = 0x0000000D;  // filter to one congress day
+constexpr SDK::MessageType::Type CLEAR_SAVED    = 0x0000000E;  // forget every saved talk
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -264,6 +265,13 @@ struct SetListMode : public SDK::MessageBase {
 
     explicit SetListMode(uint8_t m) : SDK::MessageBase(SET_LIST_MODE), mode(m) {}
 };
+
+/// Forget every saved talk, guid-keyed and title-keyed alike. Carries nothing: the act is
+/// the whole message, and a payload would invite a "clear only these" that nobody asked
+/// for. The screen that sends it has already asked twice.
+struct ClearSaved : public SDK::MessageBase {
+    ClearSaved() : SDK::MessageBase(CLEAR_SAVED) {}
+};
 static_assert(sizeof(SetListMode) <= 216, "SetListMode exceeds the message pool");
 
 // GUI -> Service: the wearer's answer to the migration offer. `accept` 1 rewrites the
@@ -317,6 +325,10 @@ struct Snapshot : public SDK::MessageBase {
     // The day of nextTitle. Home shows the next talk while nothing is running, so it needs
     // that talk's day too - the same field for both was the bug that made it say Day 1.
     uint8_t nextDay;
+    // How many talks are saved, guid-keyed and title-keyed together. The filter screen
+    // prints it on the "Clear saved" row, and it is the only place the wearer can see the
+    // size of their own curation without opening the list.
+    uint16_t savedCount;
 
     char currentTitle[kTitleChars];
     char currentRoom[kRoomChars];
@@ -327,7 +339,7 @@ struct Snapshot : public SDK::MessageBase {
         : SDK::MessageBase(SNAPSHOT)
         , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
         , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), flags(0)
-        , progressPct(0), runningNow(0), currentDay(0), nextDay(0)
+        , progressPct(0), runningNow(0), currentDay(0), nextDay(0), savedCount(0)
     {
         currentTitle[0] = '\0';
         currentRoom[0]  = '\0';

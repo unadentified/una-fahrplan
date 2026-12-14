@@ -107,6 +107,11 @@ public:
     /// Drops every title-keyed save. Called once a migration has carried them to guids.
     void clearTitleSaves() { mSavedTitleCount = 0; }
 
+    /// Forget every saved talk, guid-keyed and title-keyed alike. The wearer asks for this
+    /// on the filter screen and confirms it there; nothing here is undoable, which is why
+    /// the screen asks twice.
+    void clearSaved() { mSavedCount = 0; mSavedTitleCount = 0; }
+
     /// The saved test a TALK gets: by guid when the talk has one, by normalised title
     /// otherwise. This is the single place the two keyings are decided, so the list, the
     /// detail and a save cannot disagree about whether a row is marked.

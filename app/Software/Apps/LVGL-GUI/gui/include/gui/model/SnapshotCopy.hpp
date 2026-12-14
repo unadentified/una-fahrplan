@@ -47,6 +47,7 @@ inline void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Messa
     // that `trackFilter` and `mode` had, twice, in this same function.
     dst.currentDay     = src.currentDay;
     dst.nextDay        = src.nextDay;
+    dst.savedCount     = src.savedCount;
     std::memcpy(dst.currentTitle, src.currentTitle, sizeof dst.currentTitle);
     std::memcpy(dst.currentRoom, src.currentRoom, sizeof dst.currentRoom);
     std::memcpy(dst.nextTitle, src.nextTitle, sizeof dst.nextTitle);

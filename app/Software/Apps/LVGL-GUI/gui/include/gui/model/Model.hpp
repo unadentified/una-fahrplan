@@ -145,6 +145,12 @@ public:
     /// Which set the list walks: the programme, or the wearer's own saved talks.
     void setListMode(uint8_t mode);
 
+    /// Forget every saved talk. The screen that calls this has already asked twice.
+    void clearSaved();
+
+    /// How many talks are saved, from the last snapshot.
+    uint16_t savedCount() const { return mSnapshot.savedCount; }
+
     /// Answer the migration offer. Accept (1) has the service rewrite the matched
     /// title-keyed saves as guids; decline (0) keeps them exactly as they were.
     void acceptMigration();

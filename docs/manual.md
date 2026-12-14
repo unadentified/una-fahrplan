@@ -93,6 +93,11 @@ an empty list — a saved talk on D2 under a `Day 3` filter is not shown — so 
 matches the list says `3 saved, none here` with the filter under it, and `SELECT` clears
 that filter. The count says your talks exist; the filter says why they are not on screen.
 
+The filter wheel's last row but one is `Clear saved (3)`: it says how many you have, and
+`SELECT` on it asks once (`Clear all? again`) before the second `SELECT` forgets them. Any
+other button disarms it, so a stray press cannot do it. It is the only destructive act in
+the app, and it is not undoable.
+
 ## 6. Settings
 
 - `R1` — toggle `MASCOTS` (the small figures that appear on the talk screens)

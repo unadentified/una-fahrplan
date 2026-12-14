@@ -66,6 +66,7 @@ TEST(snapshotCopy, copies_every_field) {
     src.runningNow     = 0x10;
     src.currentDay     = 0x12;
     src.nextDay        = 0x13;
+    src.savedCount     = 0x1415;
     fillString(src.currentTitle, sizeof src.currentTitle, 'T');
     fillString(src.currentRoom, sizeof src.currentRoom, 'R');
     fillString(src.nextTitle, sizeof src.nextTitle, 't');
