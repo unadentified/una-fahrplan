@@ -38,7 +38,9 @@ if one is set, then the track, then the start time of the row the cursor is on:
 short for `All tracks` whenever a day already narrows the list: both words beside the time do
 not fit, and the fitter used to drop the time instead.
 
-- `UP` / `DOWN` — scroll; at either end of a page it turns the page
+- `UP` / `DOWN` — scroll; at either end of a page it turns the page. Their arcs light while
+  there are talks further in that direction and go dark at the top and the bottom of the
+  whole list, so the list says "this is the end" before you press to find out.
 - `SELECT` — open the selected talk
 - `UP` + `BACK` together — jump to whatever is running right now. Only meaningful while the
   congress is on; before it starts, the list stays where it is.

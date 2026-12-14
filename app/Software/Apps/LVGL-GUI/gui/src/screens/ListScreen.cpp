@@ -158,13 +158,16 @@ void ListScreen::build()
     mItemCount = 1;
     ensureMenu();
 
-    // L1/L2 are the wheel's own scroll, and the widget draws the bezel indicator for
-    // them, so their arcs stay dark. R1 amber = act (open the selected talk, which is
-    // the only route to the detail screen), R2 white = back to the now screen. The
-    // "jump to what is on now" that used to live on R1 is now the L1R2 chord.
+    // L1/L2 are the wheel's own scroll. Their arcs are not decorative and not always on:
+    // updateScrollArcs() lights the one that can move and leaves the other dark, so the
+    // list says "nothing above this" where the user would press to find out. R1 amber =
+    // act (open the selected talk, the only route to the detail screen), R2 white = back
+    // to the now screen. The "jump to what is on now" that used to live on R1 is now the
+    // L1R2 chord.
     mButtons = new SDK::LVGL::Buttons(mRoot);
     mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+    updateScrollArcs();
 
     // Inset hard: at y=208 the circle only leaves about x=62..178.
     mStatusLabel = Draw::label(mRoot, &hack_regular_16, "", 62, 208, 116,
@@ -190,6 +193,23 @@ const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
         &jersey10_40, &hack_regular_16, &hack_italic_14
     };
     return kFonts;
+}
+
+void ListScreen::updateScrollArcs()
+{
+    if (mButtons == nullptr) {
+        return;
+    }
+
+    // "More rows that way" is about the ABSOLUTE list, not the page: the wheel holds a
+    // window, so at the top of a page there may still be rows above it.
+    const uint16_t sel = (mMenu != nullptr) ? mMenu->selected() : 0;
+    const bool atTop = (mFirst == 0 && sel == 0);
+    const bool atEnd = (mTotal == 0) ||
+                       (static_cast<uint32_t>(mFirst) + sel + 1 >= mTotal);
+
+    mButtons->setL1(atTop ? SDK::LVGL::Buttons::NONE : SDK::LVGL::Buttons::WHITE);
+    mButtons->setL2(atEnd ? SDK::LVGL::Buttons::NONE : SDK::LVGL::Buttons::WHITE);
 }
 
 void ListScreen::ensureMenu()
@@ -279,6 +299,7 @@ void ListScreen::onKey(uint8_t code)
                 mMenu->prev();
             }
             showHeader();
+            updateScrollArcs();
             break;
 
         case Btn::L2:
@@ -291,6 +312,7 @@ void ListScreen::onKey(uint8_t code)
                 mMenu->next();
             }
             showHeader();      // the header carries the selected row's time
+            updateScrollArcs();
             break;
 
         case Btn::R1:
@@ -567,6 +589,10 @@ void ListScreen::onListPage(const ListPage& page)
     mWantIndex = 0;
 
     showHeader();
+    // The page brought the total with it, so this is the first moment the arcs can say
+    // whether there is a list below: at build time mTotal was still 0, which read as "the
+    // list ends here" and left both scroll arcs dark on the first page.
+    updateScrollArcs();
 }
 
 void ListScreen::onStatus(const fahrplan::Message::Status& st)
@@ -670,6 +696,7 @@ void ListScreen::rebuild()
         mMenu->refresh();
     }
     showHeader();   // the view can change without the page changing
+    updateScrollArcs();
 }
 
 void ListScreen::requestAround(uint16_t filteredIndex)

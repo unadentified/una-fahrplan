@@ -90,6 +90,11 @@ private:
 
     // (The "where was I" index lives in the Model - this screen is destroyed on switch.)
     SDK::LVGL::Buttons* mButtons = nullptr;
+    /// The UP and DOWN arcs say whether the list moves in that direction: lit while there
+    /// are rows that way, dark once the list ends there. On a screen with no scrollbar
+    /// room, the control that scrolls is the honest place to put the indicator - and it is
+    /// where the finger is, not a decoration beside it.
+    void updateScrollArcs();
     lv_obj_t* mStatusLabel = nullptr;  ///< load errors, bottom of the circle
     /// The active track filter, named at the TOP of the panel when one is set.
     ///
