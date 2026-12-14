@@ -29,8 +29,10 @@ namespace {
 constexpr int32_t kTitleX = 20, kTitleY = 38, kTitleW = 200;
 constexpr int32_t kHintX = 30, kHintY = 194, kHintW = 180, kHintH = 18;
 
-/// Row 0 is always "All tracks".
-constexpr uint16_t kAllRow = 0;
+/// Row indices in the wheel.
+constexpr uint16_t kDayRow        = 0;
+constexpr uint16_t kAllRow        = 1;
+constexpr uint16_t kFirstTrackRow = 2;   ///< day row, "All tracks", then the tracks
 
 const char* kAllText     = "All tracks";
 
@@ -47,6 +49,10 @@ const char* kAllText     = "All tracks";
 /// cleanly instead. (The row below the lens centres its text at about y=186, where the
 /// circle leaves only ~171 px - 17 characters at 16 px Hack's 9.6 px advance - so 20 was
 /// still wide enough to reach both bezels.)
+/// Selected: two lines at the natural pause. Unselected: one fitted line, so the
+/// neighbouring rows keep their place in the 66 px slot. No per-row marker: the
+/// header above says what is in force, and a row that carried it too would be a
+/// second place to keep in step.
 /// Split a two-word-ish track name over two lines at its natural pause: after the first
 /// comma if there is one, otherwise at the space nearest the middle. The wheel's SELECTED
 /// slot is 66 px tall, so two lines fit there; the rows around it keep a single fitted line
@@ -138,24 +144,8 @@ uint16_t FilterScreen::rowCount() const
     // +2: the "Show: all / saved" toggle and Settings. The toggle earns its row because
     // the saved set is a curation of the wearer's own, and a curation nobody can switch on
     // from the screen that decides what the list shows is a feature only its author knows.
-    const int rows = 1 + mModel.trackCount() + 1 + mModel.dayCount() + 2;
+    const int rows = 1 + 1 + mModel.trackCount() + 2;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
-}
-
-uint16_t FilterScreen::dayBase() const
-{
-    // Where the day rows start: right after "All tracks" and the track rows. Computed, not
-    // fixed, because the track table can be short or absent before the first push.
-    return static_cast<uint16_t>(1 + mModel.trackCount());
-}
-
-uint8_t FilterScreen::dayForRow(uint16_t row) const
-{
-    const uint16_t base = dayBase();
-    if (row <= base) {
-        return fahrplan::Message::kAllDays;     // the "All days" row
-    }
-    return static_cast<uint8_t>(row - base);
 }
 
 uint8_t FilterScreen::filterForRow(uint16_t row) const
@@ -163,7 +153,7 @@ uint8_t FilterScreen::filterForRow(uint16_t row) const
     if (row <= kAllRow) {
         return fahrplan::Message::kAllTracks;
     }
-    return static_cast<uint8_t>(row - 1);
+    return static_cast<uint8_t>(row - kFirstTrackRow);
 }
 
 uint16_t FilterScreen::rowForFilter(uint8_t filter) const
@@ -171,7 +161,7 @@ uint16_t FilterScreen::rowForFilter(uint8_t filter) const
     if (filter == fahrplan::Message::kAllTracks) {
         return kAllRow;
     }
-    return static_cast<uint16_t>(filter) + 1;
+    return static_cast<uint16_t>(filter) + kFirstTrackRow;
 }
 
 void FilterScreen::ensureMenu()
@@ -208,11 +198,13 @@ void FilterScreen::rebuild()
     const uint16_t rows  = rowCount();
 
     const bool shownSaved = mModel.listMode() == fahrplan::Message::kListModeSaved;
+    const uint8_t dayShown = mModel.activeDay();
     if (mMenu && mTextsFilled && rows == mMenuCount && active == mShownFilter
-        && shownSaved == mShownSaved) {
+        && shownSaved == mShownSaved && dayShown == mShownDay) {
         return;  // nothing the wheel draws has changed
     }
     mShownFilter = active;
+    mShownDay    = dayShown;
     mShownSaved  = shownSaved;
     mTextsFilled = true;
 
@@ -250,69 +242,50 @@ void FilterScreen::rebuild()
     }
 
     if (!mModel.haveTracks()) {
-        std::snprintf(mTexts[0], sizeof mTexts[0], "%s", kLoadingText);
-        mItems[0].text = mTexts[0];
+        std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "%s", kLoadingText);
+        mItems[kDayRow].text = mTexts[kDayRow];
     } else {
+        const uint8_t day = mModel.activeDay();
+        if (day == fahrplan::Message::kAllDays) {
+            std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "Day: all");
+        } else {
+            std::snprintf(mTexts[kDayRow], sizeof mTexts[kDayRow], "Day %u",
+                          static_cast<unsigned>(day));
+        }
+        mItems[kDayRow].text = mTexts[kDayRow];
+
         std::snprintf(mTexts[kAllRow], sizeof mTexts[kAllRow], "%s", kAllText);
         mItems[kAllRow].text = mTexts[kAllRow];
 
         const int n = mModel.trackCount();
         for (int i = 0; i < n; ++i) {
-            const uint16_t row = static_cast<uint16_t>(i) + 1;
+            const uint16_t row = static_cast<uint16_t>(kFirstTrackRow + i);
             if (row >= kMaxRows) {
                 break;
             }
-            // No per-row marker: the header above says what is in force, and a row that
-            // carried it too would be a second place to keep in step.
-            // Selected: two lines at the natural pause. Unselected: one fitted line, so the
-            // neighbouring rows keep their place in the 66 px slot.
-            splitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i));
             // 14, not 17: measured on the render, a 17-character row spans x 36..200 while the
             // circle at that height spans 33.7..206.3 - a 2 px margin, which is not a margin.
             // The selected row still shows the whole name, so nothing is lost where it matters.
+            splitName(mTexts[row], sizeof mTexts[row], mModel.trackName(i));
             fitName(mTextsAlt[row], sizeof mTextsAlt[row], mModel.trackName(i), 14);
             mItems[row].text = mTexts[row];
             mItems[row].itemText = mTextsAlt[row];
-            }
+        }
 
-            // The day axis, in the SAME wheel. Two axes in one list is not ideal, but the
-            // alternative - a second screen or a chord - costs a button the wearer has to
-            // learn, and the header states what is in force either way.
-            const uint16_t base = dayBase();
-            if (base < kMaxRows) {
-            std::snprintf(mTexts[base], sizeof mTexts[base], "All days");
-            mItems[base].text = mTexts[base];
+        const uint16_t showRow = static_cast<uint16_t>(rows - 2);
+        if (showRow < kMaxRows) {
+            std::snprintf(mTexts[showRow], sizeof mTexts[showRow], "Show: %s",
+                          mModel.listMode() == fahrplan::Message::kListModeSaved
+                              ? "saved" : "all talks");
+            mItems[showRow].text = mTexts[showRow];
+        }
 
-            const uint8_t days = mModel.dayCount();
-            for (uint8_t d = 0; d < days; ++d) {
-                const uint16_t row = static_cast<uint16_t>(base + 1 + d);
-                if (row >= kMaxRows) {
-                    break;
-                }
-                std::snprintf(mTexts[row], sizeof mTexts[row], "Day %u",
-                              static_cast<unsigned>(d + 1));
-                mItems[row].text = mTexts[row];
-                }
-                }
-
-                // Settings lives here now: L1 no longer opens it, and a preference screen nobody
-                // can find is the same as not having one.
-                const uint16_t last = static_cast<uint16_t>(rowCount() - 1);
-                if (last < kMaxRows) {
-                std::snprintf(mTexts[last], sizeof mTexts[last], "Settings");
-                mItems[last].text = mTexts[last];
-                }
-
-                // The saved set, named plainly. "Show: saved" is the sentence the wearer
-                // asked for - not "my day", which said nothing about what it did.
-                const uint16_t showRow = static_cast<uint16_t>(rowCount() - 2);
-                if (showRow < kMaxRows) {
-                std::snprintf(mTexts[showRow], sizeof mTexts[showRow], "Show: %s",
-                              mModel.listMode() == fahrplan::Message::kListModeSaved
-                                  ? "saved" : "all talks");
-                mItems[showRow].text = mTexts[showRow];
-                }
-            }
+        const uint16_t last = static_cast<uint16_t>(rows - 1);
+        if (last < kMaxRows) {
+            std::snprintf(mTexts[last], sizeof mTexts[last], "Settings");
+            mItems[last].text = mTexts[last];
+        }
+    }
 
     ensureMenu();
     if (mMenu) {
@@ -371,13 +344,10 @@ void FilterScreen::onShow()
     mModel.requestTracks();
     rebuild();
 
-    // Park the cursor on the active filter rather than on row 0: the wearer came here to
-    // see or change the current choice, and starting at the top would hide it.
-    if (mMenu && mModel.haveTracks()) {
-        const uint16_t row = rowForFilter(mModel.trackFilter());
-        if (row < mMenu->count()) {
-            mMenu->select(row);
-        }
+    // Park the cursor on the day row. The filter states what is in force regardless of the
+    // cursor, and the day picker is the new row the wearer is here to find.
+    if (mMenu && mMenu->count() > kDayRow) {
+        mMenu->select(kDayRow);
     }
 }
 
@@ -398,7 +368,9 @@ void FilterScreen::onKey(uint8_t code)
             // not be drawn as though it had taken.
             if (mMenu) {
                 const uint16_t row = mMenu->selected();
-                if (row + 1 == rowCount()) {
+                if (row == kDayRow) {
+                    mModel.setDay(fahrplan::Message::kNextDay);
+                } else if (row + 1 == rowCount()) {
                     ScreenManager::instance().goTo(ScreenId::Settings);
                 } else if (row + 2 == rowCount()) {
                     // The curation toggle. It does NOT leave the screen: the wearer is
@@ -410,11 +382,6 @@ void FilterScreen::onKey(uint8_t code)
                     // wearer staring at a word that changed, and the obvious next move -
                     // back, then R1 - asks for the whole programme and undoes the toggle.
                     ScreenManager::instance().goTo(ScreenId::List);
-                } else if (row >= dayBase() && row < dayBase() + 1 + mModel.dayCount()) {
-                    // A day is the coarser axis: pick it and STAY, so the wearer can narrow
-                    // by track in the same visit. Selecting a track still leaves for the
-                    // list, which is the common case.
-                    mModel.setDay(dayForRow(row));
                 } else {
                     mModel.setTrack(filterForRow(row));
                     ScreenManager::instance().goTo(ScreenId::List);

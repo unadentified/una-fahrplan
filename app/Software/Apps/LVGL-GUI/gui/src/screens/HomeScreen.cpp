@@ -257,6 +257,13 @@ void HomeScreen::onKey(uint8_t code)
     }
 }
 
+void HomeScreen::onLongPress(uint8_t code)
+{
+    if (code == Btn::L2) {
+        mModel.setDay(fahrplan::Message::kNextDay);
+    }
+}
+
 void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 {
     using namespace fahrplan::Message;
@@ -373,14 +380,20 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 
 void HomeScreen::onStatus(const fahrplan::Message::Status& st)
 {
-    // Only the load's own error is worth the space; the stale/partial flags above
-    // already cover the friendlier cases.
-    if (st.text[0] == '\0') {
-        return;
+    bool dirty = false;
+    if (mShownDay != st.dayFilter || mShownDayCount != st.dayCount) {
+        mShownDay      = st.dayFilter;
+        mShownDayCount = st.dayCount;
+        dirty = true;
     }
-    std::snprintf(mStatusBuf, sizeof mStatusBuf, "%s", st.text);
-    mNextBuf[0] = '\0';
-    redraw();
+    if (st.text[0] != '\0') {
+        std::snprintf(mStatusBuf, sizeof mStatusBuf, "%s", st.text);
+        mNextBuf[0] = '\0';
+        dirty = true;
+    }
+    if (dirty) {
+        redraw();
+    }
 }
 
 void HomeScreen::redraw()
@@ -388,20 +401,20 @@ void HomeScreen::redraw()
     lv_label_set_text(mPillLabel, mPillBuf);
     lv_label_set_text(mRoomLabel, mRoomBuf);
     lv_label_set_text(mTitleLabel, mTitleBuf);
-    // The day in front of the countdown is the DAY OF THE TALK ON SCREEN, not the filter's day.
-    // They were one field, which is why a wearer who picked Day 3 was told "D3 - in 14 days"
-    // about a talk on Day 1: the filter had moved and the talk had not. With no day filter the
-    // talk's own day is still the honest answer, and it is the one thing that says where in the
-    // programme this talk sits.
-    // While nothing is running the screen shows the NEXT talk, so its day is the one to print.
-    const fahrplan::Message::Snapshot& snap = mModel.snapshot();
-    const uint8_t talkDay = (snap.current >= 0) ? snap.currentDay : snap.nextDay;
-    if (talkDay == 0) {
+    // The separator is a plain hyphen because the Hack faces carry no U+00B7 and drew a box.
+    // The label names the DAY FILTER in force and says 'All' when there is none. Printing the
+    // next talk's day made the first DOWN step from all to D1 pixel-identical - the wearer pressed,
+    // the state moved, and the glass showed no change.
+    const uint8_t filterDay = mModel.activeDay();
+    if (mTimeBuf[0] == '\0') {
         lv_label_set_text(mTimeLabel, mTimeBuf);
+    } else if (filterDay == fahrplan::Message::kAllDays) {
+        char buf[sizeof mTimeBuf + 8];
+        std::snprintf(buf, sizeof buf, "All - %s", mTimeBuf);
+        lv_label_set_text(mTimeLabel, buf);
     } else {
         char buf[sizeof mTimeBuf + 8];
-        // A plain hyphen, not a middle dot: the Hack faces carry no U+00B7 and drew a box.
-        std::snprintf(buf, sizeof buf, "D%u - %s", static_cast<unsigned>(talkDay), mTimeBuf);
+        std::snprintf(buf, sizeof buf, "D%u - %s", static_cast<unsigned>(filterDay), mTimeBuf);
         lv_label_set_text(mTimeLabel, buf);
     }
     lv_label_set_text(mNextLabel, mNextBuf);
