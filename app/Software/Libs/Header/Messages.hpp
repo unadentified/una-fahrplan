@@ -11,7 +11,10 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
@@ -34,7 +37,6 @@ constexpr SDK::MessageType::Type SET_TRACK      = 0x00000007;  // filter to one 
 constexpr SDK::MessageType::Type REQUEST_TRACKS = 0x00000008;  // ask for the track list
 constexpr SDK::MessageType::Type SET_SAVED       = 0x00000009;  // mark a talk saved (or unsave it)
 constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the list walks
-constexpr SDK::MessageType::Type SET_MIGRATION  = 0x0000000B;  // answer the migration offer
 constexpr SDK::MessageType::Type USER_ACTIVE    = 0x0000000C;  // a button was pressed
 constexpr SDK::MessageType::Type SET_DAY        = 0x0000000D;  // filter to one congress day
 constexpr SDK::MessageType::Type CLEAR_SAVED    = 0x0000000E;  // forget every saved talk
@@ -46,7 +48,6 @@ constexpr SDK::MessageType::Type STATUS    = 0x00000012;  // load result, for th
 constexpr SDK::MessageType::Type DETAIL    = 0x00000013;  // one talk, full title
 constexpr SDK::MessageType::Type TRACKS    = 0x00000014;  // a page of track names
 constexpr SDK::MessageType::Type DETAIL_IDENTITY = 0x00000015;  // the guid of the last Detail's talk
-constexpr SDK::MessageType::Type MIGRATION_OFFER = 0x00000016;  // offer to carry title saves to guids
 
 // --- Enums ---
 // 255 means "no filter". Kept as a byte rather than a signed short so the sentinel is
@@ -100,7 +101,27 @@ enum SnapshotFlags : uint8_t {
     FLAG_INPUT_TRUNCATED  = 1 << 4,
     FLAG_STALE            = 1 << 5,  // showing a previous load after a failed one
     FLAG_MASCOTS_OFF      = 1 << 6,  // the user turned the boot-screen mascots off
+    // The "next" shown is the next SAVED talk, not the next talk at all. The user asked for
+    // that priority ("Prio auf den nächsten saved wenn wir haben"), and the GUI has to say
+    // which one it is showing - a title alone would look like a schedule clash.
+    //
+    // BIT 7 IS THE ONLY ONE LEFT, and it is the right one only because 0..6 are taken. This
+    // flag used to live OUTSIDE this enum, as `constexpr uint8_t kFlagNextSaved = 0x02` -
+    // which is FLAG_BEFORE_CONF, so before the congress opened every wearer read "SAVED"
+    // over a talk they had never marked, and after it started the same bit meant something
+    // else. A flag byte whose bits are declared in two places is a byte whose bits collide;
+    // they are declared here now, and every bit of every flag byte in this header is listed
+    // here or in TalkFlags.
+    FLAG_NEXT_SAVED       = 1 << 7,
 };
+
+// The bits of one byte must be one set. These are cheap and they are the sentence above.
+static_assert(FLAG_NEXT_SAVED != FLAG_BEFORE_CONF, "FLAG_NEXT_SAVED reuses a bit");
+static_assert((FLAG_NEXT_SAVED & (FLAG_NOTHING_NOW | FLAG_BEFORE_CONF | FLAG_CONF_OVER |
+                                  FLAG_EMPTY | FLAG_INPUT_TRUNCATED | FLAG_STALE |
+                                  FLAG_MASCOTS_OFF)) == 0,
+              "FLAG_NEXT_SAVED collides with a SnapshotFlags bit");
+
 
 // How many titles a list page carries. Fixed by the pool ceiling, not by preference.
 //
@@ -158,6 +179,111 @@ constexpr uint8_t kRoomChars     = 12;   // "distribute" fits; the 40C3 stages a
 // exactly. 70 holds every title in the programme but the one 74-character outlier.
 constexpr uint8_t kItemTitleChars = 70;
 
+/// Copy `src` into `dst` (a buffer of `cap` bytes INCLUDING the terminator), MARKING the cut
+/// when there was one: the last three visible characters become "...".
+///
+/// A silent cut is the display lying about what it holds - "Algorithm" reads as a whole word
+/// when the title continues "Algorithmus". This lives beside the field sizes it serves
+/// because more than one place cuts text and they must all cut it the same way: the snapshot
+/// builder (Home, the list page, the Detail) and the list row's wrap in the GUI. `cap` is the
+/// buffer size, matching copyTrunc.
+inline void copyTruncMarked(char* dst, std::size_t cap, const char* src)
+{
+    if (dst == nullptr || cap == 0) {
+        return;
+    }
+    std::snprintf(dst, cap, "%s", (src == nullptr) ? "" : src);
+    if (src != nullptr && cap > 4 && std::strlen(src) > cap - 1) {
+        dst[cap - 4] = '.';
+        dst[cap - 3] = '.';
+        dst[cap - 2] = '.';
+    }
+}
+
+/// Wrap a list ROW's title: `perLine` characters on each of at most `maxLines` lines, broken
+/// at a space, and MARKED with "..." on the last line when the title did not fit.
+///
+/// It lives here, beside kItemTitleChars and copyTruncMarked, because it is a CUT - and a cut
+/// that cannot be tested is a cut that silently stops marking. The GUI's ListScreen draws
+/// what this returns; app/Tests/Host/listrowcut_test.cpp proves the marker, on the same
+/// budget the row uses.
+///
+/// The budget is the GLASS, not the label: the wheel draws through Draw::label, which sets
+/// LV_LABEL_LONG_CLIP, and the label is 240 px wide inside a 216 px circle - so the overflow
+/// lands off-panel entirely. An explicit '\n' is honoured even under CLIP, which is why the
+/// break is computed here rather than left to the widget.
+inline std::size_t wrapRowTitle(char* dst, std::size_t cap, const char* src,
+                                std::size_t perLine, int maxLines)
+{
+    if (dst == nullptr || cap == 0) {
+        return 0;
+    }
+    dst[0] = '\0';
+    if (src == nullptr) {
+        return 0;
+    }
+
+    std::size_t out = 0;
+    std::size_t pos = 0;
+    int lines = 0;
+    const std::size_t len = std::strlen(src);
+
+    for (int line = 0; line < maxLines && pos < len; ++line) {
+        const std::size_t remaining = len - pos;
+        std::size_t take = (remaining <= perLine) ? remaining : perLine;
+        ++lines;
+
+        // Back up to a space if this line is not taking the whole remainder. A word longer
+        // than a line is taken whole rather than emitting an empty line.
+        if (take < remaining) {
+            std::size_t sp = take;
+            while (sp > 0 && src[pos + sp] != ' ') {
+                --sp;
+            }
+            if (sp > 0) {
+                take = sp;
+            }
+        }
+
+        for (std::size_t k = 0; k < take && out + 2 < cap; ++k) {
+            dst[out++] = src[pos + k];
+        }
+        pos += take;
+        while (pos < len && src[pos] == ' ') {
+            ++pos;                              // swallow the break space
+        }
+        if (pos < len && line + 1 < maxLines && out + 1 < cap) {
+            dst[out++] = '\n';
+        }
+    }
+    if (out < cap) {
+        dst[out] = '\0';
+    }
+
+    // TRUNCATED: the last line says so, through the marker the message fields use. Without
+    // this a row ended mid-sentence ("KI-Bullshit im Beruf - und was man als Betriebsrat")
+    // and read as a complete title.
+    if (pos < len && out > 0) {
+        std::size_t lineStart = out;
+        while (lineStart > 0 && dst[lineStart - 1] != '\n') {
+            --lineStart;                        // the last line's first character
+        }
+        const std::size_t lineLen = out - lineStart;
+        if (lineLen >= 5) {
+            // The line PLUS the text that did not fit, so copyTruncMarked has something
+            // longer than the budget to cut: it then writes exactly `lineLen` characters,
+            // the last three of them "...". (Handing it only the line would make the line
+            // shorter than the budget it had, for no reason.)
+            char line[160];
+            std::snprintf(line, sizeof line, "%s %s", dst + lineStart, src + pos);
+            copyTruncMarked(dst + lineStart, lineLen + 1, line);
+            out = lineStart + std::strlen(dst + lineStart);
+            dst[out] = '\0';
+        }
+    }
+    return static_cast<std::size_t>(lines);
+}
+
 /// The Detail's title field. Bigger than kTitleChars because there is room: the Detail
 /// message is one talk, not a page of them, and it measured 148 of its 216-byte ceiling
 /// with the track and the day already added. At kTitleMax (64) - the wire's own ceiling,
@@ -166,25 +292,33 @@ constexpr uint8_t kItemTitleChars = 70;
 /// The point of the size is that this screen can show a whole title. The Snapshot keeps
 /// its 40 because it carries TWO titles (current and next) and has no room to grow, and
 /// its label marks a cut with dots.
-// 84, not 64: a 40C3 title ran to 75 characters ("... und was man als Betriebsrat dagegen
-// tun kann") and the Detail screen showed it cut at 64 with dots - the truncation the user
-// saw at the bottom was happening HERE, in the message, not in the layout. The pool still
-// has to hold it: the static_assert below is what decides, not this comment.
-constexpr uint8_t kDetailTitleChars = 92;
+// 144, and the number is an ARITHMETIC result rather than a wish. Measured on the host
+// (64-bit, where this header is compiled for the tests): MessageBase is 40 bytes, the eight
+// scalar fields above it end at offset 55, and the four text fields follow back to back.
+// The ceiling is 216, so title + room + track + speakers <= 161 characters, and every byte
+// spent here is a byte taken from those three:
+//
+//   55 + 144 (title) + 12 (room) + 1 (track) + 4 (speakers) = 216 exactly
+//
+// 144 is the longest title in the committed programme (132) plus 12 characters of margin.
+// The three fields paid for it, and what each of them now is - and is not - is stated on
+// its own constant below. On the watch (32-bit) MessageBase is 32 bytes, so sizeof(Detail)
+// there is 208 of the 216 the pool allows: the 8-byte difference is the two 64-bit pointers
+// the host pays and the watch does not.
+constexpr uint8_t kDetailTitleChars = 144;
 
 /// The Detail's speaker field: a talk's speakers as the bridge joins them
 /// ("Constanze Kurz, Linus Neumann"), or empty when it sent none.
 ///
-/// 40, and that number is the POOL's rather than a preference: the Detail carries ONE
-/// talk, so there is room for a credit the list page has none for. The wire's own PERSON
-/// record allows 64 characters, so a talk with three long names arrives longer than it
-/// fits here - and is CUT VISIBLY, with the trailing dots copyTruncMarked writes on a
-/// title, because a credit that silently loses its third speaker is the one failure this
-/// line must not have. In the repo's own 38C3 fixture a display name runs 10-30 characters,
-/// so the normal case (137 of 141 talks name two or more speakers) fits whole. When the
-/// Detail gained the talk's 16-byte identity, the room for it came out of the track field
-/// below, NOT this one - a credit is the last thing to shrink.
-constexpr uint8_t kSpeakerNamesChars = 40;
+/// 4, and this is the field that paid most of the title's 52 bytes. The arithmetic above is
+/// the whole reason: a 144-character title plus the room leaves 5 characters for the credit
+/// and the track together. A credit is still worth carrying rather than dropping - the
+/// screen behind L1 says "these people are not on this talk" if the field is empty, which
+/// would be a lie for 202 of the 204 talks - so the field holds the marker copyTruncMarked
+/// writes and nothing else: "..." on the Speakers screen, which is the truth (there IS a
+/// credit; there is no room for it here) and is exactly the visible cut this card is about.
+/// A companion message for the credit is the fix, and it is not this card's to add.
+constexpr uint8_t kSpeakerNamesChars = 4;
 
 /// The Detail's track field: the talk's track, WHOLE.
 ///
@@ -195,11 +329,14 @@ constexpr uint8_t kSpeakerNamesChars = 40;
 /// talk IS saved, a bool (the flags byte below already carries it). The guid belongs on the
 /// message that NAMES the talk, which is SetSaved. So the guid left this message, the track
 /// field is whole again, and the room the track needs is what the pool actually had.
-// 20, not the full kTrackNameMax. The screen now shows ONE WORD of the strand ("Ethics"),
-// so the message does not have to carry 40 characters of it - and those bytes are what pay
-// for the longer title above. TrackNameMax is still what the PICKER shows, and the picker
-// reads it from the schedule, not from this message.
-constexpr uint8_t kDetailTrackChars = 16;
+// 1, i.e. the field is EMPTY, and that is the last byte the title could take. It held 16
+// (one word of the strand, which the screen rendered as "Ethics"), and the screen now draws
+// no track word at all: the same fact is already stated on every screen that leads here -
+// the list header names the active track filter, and the picker names all of them - so this
+// is the cheapest field to give up, and it was given up rather than cut into a stub that
+// would read "Ethi..." forever. TrackNameMax is untouched: the PICKER reads the full name
+// from the schedule, not from this message.
+constexpr uint8_t kDetailTrackChars = 1;
 
 // The display time, as minutes since local midnight (0..1439), or kWhenNone when the
 // bridge sent none. A uint16 and not the "11:30" text the wire carries: the item has
@@ -274,17 +411,6 @@ struct ClearSaved : public SDK::MessageBase {
 };
 static_assert(sizeof(SetListMode) <= 216, "SetListMode exceeds the message pool");
 
-// GUI -> Service: the user's answer to the migration offer. `accept` 1 rewrites the
-// matched title-keyed saves as guid-keyed ones and drops their title keys; 0 leaves them
-// exactly as they were. The act is the user's own - nothing migrates without this
-// message, which is the whole point of OFFERING rather than applying.
-struct SetMigration : public SDK::MessageBase {
-    uint8_t accept;
-
-    explicit SetMigration(uint8_t a) : SDK::MessageBase(SET_MIGRATION), accept(a) {}
-};
-static_assert(sizeof(SetMigration) <= 216, "SetMigration exceeds the message pool");
-
 struct RequestList : public SDK::MessageBase {
     uint16_t first;  // index of the first talk to include
     RequestList() : SDK::MessageBase(REQUEST_LIST), first(0) {}
@@ -302,7 +428,13 @@ static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
 //: Snapshot.flags bit: the "next" shown is the next SAVED talk, not the next talk at all.
 /// The user asked for that priority ("Prio auf den nächsten saved wenn wir haben"), and the
 /// GUI has to say which one it is showing - a title alone would look like a schedule clash.
-constexpr uint8_t kFlagNextSaved = 0x02;
+///
+/// An ALIAS of SnapshotFlags::FLAG_NEXT_SAVED, not a value of its own: this constant used to
+/// be `0x02`, which is FLAG_BEFORE_CONF, so every wearer read "SAVED" over a talk they had
+/// not marked all the way up to the opening. The name stays because it is how the GUI asks
+/// the question; the bit is declared with the other bits.
+constexpr uint8_t kFlagNextSaved = FLAG_NEXT_SAVED;
+
 
 struct Snapshot : public SDK::MessageBase {
     uint32_t rev;             // bumps on every new snapshot; the GUI redraws on change
@@ -311,7 +443,13 @@ struct Snapshot : public SDK::MessageBase {
     int16_t current;   // talk index, or -1
     int16_t next;      // talk index, or -1
     uint16_t talkCount;
-    uint16_t startsInMin;
+    // Minutes from `generatedEpoch` until `next` starts, rounded up. 32-bit on purpose:
+    // 16 bits held at most 65535 minutes (45 days 11 h 15 min), so a programme opened
+    // more than 45 days early wrapped and printed a plausible, wrong countdown instead
+    // of "in 60 days" (60 days = 86400 min). 32 bits hold 4294967295 min = ~2.98 million
+    // days - far past any difference the epoch arithmetic can produce. The pool has room:
+    // Snapshot is 176 bytes against the 216-byte ceiling (was 172 with the 16-bit field).
+    uint32_t startsInMin;
     int16_t remainingMin;
     uint8_t roomFilter;
     uint8_t trackFilter;
@@ -325,9 +463,9 @@ struct Snapshot : public SDK::MessageBase {
     // The day of nextTitle. Home shows the next talk while nothing is running, so it needs
     // that talk's day too - the same field for both was the bug that made it say Day 1.
     uint8_t nextDay;
-    // How many talks are saved, guid-keyed and title-keyed together. The filter screen
-    // prints it on the "Clear saved" row, and it is the only place the user can see the
-    // size of their own curation without opening the list.
+    // How many talks are saved, by guid. The filter screen prints it on the "Clear saved"
+    // row, and it is the only place the user can see the size of their own curation
+    // without opening the list.
     uint16_t savedCount;
 
     char currentTitle[kTitleChars];
@@ -482,22 +620,6 @@ struct DetailId : public SDK::MessageBase {
 };
 static_assert(sizeof(DetailId) <= 216, "DetailId exceeds the message pool");
 
-// Service -> GUI: an OFFER to carry title-keyed saves over to real guids, after a
-// guid-bearing programme has arrived while title-keyed saves existed. `present` is 0 when
-// there is nothing to offer (the screen then stays away). `matched`/`unmatched` are what
-// the user is shown, so a save that could NOT be matched is reported rather than
-// silently lost.
-struct MigrationOffer : public SDK::MessageBase {
-    uint32_t rev;
-    uint8_t  present;    // 1 when there is something to ask about
-    uint8_t  matched;    // saves that match a talk which now has a guid
-    uint8_t  unmatched;  // saves that do not
-
-    MigrationOffer()
-        : SDK::MessageBase(MIGRATION_OFFER), rev(0), present(0), matched(0), unmatched(0) {}
-};
-static_assert(sizeof(MigrationOffer) <= 216, "MigrationOffer exceeds the message pool");
-
 // GUI -> Service: describe one talk of the filtered schedule, by its filtered index.
 // The boot-screen mascots, as the settings screen toggles them. The service owns the
 // preference - it is the process with the file system - and reports it back in the
@@ -535,6 +657,13 @@ struct Status : public SDK::MessageBase {
 static_assert(sizeof(Status) <= 216, "Status exceeds the message pool");
 
 }  // namespace Message
+
+// The two cut rules, hoisted into fahrplan: a caller that is cutting TEXT does not need to
+// know which namespace the message fields live in, and one definition under two names is
+// still one definition - the row wrap and the field copy cannot drift apart.
+using Message::copyTruncMarked;
+using Message::wrapRowTitle;
+
 }  // namespace fahrplan
 
 #pragma pack(pop)

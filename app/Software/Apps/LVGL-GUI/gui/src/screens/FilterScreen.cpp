@@ -308,6 +308,13 @@ void FilterScreen::rebuild()
         const uint16_t saved = mModel.savedCount();
         if (mClearArmed) {
             std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear all? again");
+            // "again" said the press was repeated and nothing about what it costs. The
+            // second SELECT forgets them for good, and the row now says so - in the same
+            // hint line the time uses on the list.
+            std::snprintf(mTextsAlt[clearRow], sizeof mTextsAlt[clearRow],
+                          "SELECT - no undo");
+            mItems[clearRow].style = Wheel::Item::Style::Tip;
+            mItems[clearRow].tip   = mTextsAlt[clearRow];
         } else if (saved == 0) {
             std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear saved");
         } else {
@@ -353,8 +360,12 @@ void FilterScreen::build()
     // the circle only spans x=48..192, so both ends were under the bezel. Hack Italic 14
     // advances ~8.4 px/char, so 14 characters (~118 px, x=61..179) leaves a real margin.
     // R2 is "back" on every screen in this app, so the two actions worth naming are the
-    // scroll and the pick.
-    mHint = Draw::label(mRoot, &hack_italic_14, "UP/DOWN scroll",
+    // scroll and the pick. They do NOT fit on one line: the glass leaves ~144 px at
+    // y=196..206, "UP/DOWN scroll" alone is 110 of it, and the render of the pair read
+    // "UP/DOWN scroll SELECT pi" with the last word cut by the bezel. So SELECT gets the
+    // line, because it is the one act a user cannot discover by pressing - scrolling the
+    // wheel is what the wheel's own handle and the cursor teach on the first press.
+    mHint = Draw::label(mRoot, &hack_italic_14, "SELECT pick",
                         kHintX, kHintY, kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);
@@ -385,11 +396,18 @@ void FilterScreen::onShow()
     mModel.requestTracks();
     rebuild();
 
-    // Park the cursor where the user's next act is: the day row when the filter is in
-    // force, the switch when the saved set is (the only other row there is Settings).
+    // Park the cursor on the saved switch, both in filter mode and in saved mode.
+    //
+    // The wheel's window is two rows: the row under the lens and the one below it.
+    // Anything ABOVE the cursor is not drawn at all, and this screen keeps its scroll
+    // arcs dark on purpose (a lit arc merges with the wheel's own white handle into one
+    // smear - see build()). Opening on the day row therefore hid row 0, "Saved only",
+    // with nothing on screen saying it existed - the same "nobody ever found it"
+    // argument the manual makes against a hidden block. Row 0 is the top of the wheel,
+    // so parking here hides nothing above the fold and keeps the day row visible
+    // immediately below; the row the user can act on is still one press away.
     if (mMenu && mMenu->count() > kSavedRow) {
-        const bool saved = mModel.listMode() == fahrplan::Message::kListModeSaved;
-        mMenu->select(saved ? kSavedRow : kDayRow);
+        mMenu->select(kSavedRow);
     }
 }
 

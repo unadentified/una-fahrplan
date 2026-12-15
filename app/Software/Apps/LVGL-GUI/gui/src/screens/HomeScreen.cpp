@@ -198,25 +198,11 @@ void HomeScreen::onShow()
     // is why the button moved nothing at all.
     mModel.requestTracks();
 
-    // The migration offer is made once, at start, and may have arrived before Home was
-    // the active screen - so check for it here as well as in onMigrationOffer. Answering
-    // clears it (Model::accept/declineMigration), so this cannot bounce back.
-    if (mModel.migrationPresent()) {
-        ScreenManager::instance().goTo(ScreenId::Migration);
-        return;
-    }
     redraw();
 }
 
 void HomeScreen::onHide()
 {
-}
-
-void HomeScreen::onMigrationOffer()
-{
-    if (mModel.migrationPresent()) {
-        ScreenManager::instance().goTo(ScreenId::Migration);
-    }
 }
 
 void HomeScreen::onKey(uint8_t code)
@@ -352,7 +338,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // A truncated push, or a failed load leaving an older programme on screen, must say
     // so: silently showing a stale schedule is how someone misses a talk.
     if (snap.flags & FLAG_STALE) {
-        std::snprintf(mStatusBuf, sizeof mStatusBuf, "NOT SYNCED - OLD DATA");
+        std::snprintf(mStatusBuf, sizeof mStatusBuf, "OLD SCHEDULE");
         mNextBuf[0] = '\0';
     } else if (snap.flags & FLAG_INPUT_TRUNCATED) {
         std::snprintf(mStatusBuf, sizeof mStatusBuf, "PARTIAL SCHEDULE");
@@ -364,6 +350,18 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // The pill's colour and the bar's width are the two things that change without any
     // text changing, so they are set here rather than in redraw().
     lv_obj_set_style_bg_color(mPillBox, Draw::rgb(pillColor), LV_PART_MAIN);
+
+    // ...AND THE WORD FLIPS WITH THE FILL, which is DetailScreen's rule and the guide's own
+    // device: a state pill inverts rather than greys, black type on the light fill and white
+    // on the dark one. The type was hard-coded black, so every pill that was NOT the teal
+    // "now" one - DONE, NO DATA, NEXT, SAVED - was black on the grey surface, measured at
+    // 2.82:1 against the panel's own levels: under the 4.5:1 floor, and on a state pill the
+    // WORD is the state. Black on teal is 7.3:1, white on the dark fill 10.4:1 (6.0:1 as
+    // the panel draws it), so both ways round clear the floor with room.
+    const bool darkType = (pillColor == Palette::kNow);
+    lv_obj_set_style_text_color(mPillLabel,
+                                Draw::rgb(darkType ? Palette::kDark : Palette::kText),
+                                LV_PART_MAIN);
 
     // No minimum fill: at 0% the bar is EMPTY. A sliver of green at zero reads as "this is
     // live" rather than "this has not started", and the track underneath already shows the

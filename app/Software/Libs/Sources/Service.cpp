@@ -19,7 +19,6 @@
 #include "SDK/Messages/CommandMessages.hpp"   // RequestBacklightSet
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SnapshotBuilder.hpp"
-#include "SavedMigration.hpp"
 
 #include <cstdio>
 
@@ -71,7 +70,6 @@ Service::Service(SDK::Kernel& kernel)
     , mListMode(fahrplan::Message::kListModeAll)
     , mLastStatusPushed(0xFF)
     , mStatusPushed(false)
-    , mMigrationAnswered(false)
 {
     // Monotonic UTC: an RTC correction cannot make "now" jump backwards into a talk
     // that has already ended.
@@ -249,34 +247,13 @@ void Service::run()
                     // The user asked twice on the filter screen; this is the second ask
                     // arriving. Nothing is pushed per talk: the whole set goes, and the
                     // snapshot's savedCount is what every screen redraws from.
-                    const int before = mUi.savedCount() + mUi.savedTitleCount();
+                    const int before = mUi.savedCount();
                     mUi.clearSaved();
                     if (!mUiStore.save(mKernel.fs, mUi)) {
                         LOG_WARNING("could not save the preferences after clearing\n");
                     }
                     LOG_INFO("cleared %d saved talks\n", before);
                     pushSnapshot(true);
-                    break;
-                }
-
-                case fahrplan::Message::SET_MIGRATION: {
-                    // The user's answer to the offer. Only acceptance rewrites anything;
-                    // declining leaves the title-keyed saves exactly as they were.
-                    const bool accept =
-                        static_cast<fahrplan::Message::SetMigration*>(msg)->accept != 0;
-                    if (accept) {
-                        const int migrated = fahrplan::applyMigration(mStore.schedule(), mUi);
-                        if (!mUiStore.save(mKernel.fs, mUi)) {
-                            LOG_WARNING("could not save the preferences after migration\n");
-                        }
-                        LOG_INFO("migrated %d saved talks to guids\n", migrated);
-                        // The saved set changed from titles to guids; refresh what shows it.
-                        pushSnapshot(true);
-                    } else {
-                        LOG_INFO("migration declined; the title-keyed saves are kept\n");
-                    }
-                    mMigrationAnswered = true;
-                    pushMigrationOffer();  // present -> 0, which dismisses the screen
                     break;
                 }
 
@@ -362,9 +339,6 @@ void Service::onStartGUI()
     pushSnapshot(true);
     pushStatus();
     pushTracks();
-    // After the programme is loaded: an offer can only be computed once the schedule and
-    // the saved set are both in hand.
-    pushMigrationOffer();
     mTick.start();
 }
 
@@ -424,7 +398,7 @@ void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
     int64_t bestStart = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const fahrplan::Talk& t = s.talk(i);
-        if (!mUi.isSavedTalk(t.guid, t.title)) {
+        if (!mUi.isSaved(t.guid)) {
             continue;
         }
         // A saved talk is a favourite, not an exemption from the filters. Without these three
@@ -460,7 +434,9 @@ void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
     } else {
         msg.nextRoom[0] = '\0';
     }
-    msg.startsInMin = static_cast<uint16_t>((t.startEpoch - now) / 60);
+    // Same 32-bit field as buildSnapshot fills: the saved-next path must not reintroduce
+    // the 16-bit wrap at 45.5 days (t.startEpoch > now is guaranteed above).
+    msg.startsInMin = static_cast<uint32_t>((t.startEpoch - now) / 60);
     msg.flags |= fahrplan::Message::kFlagNextSaved;
 }
 
@@ -491,7 +467,7 @@ void Service::pushSnapshot(bool force)
                   fahrplan::dayFilter());
     // Set here, not in buildSnapshot: the builder takes no UiSettings, and threading one
     // through for a single count would change a signature every test calls.
-    msg->savedCount = static_cast<uint16_t>(mUi.savedCount() + mUi.savedTitleCount());
+    msg->savedCount = static_cast<uint16_t>(mUi.savedCount());
     applyUiFlags(*msg);
     preferNextSaved(*msg, nowEpoch());
 
@@ -551,14 +527,14 @@ void Service::pushDetail(uint16_t index)
         // are 16 KB of RAM for text one screen at a time shows, and the text is already on
         // the flash (see ScheduleStore::speakersFor - scanned, not stored).
         //
-        // The translation is the point of resolveTalkIndex: this index counts the FILTERED
-        // sequence, while a PERSON record is keyed by the talk's position in the file. A
-        // talk on a filtered list would otherwise be credited to whoever sits at that
-        // position in the whole programme - the wrong name, silently.
-        int global = -1;
-        if (resolveTalkIndex(mStore.schedule(), mRoomFilter, mTrackFilter, index, &global)) {
-            mStore.speakersFor(global, msg->speakers, sizeof msg->speakers);
-        }
+        // `msg->talkIdx` is the talk's index in the FILE, translated by buildDetail through
+        // talkIndexAt, which honours the list mode. Resolving `index` again here (as this
+        // did) counted a different sequence: resolveTalkIndex ignores the mode, so a row
+        // number from "my day" was read as a programme index and speakersFor returned a
+        // different talk's PERSON record - the right title credited to someone else, with
+        // nothing on screen to say so. The schedule index is the one buildDetail produced,
+        // exactly as pushDetailAt uses it.
+        mStore.speakersFor(msg->talkIdx, msg->speakers, sizeof msg->speakers);
     }
 
     mKernel.comm.sendMessage(msg);
@@ -681,29 +657,4 @@ void Service::pushStatus()
     mLastDayPushed    = dayNow;
     mLastDayCountPushed = days;
     mStatusPushed = true;
-}
-
-void Service::pushMigrationOffer()
-{
-    // An OFFER, computed fresh: a guid-bearing programme has arrived and title-keyed saves
-    // exist. mMigrationAnswered is the session latch, set once the user accepts or
-    // declines, so a decline is not re-asked on every tick. Nothing is migrated here - the
-    // message only describes what WOULD happen, and the counts are what the user is shown
-    // ("2 carried over, 1 could not be matched").
-    fahrplan::MigrationOffer offer;
-    if (!mMigrationAnswered) {
-        offer = fahrplan::computeMigrationOffer(mStore.schedule(), mUi);
-    }
-
-    auto* msg = mKernel.comm.allocateMessage<fahrplan::Message::MigrationOffer>();
-    if (msg == nullptr) {
-        return;
-    }
-    msg->rev       = ++mRev;
-    msg->present   = offer.any() ? 1 : 0;
-    msg->matched   = static_cast<uint8_t>(offer.matched   > 255 ? 255 : offer.matched);
-    msg->unmatched = static_cast<uint8_t>(offer.unmatched > 255 ? 255 : offer.unmatched);
-
-    mKernel.comm.sendMessage(msg);
-    mKernel.comm.releaseMessage(msg);
 }

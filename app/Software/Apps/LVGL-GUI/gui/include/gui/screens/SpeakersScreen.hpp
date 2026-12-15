@@ -48,6 +48,7 @@ private:
     lv_obj_t* mHeading = nullptr;  ///< "SPEAKERS"
     lv_obj_t* mTalk = nullptr;     ///< the talk, so the credit says which talk it belongs to
     lv_obj_t* mNames = nullptr;    ///< the names, wrapped
+    lv_obj_t* mHint = nullptr;     ///< the one button that does something here
     SDK::LVGL::Buttons* mButtons = nullptr;
 };
 

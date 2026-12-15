@@ -8,7 +8,12 @@ the screen CHANGED - a step that yields a pixel-identical frame is a defect nobo
 Run from the repo root, with UNA_SDK pointing at an SDK checkout:
     UNA_SDK=../una-sdk python3 tools/walkthrough.py --depth 2 --out render/walk
 
-Exit code 1 on any dead step or crash, so it works as a gate.
+`--out` takes any directory: a relative one is under the repo root, an absolute one may be
+anywhere (`--out /tmp/walk`), and it is created if missing. A directory outside the repo is
+mounted into the container at /out rather than reached through /work.
+
+Exit code 1 on any dead step or crash, so it works as a gate; 2 when it cannot run at all
+(no simulator binary, no docker, no frames) - that is not a pass either.
 """
 import argparse
 import hashlib
@@ -43,12 +48,28 @@ def spec_for(seq, start_ms=2000, gap_ms=1500):
     return "\n".join(lines) + "\n"
 
 
+def container_paths(root, out_dir):
+    """Where the run directory is inside the container, and any extra mount it needs.
+
+    The container gets the repository at /work, so a run directory inside it is simply
+    /work/<relative path>. `--out` may also name a directory outside the repository - a
+    scratch path under /tmp, say - and then the relative form does not exist; it is
+    mounted at /out instead. The alternative, resolving /work/../.. back to the host
+    filesystem, lands somewhere the container does not have.
+    """
+    try:
+        return f"/work/{out_dir.relative_to(root).as_posix()}", []
+    except ValueError:
+        return "/out", ["-v", f"{out_dir}:/out"]
+
+
 def run_all(specs, root, out_dir, sim_dir, binary):
     """One container for every sequence - docker start-up would otherwise dominate."""
     sdk = os.environ.get("UNA_SDK")
     if not sdk:
-        raise SystemExit("set UNA_SDK to the SDK checkout (it is mounted read-only at /una-sdk)")
-    rel = out_dir.relative_to(root)
+        print("FAIL: set UNA_SDK to the SDK checkout (it is mounted read-only at /una-sdk)")
+        return None, None
+    out, extra_mounts = container_paths(root, out_dir)
     specs_dir = out_dir / "specs"
     shutil.rmtree(specs_dir, ignore_errors=True)
     specs_dir.mkdir(parents=True)
@@ -61,24 +82,33 @@ def run_all(specs, root, out_dir, sim_dir, binary):
     runner.write_text(
         "#!/bin/bash\nset -u\n"
         f"cd /work/{sim_dir}\n"          # container path, NOT the host path
-        f"for f in /work/{rel}/specs/*.txt; do\n"
+        f"for f in {out}/specs/*.txt; do\n"
         "  id=$(basename \"$f\" .txt)\n"
-        f"  d=/work/{rel}/frames/$id\n"
+        f"  d={out}/frames/$id\n"
         "  mkdir -p \"$d\"\n"
         f"  SDL_VIDEODRIVER=dummy build/bin/{binary} --script \"$f\" --headless --out \"$d\""
         " >/dev/null 2>&1\n"
-        f"  echo \"$id $?\" >> /work/{rel}/exits.txt\n"
+        f"  echo \"$id $?\" >> {out}/exits.txt\n"
         "done\n"
     )
     (out_dir / "exits.txt").unlink(missing_ok=True)
-    subprocess.run(
-        ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
-         "-e", "HOME=/tmp", "-v", f"{root}:/work",
-         "-v", f"{sdk}:/una-sdk:ro", "-e", "UNA_SDK=/una-sdk",
-         "-w", f"/work/{rel}", "una-sim", "bash", f"/work/{rel}/run.sh"],
-        check=False)
+    cmd = ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}",
+           "-e", "HOME=/tmp", "-v", f"{root}:/work"]
+    cmd += extra_mounts
+    cmd += ["-v", f"{sdk}:/una-sdk:ro", "-e", "UNA_SDK=/una-sdk",
+            "-w", out, "una-sim", "bash", f"{out}/run.sh"]
+    try:
+        subprocess.run(cmd, check=False)
+    except FileNotFoundError:
+        print("FAIL: docker is not on PATH - the walkthrough runs the simulator in the "
+              "'una-sim' image")
+        return None, None
+    exits_file = out_dir / "exits.txt"
+    if not exits_file.exists():
+        print("FAIL: no exits.txt - the simulator container did not start (image 'una-sim'?)")
+        return None, None
     exits = {}
-    for line in (out_dir / "exits.txt").read_text().split("\n"):
+    for line in exits_file.read_text().split("\n"):
         if line.strip():
             i, code = line.split()
             exits[i] = int(code)
@@ -118,7 +148,13 @@ def main():
     args = ap.parse_args()
 
     root = pathlib.Path(args.root).resolve()
-    out_dir = root / args.out
+    # --out is a directory, relative to the repo root unless it is absolute, and any path
+    # is accepted: a scratch directory outside the checkout is exactly what you want when
+    # the run should not land in the tree. It is created rather than assumed to exist.
+    out_dir = pathlib.Path(args.out)
+    if not out_dir.is_absolute():
+        out_dir = root / out_dir
+    out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     if args.binary is None:
         # The binary is named after APP_NAME, not the repo, so a hardcoded default is wrong for
@@ -134,6 +170,8 @@ def main():
     print(f"{len(specs)} sequences, {len(steps)} step kinds, depth <= {args.depth}")
 
     index, exits = run_all(specs, root, out_dir, args.sim_dir, args.binary)
+    if index is None:
+        return 2
     if exits and all(code == 127 for code in exits.values()):
         print(f"FAIL: every sequence exited 127 - {args.binary} not found in build/bin")
         return 2

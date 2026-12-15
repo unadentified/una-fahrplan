@@ -41,11 +41,17 @@ namespace {
 // The budget is the GLASS, not the label: kTitleBudget px keeps every line inside the
 // circle at the row's height. Hack is monospace at ~9.6 px/char for 16 px type.
 constexpr int32_t kTitleBudget = 210;
-// 8, not 10: the row wears the 14 px italic now, whose advance is ~8.3 px. At 16 px only 40
-// characters fitted two lines and "The big lobby hack? EU Digital Omnibus targeting GDPR" (54)
-// lost its tail; 25 per line over three lines holds 75 - the whole programme, including the
-// 74-character outlier.
-constexpr int32_t kCharPx = 8;
+// 10, and the number moved because the row's SELECTED face did. Hack is monospace: the
+// 16 px faces (regular and bold alike) advance 9.625 px, the 14 px italic 8.44. A title has
+// to fit on the row it is DRAWN on, and every row is drawn in at least one of those faces -
+// 21 characters at 9.625 px is 202 px, inside the 210 px glass; 22 would be 212 and clip.
+//
+// The alternative was two wraps, one per face, but the text would then RE-WRAP as the row
+// slides into the centre: the same talk, suddenly broken in different places. At 21 x 3 the
+// whole programme still fits except the four 70-plus-character titles, which end in the
+// same place they did before - and the row that matters most is the one under the cursor,
+// which is the face this budget is measured against.
+constexpr int32_t kCharPx = 10;
 
 // The track header, drawn above the wheel. At y=36 the glass spans x=52..188, so a 140 px
 // box centred at x=120 leaves a real margin; Hack Italic 14 advances ~8.4 px/char, so the
@@ -57,67 +63,20 @@ constexpr lv_coord_t kTrackY     = 36;
 // At y 36..50 the circle still spans x 44..196, so 45..195 is inside the rim.
 constexpr lv_coord_t kTrackW     = 150;
 constexpr int        kTrackChars = 16;
+/// Characters per line at the two row faces, measured against the glass rather than the
+/// label (see kTitleBudget): 21 for the bold 16 the cursor row wears, 24 for the italic 14
+/// the rows around it wear. Two numbers, because the two faces are different sizes and a
+/// budget that fits one clips the other.
+constexpr std::size_t kCenterChars = kTitleBudget / kCharPx;   // 21
+constexpr std::size_t kItemChars   = 24;
 
-void wrapTitle(char* dst, std::size_t cap, const char* src)
+// Wrap a WHEEL ROW's title. The rule - and the "..." that marks a cut - lives in
+// fahrplan::wrapRowTitle (Messages.hpp), beside the row budget it serves, so the host test
+// can prove the marker on the same numbers the screen uses.
+std::size_t wrapTitle(char* dst, std::size_t cap, const char* src,
+                      std::size_t perLine, int maxLines)
 {
-    if (src == nullptr) { if (cap) dst[0] = '\0'; return; }
-
-    // Greedy word wrap to the GLASS, not to the label.
-    //
-    // Two earlier attempts were wrong in instructive ways. The first let the label clip,
-    // which it does (Draw::label sets LV_LABEL_LONG_CLIP, and the label is 240 px inside a
-    // 216 px circle, so the overflow lands off-panel). The second split greedily at the
-    // first line, which put 12 characters on line 1 and a 28-character remainder on line
-    // 2 - still overflowing. Balancing the two lines fixed that case but not long words:
-    // "Post-Quantum Cryptography" is 25 characters, 240 px, wider than the glass whatever
-    // the split.
-    //
-    // So: fill each line up to the budget and break at a space - but only TWO lines.
-    // Three was tried and the render showed why it fails: the row is 66 px, the wheel
-    // draws the time as a tip line UNDER the title, and 3 x 19 + 19 = 76 px, so the
-    // title and the timestamp overlapped. Two lines plus the tip is 57 px and fits.
-    // A title needing more is clipped on line 2 - the same outcome as before, but with
-    // one line of readable text gained.
-    constexpr std::size_t kPerLine  = kTitleBudget / kCharPx;   // 26 characters
-    // THREE lines: the row no longer carries the timestamp (it moved to the header), so the
-    // 66 px slot is free for the title. 3 x 17 = 51 px, comfortably inside it.
-    constexpr int         kMaxLines = 3;
-
-    std::size_t out = 0, pos = 0;
-    const std::size_t len = std::strlen(src);
-
-    for (int line = 0; line < kMaxLines && pos < len; ++line) {
-        std::size_t remaining = len - pos;
-        std::size_t take = (remaining <= kPerLine) ? remaining : kPerLine;
-
-        // Back up to a space if we are not taking the whole remainder.
-        if (take < remaining) {
-            std::size_t sp = take;
-            while (sp > 0 && src[pos + sp] != ' ') {
-                --sp;
-            }
-            if (sp > 0) {
-                take = sp;                      // break at the space
-            }
-            // sp == 0 means one word longer than a line: take it whole rather than
-            // emitting an empty line, and let the widget clip that single word.
-        }
-
-        // Emit the line.
-        for (std::size_t k = 0; k < take && out + 2 < cap; ++k) {
-            dst[out++] = src[pos + k];
-        }
-        pos += take;
-        while (pos < len && src[pos] == ' ') {
-            ++pos;                              // swallow the break space
-        }
-        if (pos < len && line + 1 < kMaxLines && out + 1 < cap) {
-            dst[out++] = '\n';
-        }
-    }
-    if (out < cap) {
-        dst[out] = '\0';
-    }
+    return fahrplan::wrapRowTitle(dst, cap, src, perLine, maxLines);
 }
 
 // The wheel's slot is 240 px wide with a 220 px lens, inside a 216 px circle, so
@@ -179,18 +138,37 @@ void ListScreen::build()
     mTrackLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
 
+    // The cursor's time, in its OWN label at the right of the same band, drawn in the
+    // same face. Two labels and not one string: a single fitted string gave the filter
+    // and the clock one budget between them, and the fitter takes characters from the
+    // END - so a long track name or a " - saved" mark deleted the time. Here the time is
+    // measured first and the filter is fitted into whatever is left, which is the only
+    // arrangement where the clock survives both.
+    mTimeLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
+                             LV_TEXT_ALIGN_RIGHT, Palette::kHighlight);
+
     // The header measures at the face it draws with, so a "fits" answer is the real one.
     mFit.init(mRoot, &hack_italic_14);
 }
 
 const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
 {
-    // The third font is the Tip line - the time under a talk title. It is 14, not 18:
-    // at 18 the time was the same size as the title it hangs beneath, so the two read as
-    // competing lines rather than a heading and its detail. A hint should be smaller
-    // than the thing it qualifies.
+    // THE CURSOR IS THE TYPE. The row under the lens is drawn BOLD 16 and every other row
+    // in italic 14 - heavier type and larger type, two levers, and the only two that were
+    // left: see ensureMenu() for why the lens fill is not one of them.
+    //
+    // This replaces an inversion that shipped: the CENTRE row wore the smaller italic face
+    // while the rows around it wore 16 px regular, so the row that looked selected was the
+    // one that was not (measured: 652 px of ink selected against 921 unselected). A cursor
+    // that makes the row it points at read LAST is worse than no cursor at all.
+    //
+    // The third font is the Tip line - the time under a talk title. It is 14, not 18: at 18
+    // the time was the same size as the title it hangs beneath, so the two read as competing
+    // lines rather than a heading and its detail. A hint should be smaller than the thing it
+    // qualifies - which the selected row's bold 16 satisfies, and the unselected rows do not
+    // (their title is 14 too), so the hint recedes on the row where it must.
     static const SDK::LVGL::WheelMenu::Fonts kFonts = {
-        &jersey10_40, &hack_regular_16, &hack_italic_14
+        &hack_bold_16, &hack_italic_14, &hack_italic_14
     };
     return kFonts;
 }
@@ -243,15 +221,18 @@ void ListScreen::ensureMenu()
     // TEAL_DARK renders as #005555, which is 2.43:1 against the black background -
     // below the 3:1 floor - so the selected row barely separated from the panel. 40C3
     // teal (#00AAAA) is 7.33:1, and the white title on it is 8.64:1.
-    // NO BAND. The wheel draws the selected title itself and never changes its colour, so
-    // the fill is the only lever - and on the panel it is the wrong lever: teal read as
-    // white-on-teal 2.86:1, and the dark grey fill came back from the watch as "grau auf
-    // weiss", i.e. the panel renders that level LIGHT while the title stays pale. The
-    // simulator cannot see this: it maps the level to #555555, the panel does not.
+    // NO BAND, and this time the reasoning is about the ROW, not about teal.
     //
-    // So the selected row is drawn in the colours the user already called comfortable -
-    // the same white-on-background as every other row - and the selection is carried by
-    // the wheel's own centre slot instead of by a fill.
+    // The cursor used to be carried by the fill alone, and the centre row was drawn in the
+    // smaller italic face - so the row that looked selected was the one that was not. The
+    // fix makes the CENTRE ROW the prominent one in its TYPE (bold 16 against italic 14,
+    // see fonts()), which works on any fill. A band on top of that still has to keep two
+    // strings legible, the bold title AND the grey time under it, and there is no fill on
+    // this panel that does: white on 40C3 teal is 4.8:1 for the title but 2.6:1 for the
+    // 0xC0C0C0 hint line; the greys dark enough for the hint (0x404040) are the ones the
+    // WATCH renders light, with pale type on them - the user's "grau auf weiss", which the
+    // simulator cannot reproduce. So the lens stays the background: the fill says nothing,
+    // and the type says it.
     mMenu->setBackground(Palette::kDark);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
@@ -334,6 +315,20 @@ void ListScreen::onKey(uint8_t code)
                 mModel.setDay(fahrplan::Message::kAllDays);
                 mModel.setTrack(fahrplan::Message::kAllTracks);
                 mModel.requestList(0);
+                break;
+            }
+            // Saved mode with no filter in force and still nothing to show. Two cases, and
+            // the state says which: saved talks that are gone from the programme (SELECT
+            // opens the filter, where the clear row can forget them), or nothing saved at
+            // all (SELECT shows the programme, so a talk can be opened and saved). Both are
+            // offered here rather than printed as a hint the screen does not honour.
+            if (mTotal == 0 && mModel.listMode() == fahrplan::Message::kListModeSaved) {
+                if (mModel.savedCount() > 0) {
+                    ScreenManager::instance().goTo(ScreenId::Filter);
+                } else {
+                    mModel.setListMode(fahrplan::Message::kListModeAll);
+                    mModel.requestList(0);
+                }
                 break;
             }
             // Every other empty state is one placeholder row with no talk behind it, and the
@@ -470,41 +465,48 @@ void ListScreen::onListPage(const ListPage& page)
         //
         // Not shown in "my day": every row there is saved, so a mark on each one would be
         // noise, and the header already names the view.
+        //
+        // The mark goes into the TIP and never into mWhens: mWhens is what the header
+        // prints, and appending " - saved" there made the fitter spend the header's budget
+        // on the mark and ellipsise the clock instead. ("All tracks 11:00" became
+        // "All tracks 11:..." the moment the row under the cursor was saved.)
         if (!savedMode && (it.flags & fahrplan::Message::ITEM_SAVED) != 0) {
-            const std::size_t used = std::strlen(when);
-            std::snprintf(when + used, sizeof mWhens[i] - used, " - saved");
+            std::snprintf(mTips[i], sizeof mTips[i], "%s - saved", when);
+        } else {
+            std::snprintf(mTips[i], sizeof mTips[i], "%s", when);
         }
 
-        // Title on the selected line, time as the hint underneath it. The hint is what
-        // makes a list of bare titles decidable at a glance.
-        //
-        // NOT truncated here, and that is the fix for "we should see the whole title".
-        // The wheel's label is 240 px wide and LVGL's default long mode is WRAP, while
-        // the row is 66 px tall - so a full 40-character title wraps to two lines that
-        // fit. The old single-line mFit.fit() cut it at about 21 characters, so the
-        // truncation was ours, not the widget's: the row could always have held more.
-        wrapTitle(mTexts[i], sizeof mTexts[i], it.title);
+        // The title, twice: three lines for the cursor row (bold 16: 21 characters to the
+        // glass) and two for the rows around it (italic 14: 24 characters), because those
+        // two lines are what leave the row's own time line room to exist.
+        const std::size_t centerLines = wrapTitle(mTexts[i], sizeof mTexts[i], it.title,
+                                                  kCenterChars, 3);
+        wrapTitle(mAltTexts[i], sizeof mAltTexts[i], it.title, kItemChars, 2);
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
-        // A title that needs the third line gives up the timestamp instead of colliding
-        // with it: three 17 px lines plus an 18 px tip is 69 px in a 66 px slot, and the
-        // user's request was for the TITLE to be complete. Short titles keep their time.
+        mItems[i].itemText   = mAltTexts[i];
+        // A CURSOR row that needs the third line gives up its timestamp instead of
+        // colliding with it: three 17 px lines plus an 18 px tip is 69 px in a 66 px slot.
+        // The time is not lost with it - the header carries the time of the row under the
+        // cursor, which is this row by definition.
         //
-        // The header still carries the time for the row being looked at, so this is not the
-        // only place it appears - but a list of bare titles cannot be scanned for "what is
-        // next", and the tip is what makes it decidable at a glance.
-        const bool needsThirdLine = std::count(mTexts[i], mTexts[i] + std::strlen(mTexts[i]),
-                                               '\n') >= 2;
-        mItems[i].tip        = needsThirdLine ? nullptr : mWhens[i];
-        mItems[i].itemTip    = mItems[i].tip;
-        // The hint line is the only text whose colour the app can choose, and the SDK
-        // default (white) is unreadable inside the light band: 2.86:1. Grey on black is
-        // for the unselected rows, black is for the selected one - both above 7:1.
-        // The hint line is the only row text whose colour the app chooses. White on the
-        // grey band is the same 7.1:1 as the title above it; white on black is 21:1.
+        // The rows AROUND it never reach that state: they are wrapped to two lines above,
+        // so every row the user is not pointing at keeps its own start time. That was the
+        // hole in the first version of this: 159 of the 204 titles need a third line at
+        // the bold face, so most rows on screen lost their time, not just the cursor's.
+        mItems[i].tip        = (centerLines <= 2) ? mTips[i] : nullptr;
+        mItems[i].itemTip    = mTips[i];
+        // The hint line is the only row text whose colour the app chooses. White on black
+        // is 21:1, and the selected row now says "I am the cursor" in ITS TYPE (bold 16)
+        // rather than in a band, so the hint keeps the same colour on both and the panel
+        // has one less thing to get wrong.
         mItems[i].tipColor        = Palette::kText;
         mItems[i].centerTipColor  = Palette::kText;
-        mItems[i].centerFont = &hack_italic_14;   // see kCharPx above
+        // THE CURSOR: bold 16 on the row under the lens, italic 14 everywhere else - weight
+        // AND size, and the row the user is about to open is the heaviest, largest thing in
+        // the window. This was &hack_italic_14, i.e. the selected row was drawn SMALLER than
+        // its neighbours; see fonts() and kCharPx.
+        mItems[i].centerFont = &hack_bold_16;
         // No filter in the tip: mTrackLabel above the wheel states it once, for every row
         // and for the whole time the filter is on. Carrying it here as well was the first
         // attempt, and it read as a duplicate the moment the header existed.
@@ -515,6 +517,8 @@ void ListScreen::onListPage(const ListPage& page)
         mItems[0].style   = SDK::LVGL::WheelMenu::Item::Style::Simple;
         mItems[0].tip     = nullptr;
         mItems[0].itemTip = nullptr;
+        // No talk, no time: the header must not keep printing the last page's clock.
+        mWhens[0][0] = '\0';
         if (savedMode) {
             // An empty day is not a sync fault and not an empty programme: the schedule
             // loaded and the user has not picked anything yet. So it says WHICH of those
@@ -534,57 +538,74 @@ void ListScreen::onListPage(const ListPage& page)
             const uint8_t day = mModel.activeDay();
             const bool narrowed = (trackName != nullptr) ||
                                   day != fahrplan::Message::kAllDays;
-            if (narrowed && mSavedTotal > 0) {
+            // HOW MANY MARKS EXIST, not how many the current programme can find. The page
+            // carries the second number, and it is 0 when every saved talk has been dropped
+            // from a revised programme - which is exactly the case that used to fall
+            // through to "Nothing saved yet".
+            const uint16_t savedAll = mModel.haveSnapshot()
+                                          ? mModel.savedCount()
+                                          : mSavedTotal;
+            if (narrowed && savedAll > 0) {
                 // "None saved here" alone read as "you have saved nothing" - the user
                 // answered "but i have saved talks". So the count comes first and the
                 // filter second, and the tip says how to get out: SELECT clears it.
                 std::snprintf(mTexts[0], sizeof mTexts[0], "%u saved, none here",
-                              static_cast<unsigned>(mSavedTotal));
-                if (day == fahrplan::Message::kAllDays) {
-                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.8s - SELECT clears",
-                                  trackName);
-                } else if (trackName == nullptr) {
-                    std::snprintf(mWhens[0], sizeof mWhens[0], "D%u - SELECT clears",
+                              static_cast<unsigned>(savedAll));
+                // "SELECT clears" alone was read as "clears the saved talk" - and it sits
+                // directly above the only destructive act in the app, so the reading is
+                // not paranoia. Say what is actually cleared, which is the filter.
+                if (day != fahrplan::Message::kAllDays && trackName != nullptr) {
+                    std::snprintf(mTips[0], sizeof mTips[0], "SELECT clears D%u+track",
+                                  static_cast<unsigned>(day));
+                } else if (day != fahrplan::Message::kAllDays) {
+                    std::snprintf(mTips[0], sizeof mTips[0], "SELECT clears D%u",
                                   static_cast<unsigned>(day));
                 } else {
-                    std::snprintf(mWhens[0], sizeof mWhens[0], "%.6s D%u - SELECT clears",
-                                  trackName, static_cast<unsigned>(day));
+                    std::snprintf(mTips[0], sizeof mTips[0], "SELECT clears track");
                 }
-            } else if (mModel.savedCount() > mSavedTotal) {
-                // A save whose talk is NOT in the programme. That is not a corruption and
-                // not an empty curation: the feed was revised, the talk cancelled, or its
-                // identity changed, and UiSettings keeps such a guid ON PURPOSE so the mark
-                // returns if the talk does. So the STORED count can exceed what the
-                // programme can show, and "Nothing saved yet" then told a wearer who had
-                // saved something that they had saved nothing - the second half of the
-                // original report, reproduced in the simulator by pointing
-                // `Output/fahrplan/ui.txt` at a guid the baked programme does not contain.
-                //
-                // The count comes first, as on the narrowed state, and the hint names NO
-                // button: SELECT here does nothing and the only way to forget these is
-                // "Clear saved" on the filter screen, so a hint naming SELECT or R1 would
-                // be a second lie rather than a way out.
+            } else if (savedAll > 0) {
+                // Saved talks exist and no filter is in force, yet the page is empty: every
+                // one of them is missing from the programme that is loaded (a revision can
+                // drop a talk; the mark outlives it by design). The old code fell through
+                // to "Nothing saved yet", which is false and names no way out - and the
+                // only place the gone ones can be cleared is the filter, four screens away.
                 std::snprintf(mTexts[0], sizeof mTexts[0], "%u saved, gone",
-                              static_cast<unsigned>(mModel.savedCount()));
-                std::snprintf(mWhens[0], sizeof mWhens[0], "not in schedule");
+                              static_cast<unsigned>(savedAll));
+                // SELECT opens that screen, so the sentence names the button that does it.
+                std::snprintf(mTips[0], sizeof mTips[0], "SELECT opens filter");
             } else {
                 std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
-                // Names the button that ACTUALLY saves: SELECT here does nothing, because
-                // the row is a message and not a talk. Saving lives on the detail screen,
-                // where R1 is the toggle.
-                std::snprintf(mWhens[0], sizeof mWhens[0], "R1 saves a talk");
+                // The old line here was "R1 saves a talk": a hardware name this app never
+                // uses (the case says UP/DOWN/SELECT/BACK) and a button that does nothing
+                // on this screen. Saving happens on the talk screen, which SELECT opens -
+                // so that is what SELECT now does here, and what the tip names.
+                std::snprintf(mTips[0], sizeof mTips[0], "SELECT shows programme");
             }
             mItems[0].text       = mTexts[0];
-            mItems[0].centerFont = &hack_regular_16;
-            mItems[0].tip        = mWhens[0];
-        } else if (mTotal == 0 && trackName != nullptr) {
+            mItems[0].centerFont = &hack_bold_16;
+            mItems[0].tip        = mTips[0];
+        } else if (mTotal == 0 &&
+                   (trackName != nullptr || mModel.activeDay() != fahrplan::Message::kAllDays)) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
             // filter excluded all of it, so "Nothing yet" would send the user looking
-            // for a sync fault instead of changing the filter. Name the filter - in the
-            // body face, because the 40 px heading face overruns 240 px at this length.
-            std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
+            // for a sync fault instead of changing the filter. Name EVERY axis in force:
+            // keying this on the track alone left a day-only empty list reading "Nothing
+            // yet", which says the programme failed to load rather than "this day has no
+            // talks". In the body face, because the 40 px heading face overruns 240 px at
+            // this length.
+            const uint8_t day = mModel.activeDay();
+            if (trackName != nullptr && day != fahrplan::Message::kAllDays) {
+                // 21 characters at bold 16: "None in " (8) + track (10) + " D4" (3).
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s D%u", 10, trackName,
+                              static_cast<unsigned>(day));
+            } else if (trackName != nullptr) {
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
+            } else {
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None on D%u",
+                              static_cast<unsigned>(day));
+            }
             mItems[0].text       = mTexts[0];
-            mItems[0].centerFont = &hack_regular_16;
+            mItems[0].centerFont = &hack_bold_16;
         } else {
             mItems[0].text = (mTotal == 0) ? "Nothing yet" : "End of list";
         }
@@ -636,12 +657,13 @@ void ListScreen::showHeader()
     const bool savedMode = mModel.listMode() == fahrplan::Message::kListModeSaved;
     const uint8_t day = mModel.activeDay();
 
-    // The day goes in front of both branches. "All" rather than "All tracks" because 150 px
-    // of Hack Italic 14 does not fit "D3 All tracks 00:25" - the fitter gave up the time.
+    // Order matches the picker's caption: [SAVED] <track> [Dn]. The day is a SUFFIX on
+    // both screens, so "SAVED Ethics D2" says the same thing in either place instead of
+    // the list moving the mode inside the day.
     char dayPart[12];
     dayPart[0] = '\0';
     if (day != fahrplan::Message::kAllDays) {
-        std::snprintf(dayPart, sizeof dayPart, "D%u ",
+        std::snprintf(dayPart, sizeof dayPart, " D%u",
                       static_cast<unsigned>(day));
     }
 
@@ -650,57 +672,64 @@ void ListScreen::showHeader()
                                 ? (dayPart[0] != '\0' ? "All" : "All tracks")
                                 : mModel.trackName(mModel.trackFilter());
 
+    // Two columns in ONE band: the filter on the left, the cursor's start time on the
+    // right. The time is measured first and the filter is fitted into what is left, so a
+    // long track name - or the saved mark, which used to be appended to the clock - makes
+    // the FILTER ellipsise and never the clock. That was the defect renders found: the
+    // header lost the one fact it exists to carry, at exactly the moment the user saved
+    // the talk they were looking at.
+    char filt[kTrackW + 24];
     if (savedMode) {
-        char sraw[kTrackW + 24];
-        char shead[kTrackW + 24];
-        std::snprintf(sraw, sizeof sraw, "%sSAVED %s", dayPart, nameShort);
-        mFit.fit(shead, sizeof shead, sraw, kTrackW);
-        lv_label_set_text(mTrackLabel, shead);
-        return;
+        std::snprintf(filt, sizeof filt, "SAVED %s%s", nameShort, dayPart);
+    } else {
+        // "All tracks" rather than an empty line. The header's job is to say what the list
+        // is filtered to, and "everything" is a state too - an empty band reads as "this
+        // screen has no such concept". It also matches the picker, whose committed value
+        // reads the same when nothing is chosen.
+        std::snprintf(filt, sizeof filt, "%s%s", nameShort, dayPart);
     }
 
-    // The filter the SERVICE has confirmed, not what this page happened to hold. The two
-    // can differ for a moment after a pick, and the header has to end up agreeing with
-    // what the list is actually showing, whichever message lands last.
-    // The TIME OF THE SELECTED TALK rides in the header. The row itself needs its three
-    // lines for the title - the user asked for the whole title AND said the time is too
-    // important to drop - and a 66 px slot with a pinned tip cannot hold both. The header
-    // has the room, and it is already describing what the list is showing.
-    char head[kTrackW + 24];
-    char raw[kTrackW + 24];
-    // From mWhens, not from the item's tip: the tip is gone (the row draws as Simple now),
-    // and the strings are still what the service sent.
+    // From mWhens, and from nowhere else: that buffer holds the clock alone now. The tip
+    // carries the saved mark and is not read here, which is what keeps the two apart.
     const char* time = nullptr;
-    if (mMenu != nullptr && mMenu->selected() < mItemCount) {
+    if (mMenu != nullptr && mMenu->selected() < mItemCount && mWhens[mMenu->selected()][0]) {
         time = mWhens[mMenu->selected()];
     }
-    if (time != nullptr && time[0] != '\0') {
-        char timed[kTrackW + 24];
-        std::snprintf(raw, sizeof raw, "%s  %s", nameShort, time);
-        std::snprintf(timed, sizeof timed, "%s%s", dayPart, raw);
-        mFit.fit(head, sizeof head, timed, kTrackW);
-        lv_label_set_text(mTrackLabel, head);
+
+    if (time == nullptr) {
+        // Nothing to time: the filter has the whole band.
+        lv_obj_add_flag(mTimeLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_pos(mTrackLabel, kTrackX, kTrackY);
+        lv_obj_set_width(mTrackLabel, kTrackW);
+        char fitted[kTrackW + 24];
+        mFit.fit(fitted, sizeof fitted, filt, kTrackW);
+        lv_label_set_text(mTrackLabel, fitted);
         return;
     }
 
-    const uint8_t filter = mModel.trackFilter();
-    if (filter == fahrplan::Message::kAllTracks) {
-        // "All tracks" rather than an empty line. The header's job is to say what the list is
-        // filtered to, and "everything" is a state too - an empty band reads as "this screen
-        // has no such concept". It also matches the picker, whose committed value reads the
-        // same when nothing is chosen.
-        char buf[kTrackW + 24];
-        std::snprintf(buf, sizeof buf, "%s%s", dayPart, nameShort);
-        lv_label_set_text(mTrackLabel, buf);
-        return;
+    // The time keeps its own width; the filter gets the rest, and never less than 36 px,
+    // which is where "D4 ..." stops naming anything at all.
+    int32_t tw = mFit.widthOf(time);
+    if (tw < 44) {
+        tw = 44;                    // "now"/"on now" keep the column steady between rows
     }
+    if (tw > kTrackW - 36) {
+        tw = kTrackW - 36;
+    }
+    constexpr int32_t kGap = 6;
 
-    // Fitted to the box by the font itself, so a long track name ellipsises rather than
-    // being clipped mid-glyph - a count of characters is not a width on this display.
-    char buf[kTrackW];
-    std::snprintf(buf, sizeof buf, "%s%s", dayPart, mModel.trackName(filter));
-    mFit.fit(buf, sizeof buf, buf, kTrackW);
-    lv_label_set_text(mTrackLabel, buf);
+    char fitted[kTrackW + 24];
+    mFit.fit(fitted, sizeof fitted, filt, kTrackW - tw - kGap);
+
+    lv_obj_set_pos(mTrackLabel, kTrackX, kTrackY);
+    lv_obj_set_width(mTrackLabel, kTrackW - tw - kGap);
+    lv_obj_set_style_text_align(mTrackLabel, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+    lv_label_set_text(mTrackLabel, fitted);
+
+    lv_obj_set_pos(mTimeLabel, kTrackX + kTrackW - tw, kTrackY);
+    lv_obj_set_width(mTimeLabel, tw);
+    lv_label_set_text(mTimeLabel, time);
+    lv_obj_clear_flag(mTimeLabel, LV_OBJ_FLAG_HIDDEN);
 }
 
 void ListScreen::rebuild()
