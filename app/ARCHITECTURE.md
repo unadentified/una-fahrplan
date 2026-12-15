@@ -60,6 +60,23 @@ it as C into `ScheduleData.c`, and `ScheduleStore` reads that blob at startup. T
 file to install and no network at run time; a programme update is an app update. The source
 endpoints are `../DATA-SOURCE.md`; why the trade is worth making is `../README.md`.
 
+### The talk's text, next to it
+
+`scripts/embed-abstracts.py` compiles each talk's abstract into `AbstractData.c` too: one raw
+DEFLATE stream per talk, joined to the programme by guid at bake time so the wire format does
+not change and `kScheduleFileMax` stays 64 KiB. 132.6 KB of prose becomes 80.1 KB.
+
+`AbstractStore` inflates one record on demand with uzlib's `tinflate` (1.5 KB of code, a 1 KiB
+ring, both `.bss`), because the message pool is spent: 55 + 144 + 12 + 1 + 4 = 216 bytes
+exactly. The window is 1 KiB and the generated file records that, because a stream reaching
+further back than the ring is a build mismatch, not bad data - it is reported as
+`WindowMismatch` and asserted in the gate. Index entry N **is** talk N: the bake resolved
+identity, so a lookup is an array read, not a search.
+
+Cost, stated because the image loads into RAM and code is RAM here: ~80 KB of text replaces
+none of the 216-byte pool, and the store adds ~5.7 KB of `.bss`. The alternative - raw text -
+is 132 KB and leaves too little heap.
+
 ## The user's state
 
 `UiSettings` keeps **one** saved set, keyed on the talk's guid. A guid not in the current

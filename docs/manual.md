@@ -56,10 +56,16 @@ with the track as a single word below it (`Ethics`).
 Long titles are set in a smaller face so they fit; only a title that is still too tall for
 the glass starts to scroll slowly up and down by itself.
 
+`DOWN` opens the talk's own text — what it is about, in the organisers' words. It takes the
+title's place, keeps the day and time above it, and pages with `UP` and `DOWN`; `BACK`
+returns to the title, and `BACK` again leaves for the list. The text is compiled into the
+app (deflated, one record per talk), so it is there with no connection and no waiting.
+
 - `SELECT` — save / unsave this talk (the `SAVED` pill appears at once)
-- `UP` — speakers and credits
+- `UP` — speakers and credits, or a page back in the text
+- `DOWN` — the talk's text, or a page on
 - `DOWN` held — next day, and back to the list
-- `BACK` — back to the list
+- `BACK` — back to the title, then to the list
 
 ## 4. The filter
 
