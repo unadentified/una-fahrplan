@@ -26,7 +26,9 @@ using fahrplan::Message::Snapshot;
 // message and forgotten here would stay 0xAA in both objects and pass. Pinning the size makes
 // that impossible: adding a field to Snapshot breaks this line, and the fix is to set the
 // field below AND name it in copySnapshot.
-static_assert(sizeof(Snapshot) == 172,
+// 176: startsInMin widened from uint16 to uint32 so a start more than 45.5 days out
+// does not wrap (60 days = 86400 min).
+static_assert(sizeof(Snapshot) == 176,
               "Snapshot changed size: set the new field in this test and in copySnapshot");
 
 namespace {
@@ -56,7 +58,7 @@ TEST(snapshotCopy, copies_every_field) {
     src.current        = 0x0102;
     src.next           = 0x0304;
     src.talkCount      = 0x0506;
-    src.startsInMin    = 0x0708;
+    src.startsInMin    = 0x0708090Bu;
     src.remainingMin   = 0x090B;
     src.roomFilter     = 0x0C;
     src.trackFilter    = 0x0D;
