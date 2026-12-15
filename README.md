@@ -27,14 +27,15 @@ wrist, without a phone.
 | ![Settings](docs/screens/settings.png) | ![About](docs/screens/about.png) |
 | **Settings** — mascots, and the way to About | **About** — the app and its data (page 1); a support QR for GFF e.V. (page 2) |
 
-Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Each
-screen lights the arc beside a button that does something there, and most also print the act
-in words: `UP filter` / `DOWN day` on Home; `UP filter` / `SELECT toggle` / `DOWN open` on
-Settings; `SELECT pick` on Filter; `keep` / `not now` on Migration; `BACK to talk` on
-Speakers; `UP support` / `UP about` on About; `UP speakers` on Detail, for as long as that
-hint is up. Two do not print a legend: **List** leaves it to the arcs and to the row's own
-text (`SELECT clears D4+track` when the list is empty), and **Boot** has one act and prints
-nothing for it. The user manual is [`docs/manual.md`](docs/manual.md).
+Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. The
+arcs light for the acts a screen offers, and most screens also print the act in words:
+`UP filter` / `DOWN day` on Home; `UP filter` / `SELECT toggle` / `DOWN open` on Settings;
+`SELECT pick` on Filter, whose scroll arcs stay dark because the wheel's own handle already
+says that; `keep` / `not now` on Migration; `BACK to talk` on Speakers; `UP support` /
+`UP about` on About; `UP speakers` on Detail, for as long as that hint is up. Two screens
+print no legend: **List** leaves it to the arcs and to the row's own text (`SELECT clears
+D4+track` when the list is empty), and **Boot** has one act and prints nothing for it. The
+user manual is [`docs/manual.md`](docs/manual.md).
 
 ## Install
 
