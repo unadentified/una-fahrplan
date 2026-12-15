@@ -196,21 +196,23 @@ TEST(store, the_answer_is_bounded_by_the_cap_it_is_given) {
 }
 
 TEST(store, a_name_list_too_long_for_the_field_marks_the_cut) {
-    // The wire allows 64 characters of names (kSpeakersMax in wire.py) and the app's field
-    // holds 40, so a three-speaker talk arrives longer than it fits. The cut has to be
-    // VISIBLE: a credit that quietly loses its third speaker is the one failure this line
-    // must not have, and it would look exactly like a talk that has two.
+    // The wire allows 64 characters of names (kSpeakersMax in wire.py), and the app's field
+    // is 4 (the Detail's credit paid for the title - see kSpeakerNamesChars), so the cap this
+    // exercises is a 40-byte buffer of the caller's: the RULE is the store's, and it must
+    // hold at whatever cap it is given. A cut has to be VISIBLE: a credit that quietly loses
+    // its third speaker is the one failure this line must not have, and it would look exactly
+    // like a talk that has two.
     const char* three =
         "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
         "TALK 2000 60 0 0 ABC One\n"
         "PERSON 0 Constanze Kurz, Linus Neumann, Raquel Renno Nunes\n";
-    char out[fahrplan::Message::kSpeakerNamesChars];
+    char out[40];
     ScheduleStore store;
     EXPECT_TRUE(store.speakersFrom(three, len(three), 0, out, sizeof out));
     // Cut at the last NAME BOUNDARY that fits, not at the byte cap: a credit ending
     // "Raquel Renno Nu..." chops a speaker and wraps to a line holding only the dots.
     EXPECT_STR_EQ(out, "Constanze Kurz, Linus Neumann, ...");
-    EXPECT_TRUE(std::strlen(out) < static_cast<size_t>(fahrplan::Message::kSpeakerNamesChars));
+    EXPECT_TRUE(std::strlen(out) < sizeof out);
 
     // One enormous name with no separator in reach: nothing to cut at, so the byte cap
     // does it and the dots still say something is missing.
@@ -218,7 +220,7 @@ TEST(store, a_name_list_too_long_for_the_field_marks_the_cut) {
         "FAHRPLAN 1\nCONF 38c3 1000 10000 Europe/Berlin\n"
         "TALK 2000 60 0 0 ABC One\n"
         "PERSON 0 Praxisnaheueberwachungskoerperschaftsverwaltungsangelegenheiten\n";
-    char tight[fahrplan::Message::kSpeakerNamesChars];
+    char tight[40];
     EXPECT_TRUE(store.speakersFrom(vast, len(vast), 0, tight, sizeof tight));
     EXPECT_EQ(std::strlen(tight), static_cast<size_t>(39));
     EXPECT_STR_EQ(tight + 36, "...");
