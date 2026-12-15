@@ -94,7 +94,7 @@ programme.
 
 ## The screens
 
-`screens/` holds seven: Home, List, Detail, Speakers, Filter, About, Boot — plus
+`screens/` holds six: Home, List, Detail, Filter, About, Boot — plus
 the `Screen` base and the `ScreenManager`. Six of them print button hints, and
 the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
 `L1`/`R1`. List and Boot do not: List names SELECT in the row text when the list is empty and
