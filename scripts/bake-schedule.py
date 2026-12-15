@@ -304,7 +304,53 @@ def _bake(programme, label, args, wire, *, speakers_by_design: bool = False) -> 
                               str(tmp), "-o", args.out, "--source", label])
     finally:
         tmp.unlink(missing_ok=True)
-    return rc
+    if rc != 0:
+        return rc
+    return _bake_abstracts(programme, args, label)
+
+
+def _bake_abstracts(programme, args, label: str) -> int:
+    """Write the talks' text beside the programme, from the SAME programme object.
+
+    Not a second fetch and not a second parse: `Talk.abstract` is already carried by the
+    bridge, and the order of `programme.talks` is the order of the wire's GUID records - the
+    order the app indexes by. Two files baked from two reads of one feed is exactly the drift
+    this avoids.
+
+    A programme with no text at all still writes the file, empty: leaving a previous
+    AbstractData.c behind would leave an index longer than the programme it describes, and
+    entry N would point at text for a talk that no longer exists.
+    """
+    # Loaded by PATH, not imported by name: the file is embed-abstracts.py, and a hyphen is
+    # not importable. Calling it as a subprocess would be the alternative, but it would need
+    # the feed again, and the whole point is that this runs from the programme already parsed.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "embed_abstracts", ROOT / "scripts" / "embed-abstracts.py")
+    if spec is None or spec.loader is None:
+        print("  abstracts: cannot load scripts/embed-abstracts.py", file=sys.stderr)
+        return 1
+    ea = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ea)
+
+    order = [t.guid.replace("-", "").lower() for t in programme.talks]
+    texts = {g: t.abstract for g, t in zip(order, programme.talks)}
+    try:
+        text, stats = ea.generate(order, texts, label)
+    except ValueError as exc:
+        print(f"  abstracts: {exc}", file=sys.stderr)
+        return 1
+
+    out = Path(args.out).with_name("AbstractData.c")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    # A programme with no text at all divides by zero here, and that case is real: a feed
+    # that published nothing still bakes.
+    pct = (stats["packed"] * 100.0 / stats["raw"]) if stats["raw"] else 0.0
+    print(f"  abstracts: {stats['talks']} talks, {stats['raw']} -> {stats['packed']} bytes "
+          f"({pct:.0f}% of raw), {stats['empty']} without")
+    return 0
 
 
 def main(argv=None) -> int:
