@@ -272,12 +272,13 @@ inline std::size_t wrapRowTitle(char* dst, std::size_t cap, const char* src,
         }
         const std::size_t lineLen = out - lineStart;
         if (lineLen >= 5) {
-            char line[128];
-            std::snprintf(line, sizeof line, "%s", dst + lineStart);
-            // cap = lineLen - 2 is SHORTER than the line, which is what makes
-            // copyTruncMarked cut: the marker costs three characters and this keeps the line
-            // inside the budget it had, so a marked row never re-wraps.
-            copyTruncMarked(dst + lineStart, lineLen - 2, line);
+            // The line PLUS the text that did not fit, so copyTruncMarked has something
+            // longer than the budget to cut: it then writes exactly `lineLen` characters,
+            // the last three of them "...". (Handing it only the line would make the line
+            // shorter than the budget it had, for no reason.)
+            char line[160];
+            std::snprintf(line, sizeof line, "%s %s", dst + lineStart, src + pos);
+            copyTruncMarked(dst + lineStart, lineLen + 1, line);
             out = lineStart + std::strlen(dst + lineStart);
             dst[out] = '\0';
         }

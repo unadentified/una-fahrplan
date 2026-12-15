@@ -1,0 +1,8 @@
+# The SHORT-title path, after the long-title layout was added: the first talk's Detail must
+# still be the two-face hero + subtitle with the room line and the track word's slot.
+2500   screenshot 01-home
+3000   click R1
+5000   screenshot 02-list
+5500   click R1
+8000   screenshot 03-detail-first-talk
+8500   exit
