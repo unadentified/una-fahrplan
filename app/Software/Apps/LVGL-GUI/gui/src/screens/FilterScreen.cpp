@@ -308,6 +308,13 @@ void FilterScreen::rebuild()
         const uint16_t saved = mModel.savedCount();
         if (mClearArmed) {
             std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear all? again");
+            // "again" said the press was repeated and nothing about what it costs. The
+            // second SELECT forgets them for good, and the row now says so - in the same
+            // hint line the time uses on the list.
+            std::snprintf(mTextsAlt[clearRow], sizeof mTextsAlt[clearRow],
+                          "SELECT - no undo");
+            mItems[clearRow].style = Wheel::Item::Style::Tip;
+            mItems[clearRow].tip   = mTextsAlt[clearRow];
         } else if (saved == 0) {
             std::snprintf(mTexts[clearRow], sizeof mTexts[clearRow], "Clear saved");
         } else {
@@ -353,8 +360,12 @@ void FilterScreen::build()
     // the circle only spans x=48..192, so both ends were under the bezel. Hack Italic 14
     // advances ~8.4 px/char, so 14 characters (~118 px, x=61..179) leaves a real margin.
     // R2 is "back" on every screen in this app, so the two actions worth naming are the
-    // scroll and the pick.
-    mHint = Draw::label(mRoot, &hack_italic_14, "UP/DOWN scroll",
+    // scroll and the pick. They do NOT fit on one line: the glass leaves ~144 px at
+    // y=196..206, "UP/DOWN scroll" alone is 110 of it, and the render of the pair read
+    // "UP/DOWN scroll SELECT pi" with the last word cut by the bezel. So SELECT gets the
+    // line, because it is the one act a user cannot discover by pressing - scrolling the
+    // wheel is what the wheel's own handle and the cursor teach on the first press.
+    mHint = Draw::label(mRoot, &hack_italic_14, "SELECT pick",
                         kHintX, kHintY, kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     mButtons = new SDK::LVGL::Buttons(mRoot);

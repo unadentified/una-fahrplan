@@ -90,6 +90,13 @@ void SpeakersScreen::build()
     mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::WHITE);
 
+    // Three of the four buttons do nothing here, so the screen has to say which one does.
+    // It sits at the foot, in the band the names leave free (y=190..204 is inside the
+    // glass at 12 characters - measured, "BACK to the talk" at 16 overran it), and in the
+    // white the BACK arc is drawn in, so the word and the arc are the same colour.
+    mHint = Draw::label(mRoot, &hack_italic_14, "BACK to talk", 20, 190, 200,
+                        LV_TEXT_ALIGN_CENTER, Palette::kText);
+
     redraw();
 }
 

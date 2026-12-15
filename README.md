@@ -25,7 +25,7 @@ wrist, without a phone.
 | ![Talk](docs/screens/talk.png) | ![Filter](docs/screens/filter.png) |
 | **Talk** — the whole title, never cut | **Filter** — saved switch, day, track |
 | ![Settings](docs/screens/settings.png) | ![About](docs/screens/about.png) |
-| **Settings** — mascots, and the way to About | **About** — what it is, where the data is from |
+| **Settings** — mascots, and the way to About | **About** — the app and its data (page 1); a support QR for GFF e.V. (page 2) |
 
 Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Every
 screen prints what its buttons do beside the button they refer to. The user manual is
