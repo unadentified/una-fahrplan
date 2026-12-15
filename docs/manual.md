@@ -56,15 +56,23 @@ with the track as a single word below it (`Ethics`).
 Long titles are set in a smaller face so they fit; only a title that is still too tall for
 the glass starts to scroll slowly up and down by itself.
 
-`DOWN` opens the talk's own text — what it is about, in the organisers' words. It takes the
-title's place, keeps the day and time above it, and pages with `UP` and `DOWN`; `BACK`
-returns to the title, and `BACK` again leaves for the list. The text is compiled into the
-app (deflated, one record per talk), so it is there with no connection and no waiting.
+`DOWN` opens the talk's own text — what it is about, in the organisers' words, as plain text
+(the feed's Markdown is stripped when the programme is baked). It takes the title's place and
+keeps the day and time above it; the page count rides in that same line (`Day 1, 11:35 ·
+3/10`), because a long abstract with no marker is unreadable at five lines a page. `UP` goes
+back a page and, from the first page, back to the title; `BACK` leaves for the list. The text
+is compiled into the app (deflated, one record per talk), so it is there with no connection
+and no waiting.
+
+Speaker credits are not shown. The Detail message has four bytes for them — the pool is 216
+and the title took 144 — so the service can only send a placeholder, and the separate
+Speakers screen could therefore only ever say "No speakers listed". They return when a
+companion message carries them.
 
 - `SELECT` — save / unsave this talk (the `SAVED` pill appears at once)
-- `UP` — speakers and credits, or a page back in the text
+- `UP` — a page back in the text, or back to the title
 - `DOWN` — the talk's text, or a page on
-- `BACK` — back to the title, then to the list
+- `BACK` — back to the list, from any page
 
 ## 4. The filter
 
@@ -125,12 +133,6 @@ c3voc/pretalx`). Page 2 is a QR code that opens GFF e.V.'s support page — it i
 programme data does **not** come from; it is the body behind the talk archive's licence.
 `UP` turns the page, and `BACK` returns to the filter. It is one row away: `About` is the
 last row of the filter wheel, and `SELECT` on it opens this screen directly.
-
-## 7. Speakers
-
-Reached from a talk with `UP`. The people and their credit as the programme lists them —
-or `No speakers listed` when the programme does not name them, which is the case for most
-talks in the 40C3 feed. `BACK` returns to the talk, not to the list — you came from there.
 
 ## If something looks wrong
 

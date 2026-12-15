@@ -23,7 +23,7 @@ wrist, without a phone.
 | ![Home](docs/screens/home.png) | ![List](docs/screens/list.png) |
 | **Home** — now, next, and how long | **List** — two at a time, cursor time in the header |
 | ![Talk](docs/screens/talk.png) | ![Filter](docs/screens/filter.png) |
-| **Talk** — the whole title (144 characters, the longest talk is 132); `DOWN` opens the talk's own text, baked compressed, paged ([text view](docs/screens/summary.png)) | **Filter** — saved switch, day, track |
+| **Talk** — the whole title; `DOWN` opens the talk's own text, plaintext, baked compressed, five lines a page with a page counter ([text view](docs/screens/summary.png)) | **Filter** — saved switch, day, track |
 | ![About](docs/screens/about.png) | ![Talk text](docs/screens/summary.png) |
 | **About** — the app and its data (page 1); a support QR for GFF e.V. (page 2), the filter's last row | **Talk text** — the abstract, paged with `UP`/`DOWN` |
 
@@ -31,7 +31,7 @@ Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the 
 arcs light for the acts a screen offers, and most screens also print the act in words:
 `UP filter` / `DOWN day` on Home;
 `SELECT pick` on Filter, whose scroll arcs stay dark because the wheel's own handle already
-says that; `keep` / `not now` on Migration; `BACK to talk` on Speakers; `UP support` on About; `UP speakers` on Detail, for as long as that hint is up. Two screens
+says that; `keep` / `not now` on Migration; `UP support` on About. Two screens
 print no legend: **List** leaves it to the arcs and to the row's own text (`SELECT clears
 D4+track` when the list is empty), and **Boot** has one act and prints nothing for it. The
 user manual is [`docs/manual.md`](docs/manual.md).
