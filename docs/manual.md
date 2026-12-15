@@ -69,7 +69,8 @@ app (deflated, one record per talk), so it is there with no connection and no wa
 ## 4. The filter
 
 One wheel, top to bottom: the **saved switch** (`Saved only`, ON or OFF), the **day** —
-`Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the seven tracks, and `Settings` last.
+`Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the seven tracks, `Clear saved`, and
+`About` last.
 The switch sits first because it is a mode, not a filter: it decides *which* talks the list
 walks, while everything under it narrows *which part of the programme*. Switch it on and the
 same day and track rows narrow your saved talks — pick `Ethics` and the list shows only the
@@ -88,7 +89,7 @@ D2`). It is a caption, not a row: it does not move when you scroll.
   filtered.
 - `SELECT` on **Saved only** flips the switch and stays here, so a day and a track can be set in
   the same visit. The caption above says which of the two is in force: `FILTER …` or `SAVED …`.
-- `SELECT` on **Settings** opens it; `BACK` back to where you came from.
+- `SELECT` on **About** opens it; `BACK` returns to the filter.
 
 ## 5. Your own selection
 
@@ -117,21 +118,15 @@ The filter wheel's last row but one is `Clear saved (3)`: it says how many you h
 other button disarms it, so a stray press cannot do it. It is the only destructive act in
 the app, and it is not undoable.
 
-## 6. Settings
-
-- `SELECT` — toggle `MASCOTS` (the figures on the boot screen; they are not drawn on any other screen)
-- `UP` — filter
-- `DOWN` — about
-- `BACK` — home
-
-## 7. About
+## 6. About
 
 Two pages. Page 1 says what the app is, and where the programme data comes from (`Data:
 c3voc/pretalx`). Page 2 is a QR code that opens GFF e.V.'s support page — it is where the
 programme data does **not** come from; it is the body behind the talk archive's licence.
-`UP` turns the page, `BACK` goes back to Settings.
+`UP` turns the page, and `BACK` returns to the filter. It is one row away: `About` is the
+last row of the filter wheel, and `SELECT` on it opens this screen directly.
 
-## 8. Speakers
+## 7. Speakers
 
 Reached from a talk with `UP`. The people and their credit as the programme lists them —
 or `No speakers listed` when the programme does not name them, which is the case for most

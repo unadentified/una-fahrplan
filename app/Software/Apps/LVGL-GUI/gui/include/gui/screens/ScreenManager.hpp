@@ -24,7 +24,6 @@ enum class ScreenId : uint8_t {
     List,     ///< the upcoming talks
     Detail,   ///< one talk in full: the title the list row cannot hold
     Speakers, ///< who is speaking: the credit, as a submenu of one talk
-    Settings, ///< the app's own preferences
     Filter,   ///< the track picker: filter the programme to one track
     About,    ///< what the app is: version, data credit, artwork credit
 };
@@ -39,10 +38,9 @@ public:
 
     ScreenId current() const { return mCurrentId; }
 
-    /// The screen goTo() just left. Readers such as the filter need it: it can be opened
-    /// from Home (L1) or from Settings, and BACK has to return to whichever it was - it
-    /// always went to the talk list, which is where it used to be opened from, and that put
-    /// the user somewhere he never was.
+    /// The screen goTo() just left. Readers such as the filter need it: About is opened from
+    /// the filter's last row, and BACK there returns to the filter rather than to a talk list
+    /// the user was never on.
     ScreenId previous() const { return mPreviousId; }
 
 private:

@@ -40,7 +40,7 @@ which is what makes 657 assertions of it testable in about a second.
 | `Service.cpp` | the loop: message in, work, message out; the filters and the list mode |
 | `SnapshotBuilder.cpp` | the one place that turns data into messages: `Snapshot`, `ListPage`, `Detail` |
 | `Schedule.cpp` / `ScheduleStore.cpp` | the programme, and reading it back off the baked blob |
-| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: saved guids, mascots, list mode, filters |
+| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: saved guids, list mode, filters, the mascot switch (now stored but no longer reachable: the Settings screen is gone) |
 | `Guid.cpp` | the identity: 16 bytes, parsed and formatted |
 | `TitleSplit.cpp` | headline + lower line, by rules, not a model |
 | `NowNext.cpp` / `RelativeTime.cpp` | "on now", and "in 14 days" |
@@ -94,7 +94,7 @@ programme.
 
 ## The screens
 
-`screens/` holds eight: Home, List, Detail, Speakers, Filter, Settings, About, Boot — plus
+`screens/` holds seven: Home, List, Detail, Speakers, Filter, About, Boot — plus
 the `Screen` base and the `ScreenManager`. Six of them print button hints, and
 the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
 `L1`/`R1`. List and Boot do not: List names SELECT in the row text when the list is empty and
