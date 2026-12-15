@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -91,6 +92,35 @@ class BakeDriverTests(unittest.TestCase):
             self.assertIn("GUID=204", baked)
             self.assertIn("CONF 40C3 ", baked)          # the feed's acronym, not 26C3
             self.assertNotIn("26C3", baked)
+
+    def test_a_v2_programme_whose_speakers_did_not_join_is_refused(self):
+        # The P0 guard, on the new source: a readable document whose talks credit nobody
+        # must not bake. Without this, a v2 rewrite that drops `participants` would ship a
+        # speaker-less programme and exit 0, which is exactly the defect P0 fixed.
+        doc = {
+            "schedule": {
+                "conference": {"acronym": "40c3", "timeZone": {"name": "Europe/Berlin"},
+                               "rooms": [{"name": "access"}], "tracks": []},
+                "events": [{
+                    "guid": "67fc59ed-a487-5e7c-97bf-1a508a460e10",
+                    "title": "A talk nobody is credited for",
+                    "start": "2026-12-27T11:00:00+01:00",
+                    "end": "2026-12-27T11:30:00+01:00",
+                    "room": {"name": "access"},
+                    "track": {"slug": "science"},
+                    "participants": [],
+                }],
+                "persons": [],
+            }
+        }
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "speakerless.json"
+            bad.write_text(json.dumps(doc), encoding="utf-8")
+            out = Path(d) / "s.c"
+            r = run("--source", "events-json", "--events", bad, "-o", out)
+            self.assertEqual(r.returncode, 1, r.stdout)
+            self.assertFalse(out.exists())
+            self.assertIn("0 speakers", r.stderr)
 
     def test_a_truncated_events_json_file_is_a_real_failure(self):
         # Half a document parses as nothing. It must not become a programme with talks
