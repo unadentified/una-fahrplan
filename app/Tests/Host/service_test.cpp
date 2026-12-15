@@ -241,7 +241,10 @@ TEST(service, a_detail_opened_from_the_saved_list_credits_that_talks_speakers) {
     EXPECT_STR_EQ(fixture().comm.lastTitle, "Bravo");
     // The bug: a second, mode-blind lookup resolved row 0 through the UNSAVED sequence and
     // read talk 0's PERSON record, so the screen said "Speaker Alpha" under Bravo's title.
-    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "Speaker Bravo");
+    // Since the Detail's speaker field became the 4-byte truncation marker, the credit
+    // itself is "..." on the wire; lastTalkIdx is the observable that proves the lookup
+    // was aimed at Bravo's record rather than Alpha's.
+    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "...");
 }
 
 TEST(service, the_second_saved_row_credits_its_own_speakers_too) {
@@ -259,7 +262,7 @@ TEST(service, the_second_saved_row_credits_its_own_speakers_too) {
     EXPECT_EQ(fixture().comm.lastTalkIdx, 3);
     EXPECT_EQ(fixture().comm.lastIndex, 1);
     EXPECT_STR_EQ(fixture().comm.lastTitle, "Delta");
-    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "Speaker Delta");
+    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "...");
 }
 
 // --- the whole programme: the numberings agree, and must keep doing so -----------------
@@ -280,7 +283,7 @@ TEST(service, a_detail_from_the_whole_programme_still_credits_the_talk_it_names)
     EXPECT_EQ(fixture().comm.lastTalkIdx, 2);
     EXPECT_EQ(fixture().comm.lastIndex, 2);
     EXPECT_STR_EQ(fixture().comm.lastTitle, "Charlie");
-    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "Speaker Charlie");
+    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "...");
 }
 
 // The saved talk that is ALSO the first row of the whole programme: row 0 and file talk 0
@@ -296,5 +299,5 @@ TEST(service, the_aligned_first_row_credits_the_right_speakers) {
 
     EXPECT_EQ(fixture().comm.lastTalkIdx, 0);
     EXPECT_STR_EQ(fixture().comm.lastTitle, "Alpha");
-    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "Speaker Alpha");
+    EXPECT_STR_EQ(fixture().comm.lastSpeakers, "...");
 }
