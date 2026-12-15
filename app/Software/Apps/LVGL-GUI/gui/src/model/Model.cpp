@@ -168,20 +168,6 @@ void Model::clearSaved()
     SDK::send_msg<fahrplan::Message::ClearSaved>(mKernel);
 }
 
-void Model::acceptMigration()
-{
-    // Clear the local copy at once, so returning to Home does not bounce straight back
-    // here while the service's present=0 answer is still in flight.
-    mOfferPresent = false;
-    SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(1));
-}
-
-void Model::declineMigration()
-{
-    mOfferPresent = false;
-    SDK::send_msg<fahrplan::Message::SetMigration>(mKernel, static_cast<uint8_t>(0));
-}
-
 // Nothing here yet: the stored index is consumed by ListScreen::onShow.
 
 void Model::handleKeyEvent(uint8_t key)
@@ -293,16 +279,6 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             mStatusRev = msg->rev;
             copyStatus(mStatus, *msg);
             listener->onStatus(mStatus);
-        } break;
-
-        case fahrplan::Message::MIGRATION_OFFER: {
-            auto* msg = static_cast<fahrplan::Message::MigrationOffer*>(message);
-            // Copied out field by field, like every message that outlives its handler: the
-            // screen draws the counts long after this returns.
-            mOfferPresent   = msg->present != 0;
-            mOfferMatched   = msg->matched;
-            mOfferUnmatched = msg->unmatched;
-            listener->onMigrationOffer();
         } break;
 
         default:

@@ -44,10 +44,6 @@ public:
     /// released as soon as the handler returns, so a listener must not keep it. The
     /// accumulated table is on the Model, where it is copied.
     virtual void onTracks() {}
-    /// The migration offer arrived (or was withdrawn): read `model->migrationPresent()`
-    /// and the counts from the Model. No argument for the same reason as onTracks - the
-    /// message is released the moment this returns.
-    virtual void onMigrationOffer() {}
 
 protected:
     Model* model;
