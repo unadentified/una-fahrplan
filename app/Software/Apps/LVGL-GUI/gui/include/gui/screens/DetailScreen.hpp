@@ -79,10 +79,15 @@ private:
     lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
     lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
     lv_obj_t* mTrackLabel = nullptr;  ///< the talk's track, in the app's track colour
-    // There is no hint line. It used to say "UP speakers DOWN summary" at y=194, which is
-    // 202 px of type where the circle is 125 px wide - the single worst overhang on the
-    // screen, invisible in the simulator because no bezel is drawn. What the arcs cannot say
-    // is now said by the pager in the time line ("13:25 · 3/9").
+    /// The one line under the band, naming what the arcs cannot. SHORT on purpose: at y=194
+    /// the circle is 125 px wide, and the old "UP speakers DOWN summary" was 202 px of type -
+    /// the worst overhang on the screen, invisible in the simulator because no bezel is drawn.
+    /// It now says "DOWN text" / "UP DOWN page", which fit.
+    lv_obj_t* mHintLabel = nullptr;
+
+    /// Arcs and hint from the current state. A lit arc promises an act: with the speakers
+    /// screen gone, L1 on the title page does nothing, so its arc is dark there.
+    void updateChrome();
     /// The tail of a title too long for the hero face, set in the body face below it.
     ///
     /// The title band holds about 39 characters at jersey10_24. One hero line (~13) plus
@@ -110,6 +115,9 @@ private:
     lv_obj_t* mSummaryBox   = nullptr;
     lv_obj_t* mSummaryLabel = nullptr;
     bool mHasSummary        = false;   ///< the feed had text for this talk
+    /// The title took the whole band (over 96 characters), so the room holds the bottom row
+    /// and the hint steps aside.
+    bool mLongTitle         = false;
     bool mSummaryShown      = false;   ///< the band is showing it
     uint16_t mReadPage      = 0;       ///< page counter for the pager, 0-based
     lv_coord_t mSummaryOffset = 0;     ///< px scrolled into the text

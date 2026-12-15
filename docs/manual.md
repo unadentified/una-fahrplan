@@ -50,8 +50,9 @@ not fit, and the fitter used to drop the time instead.
 ## 3. A talk
 
 At the top, a pill saying `SAVED` or `NOT SAVED`, and the day and time the talk starts.
-Then the full title, and under it, on one line, the length and the room (`40 min - inspect`),
-with the track as a single word below it (`Ethics`).
+Then the full title, and under it, on one line, the length and the room (`40 min - inspect`).
+The bottom row says `DOWN text`, which is the only act on this screen the arcs cannot name;
+a title long enough to take the whole band puts the room there instead.
 
 Long titles are set in a smaller face so they fit; only a title that is still too tall for
 the glass starts to scroll slowly up and down by itself.
