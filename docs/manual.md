@@ -95,6 +95,12 @@ an empty list — a saved talk on D2 under a `Day 3` filter is not shown — so 
 matches the list says `3 saved, none here` with the filter under it, and `SELECT` clears
 that filter. The count says your talks exist; the filter says why they are not on screen.
 
+A save can also outlive its talk. When a revised programme no longer contains a talk you
+marked — cancelled, or re-issued under a new identity — the mark is kept, because it comes
+back if the talk does. The list then says `1 saved, gone` with `not in schedule` under it,
+not `Nothing saved yet`: those saves exist but there is no row to draw. `Clear saved (N)` in
+the filter is where they can be forgotten.
+
 The filter wheel's last row but one is `Clear saved (3)`: it says how many you have, and
 `SELECT` on it asks once (`Clear all? again`) before the second `SELECT` forgets them. Any
 other button disarms it, so a stray press cannot do it. It is the only destructive act in
@@ -124,5 +130,7 @@ talks in the 40C3 feed. `BACK` returns to the talk, not to the list — you came
   in the filter. Both narrow the list.
 - **The list is empty** — you are probably on your saved set (the header says `SAVED …`) with
   nothing marked in it. Switch `Saved only` off to get back to the programme.
+- **The list says `1 saved, gone`** — the talk you marked is no longer in the programme on the
+  watch. The save is kept in case it returns; `Clear saved (N)` in the filter forgets it.
 - **A title starts scrolling** — it is longer than the glass can show at once; it walks up,
   rests, and comes back.
