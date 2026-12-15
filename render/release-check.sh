@@ -52,9 +52,13 @@ usage() {
 # ---------------------------------------------------------------- arguments
 while [ $# -gt 0 ]; do
     case "$1" in
-        --only)   WANT="${2//,/ }"; shift 2 ;;
+        --only)
+            [ $# -ge 2 ] || { echo "release-check: --only needs a step list (known: $ALL_STEPS)" >&2; exit 2; }
+            WANT="${2//,/ }"; shift 2 ;;
         --only=*) WANT="${1#*=}"; WANT="${WANT//,/ }"; shift ;;
-        --skip)   for s in ${2//,/ }; do WANT="$WANT $(for a in $ALL_STEPS; do [ "$a" = "$s" ] || echo "$a"; done)"; done; shift 2 ;;
+        --skip)
+            [ $# -ge 2 ] || { echo "release-check: --skip needs a step list (known: $ALL_STEPS)" >&2; exit 2; }
+            for s in ${2//,/ }; do WANT="$WANT $(for a in $ALL_STEPS; do [ "$a" = "$s" ] || echo "$a"; done)"; done; shift 2 ;;
         --strict) STRICT=1; shift ;;
         --in-container) IN_CONTAINER=1; shift ;;
         -h|--help) usage 0 ;;
@@ -84,7 +88,6 @@ step_wanted() { case " $WANT " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
 # ---------------------------------------------------------------- bookkeeping
 SUMMARY=""          # "host:ok host:skipped ..." in gate order
-FAILED=0
 SKIPPED=0
 RAN=0
 HOST_BUILD=""
