@@ -69,7 +69,7 @@ MAX_COUNT = 0xFFFF
 _BOLD = re.compile(r"(\*\*|__)(.+?)\1", re.S)
 _ITALIC = re.compile(r"(?<![\w*])([*_])(?!\s)(.+?)(?<!\s)\1(?![\w*])", re.S)
 _CODE = re.compile(r"`([^`]*)`")
-_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_LINK = re.compile(r"!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")
 _AUTOLINK = re.compile(r"<https?://[^>]*>")
 _TAG = re.compile(r"<[a-zA-Z/][^>]*>")
 _BULLET = re.compile(r"(?m)^\s{0,3}[-*+]\s+")
@@ -96,13 +96,16 @@ def plain(text: str) -> str:
     out = _CODE.sub(r"\1", out)
     out = _HEADING.sub("", out)
     out = _QUOTE.sub("", out)
-    out = _BULLET.sub("", out)
+    out = _BULLET.sub("\u00b7 ", out)
     out = html.unescape(out)
     # Collapse the whitespace the removals left behind, but keep paragraph breaks: a blank
     # line is the only structure a 17-character-wide column can afford.
     out = re.sub(r"[ \t]+", " ", out)
     out = re.sub(r" *\n *", "\n", out)
-    out = re.sub(r"\n{2,}", "\n", out)
+    # Paragraph breaks survive as ONE blank line: a paragraph run together with the
+    # one before it is invisible structure, and the reviewer counted that as part of
+    # why the page reads as an undifferentiated block.
+    out = re.sub(r"\n{3,}", "\n\n", out)
     return out.strip()
 
 

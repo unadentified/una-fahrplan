@@ -149,8 +149,10 @@ class PlainText(unittest.TestCase):
         self.assertEqual(p("Ein `code` Wort"), "Ein code Wort")
         self.assertEqual(p("A &amp; B, <b>fett</b> und <https://x.y>"), "A & B, fett und")
 
-    def test_lists_lose_their_bullets_and_paragraphs_keep_their_breaks(self):
-        self.assertEqual(self.ea.plain("- eins\n- zwei\n\nDrei"), "eins\nzwei\nDrei")
+    def test_lists_keep_a_marker_and_paragraphs_keep_their_breaks(self):
+        # A bullet without a marker is an unmarked run-on line, and a paragraph run into the
+        # one above it is invisible structure - both were part of "it reads as one block".
+        self.assertEqual(self.ea.plain("- eins\n- zwei\n\nDrei"), "· eins\n· zwei\n\nDrei")
 
     def test_no_marker_survives_the_whole_corpus(self):
         import json, re
