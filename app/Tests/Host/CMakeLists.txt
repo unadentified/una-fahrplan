@@ -78,6 +78,7 @@ add_executable(snapshot_test snapshot_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/NowNext.cpp
     ${LIBS_SOURCES}/SnapshotBuilder.cpp
+    ${LIBS_SOURCES}/RelativeTime.cpp
     ${LIBS_SOURCES}/Guid.cpp
     ${LIBS_SOURCES}/UiSettings.cpp)
 

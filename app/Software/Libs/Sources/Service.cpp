@@ -434,7 +434,9 @@ void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
     } else {
         msg.nextRoom[0] = '\0';
     }
-    msg.startsInMin = static_cast<uint16_t>((t.startEpoch - now) / 60);
+    // Same 32-bit field as buildSnapshot fills: the saved-next path must not reintroduce
+    // the 16-bit wrap at 45.5 days (t.startEpoch > now is guaranteed above).
+    msg.startsInMin = static_cast<uint32_t>((t.startEpoch - now) / 60);
     msg.flags |= fahrplan::Message::kFlagNextSaved;
 }
 
