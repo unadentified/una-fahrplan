@@ -69,6 +69,20 @@ constexpr lv_coord_t kMetaX = (240 - kMetaW) / 2;
 constexpr lv_coord_t kTrackW = kMetaW;
 constexpr lv_coord_t kTrackX = kMetaX;
 constexpr lv_coord_t kTitleViewH = 62;   // 116..178: up to the room row
+
+/// The band a title too long for the two-face layout gets: no hero line, so the whole title
+/// is body text. 98 px is seven 14 px lines, and the WIDTH is what the circle still offers at
+/// the band's lowest line - lineWidthAt(182, 14) = 169 px - because a box wider than the
+/// circle at its bottom line clips that line at both ends (the "t, Culture and Beau" report).
+/// Seven lines of ~20 characters is 140: more than the longest title in the programme (132),
+/// so the marquee stays off for real data.
+constexpr lv_coord_t kLongX     = 35;    // (240 - 169) / 2
+constexpr lv_coord_t kLongY     = 84;    // below the time label, which ends at 82
+constexpr lv_coord_t kLongW     = 169;
+constexpr lv_coord_t kLongH     = 118;   // 84..202: eight 14 px lines
+/// Where the hint (and the empty track label) sit while a long title has the band: below it,
+/// where the circle still gives 122 px - enough for "UP speakers" and nothing more.
+constexpr lv_coord_t kLongHintY = 206;
 // Below this much overflow the marquee is not used: a two- or ten-pixel shuffle reads as a
 // glitch, not as scrolling. One line is the smallest move that carries meaning.
 constexpr lv_coord_t kMinScrollTravel = 17;
@@ -467,6 +481,51 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         char hero[96];
         const fahrplan::TitleParts parts = fahrplan::splitTitle(d.title);
 
+        // THE WHOLE TITLE, when the two-face layout cannot hold it.
+        //
+        // A hero line plus three body lines is about 96 characters. The committed programme
+        // has titles up to 132, and this screen's whole claim is that it shows one talk in
+        // full - so a title longer than the band takes the band: no hero line, the body face,
+        // and every line the circle can give it. The geometry is kLong* below, and the
+        // arithmetic there is why 132 fits without the marquee.
+        if (std::strlen(d.title) > 96) {
+            lv_anim_delete(mTitleRest, nullptr);
+            lv_label_set_text(mTitleLabel, "");
+            lv_obj_set_pos(mTitleBox, kLongX, kLongY);
+            lv_obj_set_size(mTitleBox, kLongW, kLongH);
+            lv_obj_set_pos(mTitleRest, 0, 0);
+            lv_obj_set_width(mTitleRest, kLongW);
+            lv_obj_set_style_text_font(mTitleRest, &hack_italic_14, 0);
+            // -2 leading: hack_italic_14 lays out on a 16 px line, so eight lines at the
+            // font's own spacing need 128 px and the band has 118. -2 makes it 14 px a line
+            // (112 px) and keeps a visible gap between them; -4, tried earlier at 16 px type,
+            // closed the gap until lines looked stacked.
+            lv_obj_set_style_text_line_space(mTitleRest, -2, 0);
+            lv_label_set_text(mTitleRest, d.title);
+            // The hint and the (now empty) track label move below the band: at y=194 the
+            // eighth line would sit on top of them, and "UP speakers" is the only thing on
+            // this screen that names the L1 view.
+            lv_obj_set_y(mHintLabel, kLongHintY);
+            lv_obj_set_y(mTrackLabel, kLongHintY);
+            // The time and the room SHARE the line above the title: "Day 3, 13:25 - 2 fork"
+            // is 21 characters, and the circle at y=68 gives 181 px - 21 characters of this
+            // face. That is what frees the band the room line used to occupy, and it is why
+            // the whole title fits. mRoomBuf is the storage because LVGL keeps the pointer.
+            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s - %s", mWhenBuf, d.room);
+            lv_label_set_text(mWhenLabel, mRoomBuf);
+            lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        } else {
+        // Back to the two-face geometry: the screen object is reused for the next talk, and a
+        // title that took the whole band must not leave it where it was.
+        lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_y(mHintLabel, kTrackY);
+        lv_obj_set_y(mTrackLabel, kTrackY);
+        lv_obj_set_pos(mTitleBox, (240 - lineWidthAt(148, 16)) / 2, 116);
+        lv_obj_set_size(mTitleBox, lineWidthAt(148, 16), kTitleViewH);
+        lv_obj_set_pos(mTitleRest, 0, 0);
+        lv_obj_set_width(mTitleRest, lineWidthAt(148, 16));
+        lv_obj_set_pos(mRoomLabel, (240 - lineWidthAt(178, 14)) / 2, 178);
+        lv_obj_set_width(mRoomLabel, lineWidthAt(178, 14));
         std::size_t used = 0;
         bool semantic = false;
         if (parts.tail[0] != '\0') {
@@ -484,6 +543,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         // Same face either way now, and the marquee decides from the text it was given -
         // calling it only on the semantic path left every fallback title clipped and still.
         startTitleScroll();
+        }
     }
 
     // "45 min - Saal 3", or just the duration when the talk names no room.
