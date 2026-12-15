@@ -508,10 +508,11 @@ void DetailScreen::onKey(uint8_t code)
 
 void DetailScreen::onLongPress(uint8_t code)
 {
-    if (code == SDK::GUI::Button::L2) {
-        mModel.setDay(fahrplan::Message::kNextDay);
-        ScreenManager::instance().goTo(ScreenId::List);
-    }
+    // Deliberately nothing. Holding DOWN used to move the day filter on and leave for the
+    // list; DOWN is now the talk's text, and a held DOWN while reading would throw the
+    // reader into another day's list. The day a talk belongs to cannot change - it is
+    // stated above the title - and the filter's DAY row is where days are chosen.
+    (void)code;
 }
 
 void DetailScreen::formatWhen(char* out, std::size_t n, uint16_t whenMin)
