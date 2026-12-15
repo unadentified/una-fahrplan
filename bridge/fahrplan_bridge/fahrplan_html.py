@@ -15,14 +15,29 @@ So the page IS the feed. This module reads it.
 
 ## What the page gives, and what it does not
 
-Each talk is one `<a class="... event ... fp-track-<slug>">` whose `style` carries the
-slot as grid coordinates:
+Each talk is an `<a>` whose `href` is the talk's permalink, carrying a slot as grid
+coordinates in its `style` - or, since the page gained its "save to my schedule"
+button, in the `style` of the `<div>` that WRAPS the anchor:
 
-    grid-row-start: slice-2026-12-27_11-00; grid-column: room-0;
-    grid-row-end:   slice-2026-12-27_11-30
+    <div data-event-schedule ... style="grid-row-start: slice-2026-12-27_11-00;
+                                          grid-column: room-0; ...">
+      <a class="contents hover:no-underline text-inherit"
+         href="/congress/2026/fahrplan/event/40c3-opening-ceremony/">
+        <h3>40C3: Opening Ceremony</h3><p class="... text-body">tomate, LJ</p>
+        <span class="... track-fg">Chaos Community Creations</span>
+        <span class="... fp-room">access</span>
 
 Inside: `<h3>` title, an optional `<p>` of speakers, a `track-fg` span with the track's
 display name, and an `fp-room` span with the room.
+
+THE SHAPE IS NOT STABLE, so the page is WALKED, not prefix-matched. The markup arrived
+in two shapes already - `href` first with the slot on the anchor, then `class` first
+with `href` on the next line and the slot on the wrapping div - and a regex anchored on
+`<a href="` matched NOTHING on the live page. That failure was silent where it mattered
+most: the suite passed on an old fixture while the bake shipped a speaker-less
+programme. The walker below keys on the event PERMALINK and, failing that, the nearest
+open ancestor carrying a slot, so an attribute reordering or an extra wrapper div is
+not a parse failure. `tests/test_fahrplan_html.py` holds both shapes.
 
 It gives **no identity**: no guid, no code, no UUID anywhere on the overview or the
 event pages (checked: the only UUIDs on an event page belong to its "related talks"
@@ -47,8 +62,10 @@ from __future__ import annotations
 import datetime as _dt
 import html as _html
 import re
+import urllib.error
 import urllib.request
 import uuid
+from html.parser import HTMLParser
 from typing import Dict, List, Optional, Tuple
 
 from .schedule import Schedule, Talk
@@ -62,24 +79,33 @@ TIME_ZONE = "Europe/Berlin"
 
 _UA = "una-fahrplan-bake/1"
 
-_EVENT_RE = re.compile(
-    r'<a href="(?P<href>/congress/\d{4}/fahrplan/event/(?P<slug>[^/"]+)/)"'
-    r'(?P<attrs>.*?)>(?P<body>.*?)</a>',
-    re.S,
-)
+#: A talk's permalink path. Per cent-encoding, query and fragment are stripped first, so
+#: the pattern does not have to know about them.
+_EVENT_PATH_RE = re.compile(r"^/congress/\d{4}/fahrplan/event/(?P<slug>[^/?#]+)/?$")
 _START_RE = re.compile(r"grid-row-start:\s*slice-(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})")
 _END_RE = re.compile(r"grid-row-end:\s*slice-(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})")
 _COL_RE = re.compile(r"grid-column:\s*room-(\d+)")
-_TITLE_RE = re.compile(r"<h3[^>]*>(.*?)</h3>", re.S)
-_PEOPLE_RE = re.compile(r'<p class="mt-1[^"]*text-body"[^>]*>(.*?)</p>', re.S)
-_TRACK_RE = re.compile(r'<span class="flex-grow font-medium track-fg"[^>]*>(.*?)</span>', re.S)
-_ROOM_RE = re.compile(r'<span class="[^"]*fp-room[^"]*"[^>]*>(.*?)</span>', re.S)
-_TAG_RE = re.compile(r"<[^>]+>")
 _ACRONYM_RE = re.compile(r"\b(\d{2}C3)\b")
+
+#: The tags that never have a closing tag. They are popped immediately, so the walker's
+#: stack is the real ancestor chain.
+_VOID_TAGS = frozenset(
+    "area base br col embed hr img input link meta source track wbr".split()
+)
 
 
 class FahrplanHtmlError(ValueError):
     """The page is not a Fahrplan programme we understand."""
+
+
+class FahrplanHtmlNotFound(FahrplanHtmlError):
+    """The page is not published (HTTP 404).
+
+    A DIFFERENT CONDITION from every other failure, and the bake driver has to treat it
+    differently: a year whose programme is not out yet 404s, and that is normal - the
+    committed programme stays. A page that IS there and cannot be read is a bug in this
+    module or a change in the markup, and baking from it would ship a wrong programme.
+    """
 
 
 def page_url(year: int | str) -> str:
@@ -87,18 +113,137 @@ def page_url(year: int | str) -> str:
 
 
 def fetch(url: Optional[str] = None, timeout: float = 40.0) -> bytes:
-    """Fetch the page. Raises FahrplanHtmlError, unlike the bake driver's soft 404."""
-    req = urllib.request.Request(url or page_url(2026), headers={"User-Agent": _UA})
+    """Fetch the page. Raises FahrplanHtmlNotFound on a 404, FahrplanHtmlError otherwise."""
+    target = url or page_url(2026)
+    req = urllib.request.Request(target, headers={"User-Agent": _UA})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as fh:
             return fh.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise FahrplanHtmlNotFound(f"{target}: HTTP 404 (not published)") from exc
+        raise FahrplanHtmlError(f"{target}: HTTP {exc.code}: {exc}") from exc
     except Exception as exc:  # noqa: BLE001 - one error type for the caller
-        raise FahrplanHtmlError(f"{url or page_url(2026)}: {type(exc).__name__}: {exc}") from exc
+        raise FahrplanHtmlError(f"{target}: {type(exc).__name__}: {exc}") from exc
 
 
 def _text(fragment: str) -> str:
-    """Tags out, entities in, whitespace collapsed."""
-    return re.sub(r"\s+", " ", _html.unescape(_TAG_RE.sub(" ", fragment))).strip()
+    """Whitespace collapsed. Tags are already gone: the walker collects text, not markup."""
+    return re.sub(r"\s+", " ", _html.unescape(fragment)).strip()
+
+
+class _Walker(HTMLParser):
+    """Collect one record per event anchor, with the slot of its nearest slotted ancestor.
+
+    Keyed on the PERMALINK rather than on an attribute order, because the page has already
+    been served with `href` first and with `class` first. The slot is read from the anchor
+    when it is there (the shape the module was written against) and from the nearest open
+    ancestor otherwise (the shape the page serves now, where a wrapper div holds it).
+    """
+
+    #: The pieces of a talk's card, by the class that marks them. `text-body` is matched as
+    #: a whole token - `text-body-subtle` is the room's class and must not be mistaken for
+    #: the speakers' paragraph.
+    _FIELDS = (
+        ("title", "tag", "h3"),
+        ("people", "class", "text-body"),
+        ("track", "class", "track-fg"),
+        ("room", "class", "fp-room"),
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.stack: List[dict] = []
+        self.events: List[dict] = []
+        self._field: Optional[Tuple[str, int]] = None
+        self._buffer: List[str] = []
+
+    # -- the ancestor chain -------------------------------------------------
+    def _open_event(self) -> Optional[dict]:
+        for frame in reversed(self.stack):
+            if frame.get("event") is not None:
+                return frame["event"]
+        return None
+
+    def handle_starttag(self, tag, attrs):
+        attr = {k: (v or "") for k, v in attrs}
+        depth = len(self.stack) + 1
+        frame = {"tag": tag, "depth": depth}
+        style = attr.get("style", "")
+        if "grid-row-start" in style:
+            frame["slot"] = style
+
+        if tag == "a":
+            path = attr.get("href", "").split("?")[0].split("#")[0]
+            match = _EVENT_PATH_RE.match(path)
+            if match:
+                slot = style if "grid-row-start" in style else None
+                if slot is None:
+                    # The wrapper div, the common case on the live page. The stack holds
+                    # open elements only, so this cannot pick up a finished card's slot.
+                    for ancestor in reversed(self.stack):
+                        if "slot" in ancestor:
+                            slot = ancestor["slot"]
+                            break
+                frame["event"] = {
+                    "slug": match.group("slug"),
+                    "slot": slot,
+                    "parts": {name: [] for name, _, _ in self._FIELDS},
+                }
+
+        self.stack.append(frame)
+        if tag in _VOID_TAGS:
+            self.stack.pop()
+            return
+
+        if self._open_event() is not None and self._field is None:
+            classes = set(attr.get("class", "").split())
+            for name, kind, needle in self._FIELDS:
+                hit = (tag == needle) if kind == "tag" else (needle in classes)
+                if hit:
+                    # `text-body` marks a <p>; a span with that class is not the speakers.
+                    if kind == "class" and tag not in ("p", "span"):
+                        continue
+                    self._field = (name, depth)
+                    self._buffer = []
+                    break
+
+    def handle_endtag(self, tag):
+        while self.stack:
+            frame = self.stack.pop()
+            if self._field is not None and frame["depth"] == self._field[1]:
+                name = self._field[0]
+                event = frame.get("event") or self._open_event()
+                if event is not None:
+                    event["parts"][name].append("".join(self._buffer))
+                self._field, self._buffer = None, []
+            if frame.get("event") is not None:
+                self.events.append(frame["event"])
+            if frame["tag"] == tag:
+                break
+
+    def handle_data(self, data):
+        if self._field is not None:
+            self._buffer.append(data)
+
+    # An unclosed tag at EOF leaves records on the stack; they are as real as any other.
+    def finish(self) -> List[dict]:
+        self.close()
+        while self.stack:
+            frame = self.stack.pop()
+            if frame.get("event") is not None:
+                self.events.append(frame["event"])
+        return self.events
+
+
+def _read_events(document: str | bytes) -> List[dict]:
+    """Every event card on the page, in document order, scheduled or not."""
+    if isinstance(document, bytes):
+        document = document.decode("utf-8", "replace")
+    walker = _Walker()
+    walker.feed(document)
+    return walker.finish()
+
 
 
 def _slot(match: re.Match) -> Tuple[str, str]:
@@ -125,38 +270,36 @@ def parse_page(document: str | bytes, *, year: int | str = 2026) -> Schedule:
     track_order: List[str] = []
     days: List[str] = []
 
-    for match in _EVENT_RE.finditer(document):
-        attrs, body, slug = match.group("attrs"), match.group("body"), match.group("slug")
-
-        start_m = _START_RE.search(attrs)
-        if start_m is None:            # not a scheduled slot - a "related talk" card, say
+    for event in _read_events(document):
+        slot = event["slot"]
+        if slot is None:               # not a scheduled slot - a "related talk" card, say
+            continue
+        start_m = _START_RE.search(slot)
+        if start_m is None:
             continue
         day, start = _slot(start_m)
 
-        end_m = _END_RE.search(attrs)
+        end_m = _END_RE.search(slot)
         if end_m is not None:
             end_day, end = _slot(end_m)
             minutes = _minutes_between(day, start, end_day, end)
         else:
             minutes = 0
 
-        col_m = _COL_RE.search(attrs)
+        col_m = _COL_RE.search(slot)
         col = int(col_m.group(1)) if col_m else -1
 
-        title_m = _TITLE_RE.search(body)
-        title = _text(title_m.group(1)) if title_m else ""
+        parts = event["parts"]
+        title = _text("".join(parts["title"]))
         if not title:
             continue
 
-        people_m = _PEOPLE_RE.search(body)
-        people = [p.strip() for p in _text(people_m.group(1)).split(",")] if people_m else []
+        people = [p.strip() for p in _text("".join(parts["people"])).split(",")]
         people = [p for p in people if p]
 
-        track_m = _TRACK_RE.search(body)
-        track = _text(track_m.group(1)) if track_m else ""
-
-        room_m = _ROOM_RE.search(body)
-        room = _text(room_m.group(1)) if room_m else ""
+        track = _text("".join(parts["track"]))
+        room = _text("".join(parts["room"]))
+        slug = event["slug"]
 
         if room and col >= 0:
             rooms_by_col.setdefault(col, room)
