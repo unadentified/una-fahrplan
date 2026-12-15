@@ -79,8 +79,10 @@ constexpr lv_coord_t kTitleViewH = 62;   // 116..178: up to the room row
 constexpr lv_coord_t kLongX     = 35;    // (240 - 169) / 2
 constexpr lv_coord_t kLongY     = 84;    // below the time label, which ends at 82
 constexpr lv_coord_t kLongW     = 169;
-constexpr lv_coord_t kLongH     = 98;
-constexpr lv_coord_t kLongRoomY = 184;
+constexpr lv_coord_t kLongH     = 118;   // 84..202: eight 14 px lines
+/// Where the hint (and the empty track label) sit while a long title has the band: below it,
+/// where the circle still gives 122 px - enough for "UP speakers" and nothing more.
+constexpr lv_coord_t kLongHintY = 206;
 // Below this much overflow the marquee is not used: a two- or ten-pixel shuffle reads as a
 // glitch, not as scrolling. One line is the smallest move that carries meaning.
 constexpr lv_coord_t kMinScrollTravel = 17;
@@ -494,17 +496,30 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
             lv_obj_set_pos(mTitleRest, 0, 0);
             lv_obj_set_width(mTitleRest, kLongW);
             lv_obj_set_style_text_font(mTitleRest, &hack_italic_14, 0);
-            lv_obj_set_style_text_line_space(mTitleRest, 0, 0);
+            // -2 leading: hack_italic_14 lays out on a 16 px line, so eight lines at the
+            // font's own spacing need 128 px and the band has 118. -2 makes it 14 px a line
+            // (112 px) and keeps a visible gap between them; -4, tried earlier at 16 px type,
+            // closed the gap until lines looked stacked.
+            lv_obj_set_style_text_line_space(mTitleRest, -2, 0);
             lv_label_set_text(mTitleRest, d.title);
-            // The room alone: "45 min - 1 distribute" is 21 characters and the band at this
-            // height gives 19. The duration is on the row the user came from; the room is not.
-            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", d.room);
-            lv_label_set_text(mRoomLabel, mRoomBuf);
-            lv_obj_set_pos(mRoomLabel, (240 - lineWidthAt(kLongRoomY, 14)) / 2, kLongRoomY);
-            lv_obj_set_width(mRoomLabel, lineWidthAt(kLongRoomY, 14));
+            // The hint and the (now empty) track label move below the band: at y=194 the
+            // eighth line would sit on top of them, and "UP speakers" is the only thing on
+            // this screen that names the L1 view.
+            lv_obj_set_y(mHintLabel, kLongHintY);
+            lv_obj_set_y(mTrackLabel, kLongHintY);
+            // The time and the room SHARE the line above the title: "Day 3, 13:25 - 2 fork"
+            // is 21 characters, and the circle at y=68 gives 181 px - 21 characters of this
+            // face. That is what frees the band the room line used to occupy, and it is why
+            // the whole title fits. mRoomBuf is the storage because LVGL keeps the pointer.
+            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s - %s", mWhenBuf, d.room);
+            lv_label_set_text(mWhenLabel, mRoomBuf);
+            lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
         } else {
         // Back to the two-face geometry: the screen object is reused for the next talk, and a
         // title that took the whole band must not leave it where it was.
+        lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_y(mHintLabel, kTrackY);
+        lv_obj_set_y(mTrackLabel, kTrackY);
         lv_obj_set_pos(mTitleBox, (240 - lineWidthAt(148, 16)) / 2, 116);
         lv_obj_set_size(mTitleBox, lineWidthAt(148, 16), kTitleViewH);
         lv_obj_set_pos(mTitleRest, 0, 0);
