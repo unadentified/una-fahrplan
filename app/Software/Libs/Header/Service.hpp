@@ -77,11 +77,6 @@ private:
     void pushTracks();
     void pushStatus();
 
-    /// Offers the migration of title-keyed saves to guids, if a guid-bearing programme has
-    /// arrived while such saves exist. Sends present=0 when there is nothing to offer (or
-    /// the user has already answered this session), which keeps the screen away.
-    void pushMigrationOffer();
-
     /// Reads the app's own preferences. Called when the GUI starts, i.e. before the
     /// first snapshot goes out, so the boot screen never has to guess.
     void loadUiSettings();
@@ -147,9 +142,4 @@ private:
     uint8_t mLastDayPushed = fahrplan::Message::kAllDays;   ///< day the last Status described
     uint8_t mLastDayCountPushed = 0xFF;                      ///< day count the last Status carried
     bool mStatusPushed;
-
-    // The migration offer, once the user has answered it this session. Session-only:
-    // a decline is not written to the file, so the user is asked again next launch
-    // (they may have changed their mind) but is not re-asked the moment they say no.
-    bool mMigrationAnswered;
 };

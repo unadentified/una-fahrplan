@@ -52,13 +52,13 @@ rows, the LVGL redraw costs orders of magnitude more than 400 16-byte compares, 
 ```
 FILE   one 32-hex guid per line,  ~13 KB at 400    durable, shift-proof, human-readable
 RAM    Guid mSaved[kMaxSaved] + count              exact, no collision arithmetic
-       TitleSave mSavedTitles[kMaxSavedTitles]     the Halfnarp keying, beside it
 ```
 
-`kMaxSaved` is `kMaxTalks`, so a full programme is never refused, and both sets are capped
-the same way. A guid in the file that is **not** in the programme is kept, not treated as
-corruption: that is the dropped-talk case, and keeping it is what makes the mark recoverable
-if the talk comes back.
+`kMaxSaved` is `kMaxTalks` (400), so a full programme is never refused; the committed
+programme has 204 talks, so a wearer cannot reach the cap. A guid in the file that is **not**
+in the programme is kept, not treated as corruption: that is the dropped-talk case, and
+keeping it is what makes the mark recoverable if the talk comes back. The saved list reports
+that state as `N saved, gone`, and the filter's `Clear saved` row clears it.
 
 ### The design that was considered, and not built
 
@@ -89,43 +89,11 @@ duplicate in the feed would silently merge two saved talks — the exact failure
 exists to prevent — and it costs a sort at build time, where it is caught before shipping
 rather than inferred later from a user's odd-looking list.
 
-## Migration
+## The file format is a compatibility surface
 
-None needed when this was written: nothing had shipped with saved talks in it. That is no
-longer true — the store has been in a released app since the 1.1.3x builds, so a user's
-file now exists on a watch and the format is a compatibility surface. Adding a line type is
-free; changing what an existing line means is not, and would need a migration that reads the
-old meaning before it writes the new one.
-
-## Halfnarp: a title-keyed save, and the migration to guids
-
-Not every source has an identity to give. Halfnarp publishes the same congress's talks
-before the official feed does, but each talk carries only a six-character `event_id` —
-and that is **not** an identity: measured against the published 38C3 feed, its `code`
-field is **reused** (340 talks share 331 codes), so two different talks can carry one
-code. Deriving a guid from it would merge their saved state — the exact failure this
-design exists to prevent.
-
-So a Halfnarp save is keyed on the talk's **normalised title** (casefold, strip
-diacritics, collapse punctuation and whitespace; `SavedTitle`), and the raw title is kept
-for display and the `event_id` only as a non-primary fallback. The app decides **per
-talk**: a talk WITH a guid is keyed on it, one without is keyed on its title
-(`UiSettings::isSavedTalk`, the one place the two keyings are chosen). The two sets are
-kept separate — a guid is 16 exact bytes and a title is a fuzzy string, and conflating
-them would let a title match stand in for an identity.
-
-That split is why there is a **migration**. When a programme that carries real guids
-arrives (the official feed), the title-keyed saves can be carried over:
-`SavedMigration::compute` matches each saved normalised title against the new programme
-and reports how many matched and how many did **not**. A title match is fuzzy, so the
-migration is **OFFERED, never applied silently**: the service pushes a `MigrationOffer`,
-the `MigrationScreen` shows the counts and answers in one press, and only an explicit
-accept rewrites the matched saves as guids and drops their title keys. Declining leaves
-them exactly as they were, and is session-only — the user is asked again next launch,
-not the moment they say no. A save that could not be matched is **SHOWN** on the screen
-("N could not be matched"), never silently dropped.
-
-Once migrated, the guid is the identity and the title never matters again.
+The store has been in a released app since the 1.1.3x builds, so a user's file now exists on
+a watch. Adding a line type is free; changing what an existing line means is not, and would
+need a migration that reads the old meaning before it writes the new one.
 
 ## The saved list, and clearing it
 
@@ -145,8 +113,8 @@ Clearing is the one destructive act in the app, and it is deliberately awkward:
   would forget, so a user can check it against what they think they saved;
 - the first `SELECT` only arms it (`Clear all? again`);
 - any `UP`/`DOWN`/`BACK` disarms it, and only the second `SELECT` sends `ClearSaved`;
-- the service clears both keyings at once and pushes a fresh snapshot, so every screen that
-  shows a saved mark redraws from one source.
+- the service clears the saved set (`UiSettings::clearSaved`) and pushes a fresh snapshot, so
+  every screen that shows a saved mark redraws from one source.
 
 Two implementation notes that the code alone does not make obvious: `onShow` runs again on
 pushes the user did not cause, so resetting the arm there wipes the confirmation between the
@@ -158,14 +126,11 @@ names its keys.
 
 ```
 Guid.hpp / Guid.cpp            the identity type, 16 bytes, parsing and formatting
-SavedTitle.hpp / .cpp          the normalised title key a Halfnarp save is stored under
-SavedMigration.hpp / .cpp      the OFFERED migration: what would match, and applying it
 Schedule.hpp / Schedule.cpp    Talk.guid, Talk.hasGuid; GUID <i> <guid>
-UiSettings                     BOTH saved sets (guid-keyed and title-keyed), isSavedTalk, clearSaved
+UiSettings                     the saved set (guid-keyed), isSaved, clearSaved
 bridge/wire.py                 emits one GUID record per talk (none at all for Halfnarp)
 bridge/halfnarp.py             reads Halfnarp; gives each talk NO guid
-Service / Message::ClearSaved  clears both sets, persists, pushes a snapshot
+Service / Message::ClearSaved  clears the set, persists, pushes a snapshot
 FilterScreen                   the Clear saved (N) row, its arming, and its count
-ListScreen                     the empty state's count and the press that clears the filter
-Service / MigrationScreen      the offer, and the one-press confirm
+ListScreen                     the empty state's count, the gone state, and the press that clears the filter
 ```
