@@ -551,14 +551,14 @@ void Service::pushDetail(uint16_t index)
         // are 16 KB of RAM for text one screen at a time shows, and the text is already on
         // the flash (see ScheduleStore::speakersFor - scanned, not stored).
         //
-        // The translation is the point of resolveTalkIndex: this index counts the FILTERED
-        // sequence, while a PERSON record is keyed by the talk's position in the file. A
-        // talk on a filtered list would otherwise be credited to whoever sits at that
-        // position in the whole programme - the wrong name, silently.
-        int global = -1;
-        if (resolveTalkIndex(mStore.schedule(), mRoomFilter, mTrackFilter, index, &global)) {
-            mStore.speakersFor(global, msg->speakers, sizeof msg->speakers);
-        }
+        // `msg->talkIdx` is the talk's index in the FILE, translated by buildDetail through
+        // talkIndexAt, which honours the list mode. Resolving `index` again here (as this
+        // did) counted a different sequence: resolveTalkIndex ignores the mode, so a row
+        // number from "my day" was read as a programme index and speakersFor returned a
+        // different talk's PERSON record - the right title credited to someone else, with
+        // nothing on screen to say so. The schedule index is the one buildDetail produced,
+        // exactly as pushDetailAt uses it.
+        mStore.speakersFor(msg->talkIdx, msg->speakers, sizeof msg->speakers);
     }
 
     mKernel.comm.sendMessage(msg);
