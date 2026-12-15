@@ -550,6 +550,23 @@ void ListScreen::onListPage(const ListPage& page)
                     std::snprintf(mWhens[0], sizeof mWhens[0], "%.6s D%u - SELECT clears",
                                   trackName, static_cast<unsigned>(day));
                 }
+            } else if (mModel.savedCount() > mSavedTotal) {
+                // A save whose talk is NOT in the programme. That is not a corruption and
+                // not an empty curation: the feed was revised, the talk cancelled, or its
+                // identity changed, and UiSettings keeps such a guid ON PURPOSE so the mark
+                // returns if the talk does. So the STORED count can exceed what the
+                // programme can show, and "Nothing saved yet" then told a wearer who had
+                // saved something that they had saved nothing - the second half of the
+                // original report, reproduced in the simulator by pointing
+                // `Output/fahrplan/ui.txt` at a guid the baked programme does not contain.
+                //
+                // The count comes first, as on the narrowed state, and the hint names NO
+                // button: SELECT here does nothing and the only way to forget these is
+                // "Clear saved" on the filter screen, so a hint naming SELECT or R1 would
+                // be a second lie rather than a way out.
+                std::snprintf(mTexts[0], sizeof mTexts[0], "%u saved, gone",
+                              static_cast<unsigned>(mModel.savedCount()));
+                std::snprintf(mWhens[0], sizeof mWhens[0], "not in schedule");
             } else {
                 std::snprintf(mTexts[0], sizeof mTexts[0], "Nothing saved yet");
                 // Names the button that ACTUALLY saves: SELECT here does nothing, because
