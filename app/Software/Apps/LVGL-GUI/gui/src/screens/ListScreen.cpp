@@ -584,12 +584,26 @@ void ListScreen::onListPage(const ListPage& page)
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_bold_16;
             mItems[0].tip        = mTips[0];
-        } else if (mTotal == 0 && trackName != nullptr) {
+        } else if (mTotal == 0 &&
+                   (trackName != nullptr || mModel.activeDay() != fahrplan::Message::kAllDays)) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
             // filter excluded all of it, so "Nothing yet" would send the user looking
-            // for a sync fault instead of changing the filter. Name the filter - in the
-            // body face, because the 40 px heading face overruns 240 px at this length.
-            std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
+            // for a sync fault instead of changing the filter. Name EVERY axis in force:
+            // keying this on the track alone left a day-only empty list reading "Nothing
+            // yet", which says the programme failed to load rather than "this day has no
+            // talks". In the body face, because the 40 px heading face overruns 240 px at
+            // this length.
+            const uint8_t day = mModel.activeDay();
+            if (trackName != nullptr && day != fahrplan::Message::kAllDays) {
+                // 21 characters at bold 16: "None in " (8) + track (10) + " D4" (3).
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s D%u", 10, trackName,
+                              static_cast<unsigned>(day));
+            } else if (trackName != nullptr) {
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
+            } else {
+                std::snprintf(mTexts[0], sizeof mTexts[0], "None on D%u",
+                              static_cast<unsigned>(day));
+            }
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_bold_16;
         } else {
@@ -643,12 +657,13 @@ void ListScreen::showHeader()
     const bool savedMode = mModel.listMode() == fahrplan::Message::kListModeSaved;
     const uint8_t day = mModel.activeDay();
 
-    // The day goes in front of both branches. "All" rather than "All tracks" because 150 px
-    // of Hack Italic 14 does not fit "D3 All tracks 00:25" - the fitter gave up the time.
+    // Order matches the picker's caption: [SAVED] <track> [Dn]. The day is a SUFFIX on
+    // both screens, so "SAVED Ethics D2" says the same thing in either place instead of
+    // the list moving the mode inside the day.
     char dayPart[12];
     dayPart[0] = '\0';
     if (day != fahrplan::Message::kAllDays) {
-        std::snprintf(dayPart, sizeof dayPart, "D%u ",
+        std::snprintf(dayPart, sizeof dayPart, " D%u",
                       static_cast<unsigned>(day));
     }
 
@@ -665,13 +680,13 @@ void ListScreen::showHeader()
     // the talk they were looking at.
     char filt[kTrackW + 24];
     if (savedMode) {
-        std::snprintf(filt, sizeof filt, "%sSAVED %s", dayPart, nameShort);
+        std::snprintf(filt, sizeof filt, "SAVED %s%s", nameShort, dayPart);
     } else {
         // "All tracks" rather than an empty line. The header's job is to say what the list
         // is filtered to, and "everything" is a state too - an empty band reads as "this
         // screen has no such concept". It also matches the picker, whose committed value
         // reads the same when nothing is chosen.
-        std::snprintf(filt, sizeof filt, "%s%s", dayPart, nameShort);
+        std::snprintf(filt, sizeof filt, "%s%s", nameShort, dayPart);
     }
 
     // From mWhens, and from nowhere else: that buffer holds the clock alone now. The tip

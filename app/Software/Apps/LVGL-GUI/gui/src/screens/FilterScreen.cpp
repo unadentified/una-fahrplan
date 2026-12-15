@@ -396,11 +396,18 @@ void FilterScreen::onShow()
     mModel.requestTracks();
     rebuild();
 
-    // Park the cursor where the user's next act is: the day row when the filter is in
-    // force, the switch when the saved set is (the only other row there is Settings).
+    // Park the cursor on the saved switch, both in filter mode and in saved mode.
+    //
+    // The wheel's window is two rows: the row under the lens and the one below it.
+    // Anything ABOVE the cursor is not drawn at all, and this screen keeps its scroll
+    // arcs dark on purpose (a lit arc merges with the wheel's own white handle into one
+    // smear - see build()). Opening on the day row therefore hid row 0, "Saved only",
+    // with nothing on screen saying it existed - the same "nobody ever found it"
+    // argument the manual makes against a hidden block. Row 0 is the top of the wheel,
+    // so parking here hides nothing above the fold and keeps the day row visible
+    // immediately below; the row the user can act on is still one press away.
     if (mMenu && mMenu->count() > kSavedRow) {
-        const bool saved = mModel.listMode() == fahrplan::Message::kListModeSaved;
-        mMenu->select(saved ? kSavedRow : kDayRow);
+        mMenu->select(kSavedRow);
     }
 }
 
