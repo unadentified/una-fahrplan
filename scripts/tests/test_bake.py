@@ -35,6 +35,7 @@ HALF_JSON = FIXTURES / "halfnarp-40c3.json"
 HALF_HTML = FIXTURES / "halfnarp-40c3.html"
 ICS = FIXTURES / "40c3.ics"
 PAGE = FIXTURES / "fahrplan40c3.html"
+EVENTS = FIXTURES / "fahrplan40c3.v2.json"
 
 
 def run(*args):
@@ -75,12 +76,39 @@ class BakeDriverTests(unittest.TestCase):
             self.assertIn("TALK=204", baked)
             self.assertNotIn("GUID=", baked)   # Halfnarp gives no identity at all
 
+    def test_events_json_source_from_a_local_file(self):
+        # The primary source, end to end, with no network: identity, speakers, rooms and
+        # tracks all come out of one document, and the acronym is the feed's own.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "s.c"
+            r = run("--source", "events-json", "--events", EVENTS, "-o", out)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("204 talks", r.stdout)
+            self.assertIn("288 speakers", r.stdout)     # distinct people, not records
+            baked = out.read_text()
+            self.assertIn("TALK=204", baked)
+            self.assertIn("PERSON=202", baked)          # two slots really are uncredited
+            self.assertIn("GUID=204", baked)
+            self.assertIn("CONF 40C3 ", baked)          # the feed's acronym, not 26C3
+            self.assertNotIn("26C3", baked)
+
+    def test_a_truncated_events_json_file_is_a_real_failure(self):
+        # Half a document parses as nothing. It must not become a programme with talks
+        # missing, and it must not fall through to another source either.
+        with tempfile.TemporaryDirectory() as d:
+            bad = Path(d) / "half.json"
+            bad.write_bytes(EVENTS.read_bytes()[: EVENTS.stat().st_size // 2])
+            out = Path(d) / "s.c"
+            r = run("--source", "events-json", "--events", bad, "-o", out)
+            self.assertEqual(r.returncode, 1)
+            self.assertFalse(out.exists())
+
     def test_auto_prefers_the_fahrplan_feed_when_one_is_given(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "s.c"
-            r = run("--source", "auto", "--feed", FAHRPLAN, "-o", out)
+            r = run("--source", "auto", "--events", EVENTS, "-o", out)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertIn("140 talks", r.stdout)
+            self.assertIn("204 talks", r.stdout)
 
     def test_check_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d:
@@ -131,12 +159,24 @@ class NetworkCase(unittest.TestCase):
         stream.__exit__ = lambda *a: False
         return stream
 
-    def _run(self, *, page, out):
-        """Run `auto` with a fake network. Returns (rc, stdout, stderr)."""
+    def _run(self, *, page, out, events=None, ics_error=None):
+        """Run `auto` with a fake network. Returns (rc, stdout, stderr).
+
+        `events=None` makes the v2 export answer 404, i.e. not published - which keeps the
+        tests written before it existed aimed at the sources below it.
+        """
         def fake_urlopen(req, timeout=None):
             url = getattr(req, "full_url", str(req))
             if "ical/events" in url:
+                if ics_error is not None:
+                    raise ics_error
                 return self._response(ICS.read_bytes())
+            if "fahrplan.v2.json" in url:
+                if isinstance(events, Exception):
+                    raise events
+                if events is None:
+                    raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+                return self._response(events)
             if "fahrplan" in url and url.rstrip("/").endswith("fahrplan"):
                 if isinstance(page, Exception):
                     raise page
@@ -148,6 +188,44 @@ class NetworkCase(unittest.TestCase):
                 contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
             rc = self.bake.main(["--source", "auto", "-o", str(out)])
         return rc, stdout.getvalue(), stderr.getvalue()
+
+    def test_the_v2_json_is_baked_first_and_nothing_below_it_is_touched(self):
+        # The whole point of the order: when the official export is published, the export
+        # is the programme - no calendar, no page, no join.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "s.c"
+            rc, stdout, stderr = self._run(page=PAGE.read_bytes(),
+                                           events=EVENTS.read_bytes(), out=out)
+            self.assertEqual(0, rc, stderr)
+            self.assertIn("204 talks", stdout)
+            self.assertIn("288 speakers", stdout)
+            self.assertIn("CONF 40C3 ", out.read_text())
+            self.assertNotIn("ical export", stdout)
+            self.assertNotIn("Fahrplan page", stdout)
+
+    def test_a_v2_feed_that_arrives_and_cannot_be_parsed_stops_the_bake(self):
+        # 200, and the body is not the export. Falling through would bake the calendar and
+        # replace a guid-keyed programme with a speaker-less one, silently.
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "s.c"
+            rc, stdout, stderr = self._run(page=PAGE.read_bytes(),
+                                           events=b'{"schedule": {"conference": {}}}',
+                                           out=out)
+            self.assertEqual(1, rc, stdout)
+            self.assertFalse(out.exists(), "a defective programme was written")
+            self.assertIn("FAILED", stderr)
+            self.assertIn("v2 JSON", stderr)
+            self.assertNotIn("ical export", stdout)
+
+    def test_nothing_published_anywhere_keeps_the_committed_programme(self):
+        # Every source 404s: the pre-event state. Exit 0, write nothing, say so.
+        gone = urllib.error.HTTPError("https://x/", 404, "Not Found", None, None)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "s.c"
+            rc, stdout, stderr = self._run(page=gone, ics_error=gone, out=out)
+            self.assertEqual(0, rc, stderr)
+            self.assertIn("nothing published", stdout)
+            self.assertFalse(out.exists())
 
     def test_a_404_page_bakes_the_calendar_and_says_it_has_no_speakers_by_design(self):
         # A year whose programme is not out: the page 404s, the calendar does not. That is
