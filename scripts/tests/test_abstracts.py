@@ -107,7 +107,9 @@ class AbstractBake(unittest.TestCase):
         for idx, (guid, (off, clen, rlen)) in enumerate(zip(guids, records)):
             raw = zlib.decompress(blob[off:off + clen], -15) if clen else b""
             self.assertEqual(len(raw), rlen, f"talk {idx}: declared length disagrees")
-            if raw.decode("utf-8") != feed[guid]:
+            # The bake strips Markdown, so the comparison is against the plaintext of the
+            # same feed: the property under test is the JOIN, not the stripping.
+            if raw.decode("utf-8") != load_embed().plain(feed[guid]):
                 mismatches.append(idx)
         self.assertEqual(mismatches, [], "records do not match the feed's text")
 
@@ -130,3 +132,32 @@ class AbstractBake(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PlainText(unittest.TestCase):
+    """The feed's Markdown, out. Baked as-is it printed its own asterisks on the glass."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ea = load_embed()
+
+    def test_markdown_markers_are_gone_and_words_are_kept(self):
+        p = self.ea.plain
+        self.assertEqual(p("ysf stellt **Purpose** vor: **404: PURPOSE NOT FOUND**."),
+                         "ysf stellt Purpose vor: 404: PURPOSE NOT FOUND.")
+        self.assertEqual(p("Siehe [den Talk](https://example.org/x)."), "Siehe den Talk.")
+        self.assertEqual(p("Ein `code` Wort"), "Ein code Wort")
+        self.assertEqual(p("A &amp; B, <b>fett</b> und <https://x.y>"), "A & B, fett und")
+
+    def test_lists_lose_their_bullets_and_paragraphs_keep_their_breaks(self):
+        self.assertEqual(self.ea.plain("- eins\n- zwei\n\nDrei"), "eins\nzwei\nDrei")
+
+    def test_no_marker_survives_the_whole_corpus(self):
+        import json, re
+        feed = json.loads(EVENTS.read_text(encoding="utf-8"))["schedule"]["events"]
+        leftovers = []
+        for e in feed:
+            out = self.ea.plain(e.get("abstract") or "")
+            if "**" in out or "](" in out or re.search(r"<[a-zA-Z/]", out):
+                leftovers.append(e["guid"])
+        self.assertEqual(leftovers, [], "markers still reach the watch")

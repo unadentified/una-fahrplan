@@ -37,6 +37,7 @@ Exit codes: 0 written, 1 the inputs disagree or are unreadable, 2 bad usage.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import sys
@@ -56,6 +57,53 @@ WINDOW_BITS = 10
 #: `unsigned short` bounds the index; refuse rather than silently wrap.
 MAX_RECORD = 0xFFFF
 MAX_COUNT = 0xFFFF
+
+# --- plain text -------------------------------------------------------------
+#
+# The feed's abstracts are Markdown: in the committed programme seven talks carry `**bold**`,
+# six carry `[text](url)`, two use bullets and two backticks. Baked as-is they render the
+# asterisks and the parentheses on the glass, which is how "the description looks garbled"
+# started. Stripping happens HERE, at bake time, not on the watch: the watch has 216 bytes of
+# message pool and a 3,360-byte text buffer, and no reason to run a Markdown parser.
+
+_BOLD = re.compile(r"(\*\*|__)(.+?)\1", re.S)
+_ITALIC = re.compile(r"(?<![\w*])([*_])(?!\s)(.+?)(?<!\s)\1(?![\w*])", re.S)
+_CODE = re.compile(r"`([^`]*)`")
+_LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
+_AUTOLINK = re.compile(r"<https?://[^>]*>")
+_TAG = re.compile(r"<[a-zA-Z/][^>]*>")
+_BULLET = re.compile(r"(?m)^\s{0,3}[-*+]\s+")
+_HEADING = re.compile(r"(?m)^\s{0,3}#{1,6}\s*")
+_QUOTE = re.compile(r"(?m)^\s{0,3}>\s?")
+_RULE = re.compile(r"(?m)^\s{0,3}([-*_])\s*(?:\1\s*){2,}$")
+
+
+def plain(text: str) -> str:
+    """Markdown and HTML out, prose in, without changing the words.
+
+    Order matters: links before emphasis (a `[**x**](url)` keeps its bold), tags and
+    autolinks before entities are unescaped (so a `&lt;` in the source stays a character),
+    and rules before bullets (a `---` is not a list item).
+    """
+    if not text:
+        return ""
+    out = _RULE.sub("", text)
+    out = _LINK.sub(r"\1", out)
+    out = _AUTOLINK.sub("", out)
+    out = _TAG.sub("", out)
+    out = _BOLD.sub(r"\2", out)
+    out = _ITALIC.sub(r"\2", out)
+    out = _CODE.sub(r"\1", out)
+    out = _HEADING.sub("", out)
+    out = _QUOTE.sub("", out)
+    out = _BULLET.sub("", out)
+    out = html.unescape(out)
+    # Collapse the whitespace the removals left behind, but keep paragraph breaks: a blank
+    # line is the only structure a 17-character-wide column can afford.
+    out = re.sub(r"[ \t]+", " ", out)
+    out = re.sub(r" *\n *", "\n", out)
+    out = re.sub(r"\n{2,}", "\n", out)
+    return out.strip()
 
 
 def guids_from_schedule(path: Path) -> list[str]:
@@ -120,7 +168,7 @@ def generate(order: list[str], texts: dict[str, str], source: str) -> tuple[str,
     blob = bytearray()
     raw_total = 0
     for idx, guid in enumerate(order):
-        raw = texts.get(guid, "").encode("utf-8")
+        raw = plain(texts.get(guid, "")).encode("utf-8")
         # Raw deflate (no zlib header): uzlib's tinflate inflates it, and the 6-byte
         # wrapper would be paid 204 times for nothing.
         c = zlib.compressobj(9, zlib.DEFLATED, -WINDOW_BITS)
