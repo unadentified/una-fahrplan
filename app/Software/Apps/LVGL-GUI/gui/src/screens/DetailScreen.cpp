@@ -81,7 +81,7 @@ constexpr lv_coord_t kLongY     = 84;    // below the time label, which ends at 
 constexpr lv_coord_t kLongW     = 169;
 constexpr lv_coord_t kLongH     = 118;   // 84..202: eight 14 px lines
 /// Where the hint (and the empty track label) sit while a long title has the band: below it,
-/// where the circle still gives 122 px - enough for "UP speakers" and nothing more.
+/// where the circle still gives 122 px - enough for the room and nothing more.
 constexpr lv_coord_t kLongHintY = 206;
 
 /// The reading column. Not the title band's 169 px: that width was computed from the chord at
@@ -279,14 +279,11 @@ void DetailScreen::build()
                               LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
     lv_label_set_long_mode(mTrackLabel, LV_LABEL_LONG_MODE_CLIP);
 
-    // The one act this screen cannot signal with an arc alone: L1 opens the speakers, and
-    // nothing on the screen says so. Saving needs no hint - the SAVED pill already carries
-    // that state.
-    //
-    // It takes the track word's own line rather than a band of its own: measured, a 14 px line
-    // at y=200 sits on top of the track word at 194, and lower than that the circle clips it.
-    // So the two swap - the hint for the first couple of seconds, the track word after - and
-    // the track is still in the list header for anyone who arrives wanting it.
+    // The bottom row is the HINT's from now on, not the track word's: DOWN opens the text and
+    // nothing else on the screen says so, while the track is already the filter that led here.
+    // Measured: a 14 px line at y=200 sits on top of the word at 194, and lower the circle
+    // clips it, so the two cannot both have this row. A title over 96 characters is the one
+    // exception - it puts the room here and the hint steps aside (see updateChrome).
 
     // The abstract: the same band the long title uses, because the two never appear at
     // once. Body face, not the hero face - this is prose to read, and a 24 px display face
@@ -310,22 +307,17 @@ void DetailScreen::build()
     lv_obj_set_style_text_line_space(mSummaryLabel, 2, 0);
     lv_obj_set_height(mSummaryLabel, LV_SIZE_CONTENT);
 
-    // Two acts on a talk, on two buttons, because the two branches that added them disagreed
-    // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
-    // on Settings) and L1 opens a VIEW (the track picker there, and the picker again from the
-    // list). Saving is a state change the service owns, so it is R1; the speakers are a view
-    // behind the talk, so they are L1. Both arcs are amber, because both are acts.
-    //
-    // The arcs are the signal, and the hint above names only what an arc cannot: the view
-    // behind L1. Saving is a state change the user can see in the pill, so it needs no
-    // words - and a permanent line for either would cost the track word.
-    //
-    // L2 is lit because DOWN-HELD is a real act on this screen (next day, back to the
-    // list); it was the one arc left dark while the button did something, which is the
-    // opposite of what a lit arc means everywhere else in this app.
+    // The arcs and the hint are set by updateChrome(), not here: they depend on whether the
+    // title or the text is on screen, and a lit arc must mean "this button does something" in
+    // BOTH states. The wearer's report was the other way round - a lit arc over a button that
+    // did nothing - because L1's act (the Speakers screen) had been removed from under it.
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::AMBER,
-                  SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+
+    // The one line under the band. It replaced the track word: the track is already the
+    // filter that led here, while "DOWN opens the text" is the only news on this screen.
+    mHintLabel = Draw::label(mRoot, &hack_italic_14, "DOWN text", 0, kTrackY, 240,
+                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
+    updateChrome();
 }
 
 
@@ -349,6 +341,38 @@ void DetailScreen::onShow()
     lv_label_set_text(mRoomLabel, "");
 }
 
+
+void DetailScreen::updateChrome()
+{
+    if (mButtons == nullptr || mHintLabel == nullptr) {
+        return;
+    }
+
+    const bool bottomRowTaken = (mLongTitle && !mSummaryShown);
+
+    if (mSummaryShown) {
+        // Reading: both left buttons move a page, which is navigation and therefore white,
+        // as the list's scroll arcs are. SELECT still saves, BACK still leaves.
+        mButtons->set(SDK::LVGL::Buttons::WHITE, SDK::LVGL::Buttons::WHITE,
+                      SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+        lv_label_set_text(mHintLabel, "UP DOWN page");
+        lv_obj_clear_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        // The title: UP does nothing (its view went with the Speakers screen), so its arc is
+        // DARK. A lit arc that does nothing is the bug the wearer reported as "the upper
+        // left button seems dead ... but still there's this half circle".
+        mButtons->set(SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::AMBER,
+                      SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
+        lv_label_set_text(mHintLabel, "DOWN text");
+        // A title too long for the two-face layout puts the room at the bottom row; the hint
+        // gives way there rather than printing through it.
+        if (bottomRowTaken) {
+            lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_clear_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
 
 void DetailScreen::onHide()
 {
@@ -380,9 +404,14 @@ void DetailScreen::showSummary(bool on)
         lv_obj_clear_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+        // The track word keeps the bottom row only for a long title, where the hint is the
+        // thing that gives way; in the normal case the hint owns that row.
+        if (mLongTitle) {
+            lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     updatePager();
+    updateChrome();
 }
 
 void DetailScreen::scrollSummary(int direction)
@@ -616,7 +645,8 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         // full - so a title longer than the band takes the band: no hero line, the body face,
         // and every line the circle can give it. The geometry is kLong* below, and the
         // arithmetic there is why 132 fits without the marquee.
-        if (std::strlen(d.title) > 96) {
+        mLongTitle = std::strlen(d.title) > 96;
+        if (mLongTitle) {
             lv_anim_delete(mTitleRest, nullptr);
             lv_label_set_text(mTitleLabel, "");
             lv_obj_set_pos(mTitleBox, kLongX, kLongY);
@@ -714,6 +744,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     }
 
     showSaved();
+    updateChrome();
 }
 
 bool DetailScreen::saved() const
