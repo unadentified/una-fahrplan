@@ -64,7 +64,6 @@ app (deflated, one record per talk), so it is there with no connection and no wa
 - `SELECT` — save / unsave this talk (the `SAVED` pill appears at once)
 - `UP` — speakers and credits, or a page back in the text
 - `DOWN` — the talk's text, or a page on
-- `DOWN` held — next day, and back to the list
 - `BACK` — back to the title, then to the list
 
 ## 4. The filter
