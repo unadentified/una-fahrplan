@@ -83,13 +83,24 @@ constexpr lv_coord_t kLongH     = 118;   // 84..202: eight 14 px lines
 /// Where the hint (and the empty track label) sit while a long title has the band: below it,
 /// where the circle still gives 122 px - enough for "UP speakers" and nothing more.
 constexpr lv_coord_t kLongHintY = 206;
+
+/// The reading column. Not the title band's 169 px: that width was computed from the chord at
+/// y=168 and then used down to y=202, where the circle is only 83 px wide, so a full line at
+/// the bottom of the band lost its first and last glyph on hardware. 154 px is the chord at
+/// y=191 - the last line this column can draw - at x=43.
+///
+/// Pitch is 21 px, not the font's own 19: at 19 the block reads as a grey mesh, and the eye
+/// lands on the wrong line. Five lines a page, so the step is exactly 105 px and a page never
+/// starts or ends inside a glyph.
+constexpr lv_coord_t kReadX    = 43;     // (240 - 154) / 2
+constexpr lv_coord_t kReadY    = 86;     // below the time line
+constexpr lv_coord_t kReadW    = 154;
+constexpr lv_coord_t kReadH    = 105;    // five 21 px lines
+constexpr lv_coord_t kReadStep = 105;
 // Below this much overflow the marquee is not used: a two- or ten-pixel shuffle reads as a
 // glitch, not as scrolling. One line is the smallest move that carries meaning.
 constexpr lv_coord_t kMinScrollTravel = 17;
 constexpr lv_coord_t kTrackY = 194;   // one word at the very bottom
-/// How long the speaker hint stays up. Long enough to read on arrival, short enough that it is
-/// gone before the user has settled into reading the title.
-constexpr uint32_t kHintMs = 2500;
 
 // The save state's pill, in the band above the time. The circle is 216 across centred at
 // (120,120), so its half-width at row y is sqrt(108^2 - (y-120)^2): at the pill's deepest
@@ -161,13 +172,6 @@ DetailScreen::DetailScreen(Model& model)
 
 DetailScreen::~DetailScreen()
 {
-    // The hint timer holds `this` as its user data, and ScreenManager destroys and recreates
-    // screens on every switch - so a timer left running fires into freed memory. AddressSanitizer
-    // caught it as a heap-use-after-free in showTrackAgain() on the way back to Home.
-    if (mHintTimer != nullptr) {
-        lv_timer_delete(mHintTimer);
-        mHintTimer = nullptr;
-    }
     delete mButtons;
     mButtons = nullptr;
 }
@@ -283,9 +287,6 @@ void DetailScreen::build()
     // at y=200 sits on top of the track word at 194, and lower than that the circle clips it.
     // So the two swap - the hint for the first couple of seconds, the track word after - and
     // the track is still in the list header for anyone who arrives wanting it.
-    mHintLabel = Draw::label(mRoot, &hack_italic_14, "UP speakers", 0, kTrackY, 240,
-                             LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
-    lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
 
     // The abstract: the same band the long title uses, because the two never appear at
     // once. Body face, not the hero face - this is prose to read, and a 24 px display face
@@ -295,16 +296,18 @@ void DetailScreen::build()
     {
         mSummaryBox = lv_obj_create(mRoot);
         lv_obj_remove_style_all(mSummaryBox);
-        lv_obj_set_size(mSummaryBox, kLongW, kLongH);
-        lv_obj_set_pos(mSummaryBox, kLongX, kLongY);
+        lv_obj_set_size(mSummaryBox, kReadW, kReadH);
+        lv_obj_set_pos(mSummaryBox, kReadX, kReadY);
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
     }
-    mSummaryLabel = Draw::label(mSummaryBox, &hack_regular_16, "", 0, 0, kLongW,
+    mSummaryLabel = Draw::label(mSummaryBox, &hack_regular_16, "", 0, 0, kReadW,
                                 LV_TEXT_ALIGN_LEFT, Palette::kText);
     lv_label_set_long_mode(mSummaryLabel, LV_LABEL_LONG_MODE_WRAP);
-    lv_obj_set_style_text_line_space(mSummaryLabel, 0, 0);
+    // 19 px line box + 2 = 21 px pitch (1.31 em). Measured: the reviewer counted 17 px on a
+    // 16 px face in the old frames, which with only a 3-tone ramp read as one grey block.
+    lv_obj_set_style_text_line_space(mSummaryLabel, 2, 0);
     lv_obj_set_height(mSummaryLabel, LV_SIZE_CONTENT);
 
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
@@ -325,14 +328,6 @@ void DetailScreen::build()
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 }
 
-void DetailScreen::hintTimerCb(lv_timer_t* t)
-{
-    auto* self = static_cast<DetailScreen*>(lv_timer_get_user_data(t));
-    if (self != nullptr) {
-        self->showTrackAgain();
-    }
-    lv_timer_pause(t);
-}
 
 void DetailScreen::onShow()
 {
@@ -346,18 +341,6 @@ void DetailScreen::onShow()
     mHasSummary = false;
     showSummary(false);
 
-    // Name the invisible act once, on arrival, in the track word's place. The timer is
-    // restarted rather than recreated, so opening ten talks in a row does not leak one.
-    if (mHintLabel != nullptr) {
-        lv_obj_clear_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
-        if (mHintTimer == nullptr) {
-            mHintTimer = lv_timer_create(&DetailScreen::hintTimerCb, kHintMs, this);
-        } else {
-            lv_timer_reset(mHintTimer);
-            lv_timer_resume(mHintTimer);
-        }
-    }
 
     // Until the answer lands, say so rather than leaving the previous talk on screen -
     // a detail view showing the WRONG talk is worse than one admitting it is loading.
@@ -366,59 +349,40 @@ void DetailScreen::onShow()
     lv_label_set_text(mRoomLabel, "");
 }
 
-void DetailScreen::showTrackAgain()
-{
-    if (mHintLabel != nullptr) {
-        lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
-    }
-    // Not while the prose is up: the timer that calls this keeps running under the text, and
-    // clearing the flag here would print the track word through the abstract.
-    if (mTrackLabel != nullptr && !mSummaryShown) {
-        lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
-    }
-}
 
 void DetailScreen::onHide()
 {
-    // Leaving mid-hint must not leave the track word hidden behind it - and leaving with
-    // the text open must not leave the title hidden behind IT for the next talk.
-    showTrackAgain();
+    // Leaving with the text open must not leave the title hidden behind it for the next talk.
     showSummary(false);
 }
 
 void DetailScreen::showSummary(bool on)
 {
-    if (!mHasSummary) {
+    if (!mHasSummary && mRead[0] == '\0') {
         on = false;
     }
     mSummaryShown = on;
 
     if (on) {
-        // The band is shared, so the title and the track word give way. The time stays:
-        // it is the line that says which talk this text belongs to.
+        // The band is shared with the title page, so its furniture gives way. The duration
+        // and room row sits at y=178 INSIDE the reading box: leaving it printed "45 min -
+        // fork" across the third line of the first German abstract.
         mSummaryOffset = 0;
+        mReadPage      = 0;
         lv_obj_set_y(mSummaryLabel, 0);
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
-        // Everything else in the band gives way, not just the title: the duration/room line
-        // sits at y=178 and the hint at the bottom, both inside the text's box, and a label
-        // that stays is drawn THROUGH the prose. Measured: "45 min - fork" printed across
-        // the third line of the first German abstract.
         lv_obj_add_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
-        // The hint is timed and may be up or gone; the track word only returns when the hint
-        // is not standing in its place.
-        if (mHintLabel == nullptr || lv_obj_has_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN)) {
-            lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
-        }
+        lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
     }
+    updatePager();
 }
 
 void DetailScreen::scrollSummary(int direction)
@@ -427,51 +391,71 @@ void DetailScreen::scrollSummary(int direction)
         return;
     }
 
-    // A page is the band minus one line, so the last line of a page is also the first of
-    // the next: reading does not lose a sentence at the seam.
-    constexpr lv_coord_t kPage = kLongH - 16;
-
     lv_obj_update_layout(mSummaryLabel);
     const lv_coord_t total  = lv_obj_get_height(mSummaryLabel);
-    const lv_coord_t maxOff = (total > kLongH) ? (total - kLongH) : 0;
+    const lv_coord_t maxOff = (total > kReadH) ? (total - kReadH) : 0;
 
-    lv_coord_t next = mSummaryOffset + (direction > 0 ? kPage : -kPage);
+    lv_coord_t next = mSummaryOffset + (direction > 0 ? kReadStep : -kReadStep);
     if (next < 0) {
-        next = 0;
+        // Above the first page is the talk itself: a state, not an empty page.
+        showSummary(false);
+        return;
     }
     if (next > maxOff) {
-        next = maxOff;
+        next = maxOff;   // stop at the end; wrapping reads as "the text restarted"
     }
     mSummaryOffset = next;
     lv_obj_set_y(mSummaryLabel, -next);
+
+    mReadPage = static_cast<uint16_t>((next + kReadStep - 1) / kReadStep);
+    updatePager();
+}
+
+void DetailScreen::updatePager()
+{
+    if (mWhenLabel == nullptr) {
+        return;
+    }
+    if (!mSummaryShown) {
+        lv_label_set_text(mWhenLabel, mWhenBase);
+        return;
+    }
+
+    lv_obj_update_layout(mSummaryLabel);
+    const lv_coord_t total = lv_obj_get_height(mSummaryLabel);
+    unsigned pages = static_cast<unsigned>((total + kReadStep - 1) / kReadStep);
+    if (pages == 0) {
+        pages = 1;
+    }
+    // The page count rides in the time line: the one row that is always on screen. A 25-page
+    // abstract with no marker is most of what made reading feel broken.
+    std::snprintf(mWhenBuf, sizeof mWhenBuf, "%s · %u/%u", mWhenBase,
+                  static_cast<unsigned>(mReadPage + 1u), pages);
+    lv_label_set_text(mWhenLabel, mWhenBuf);
 }
 
 void DetailScreen::onKey(uint8_t code)
 {
     switch (code) {
         case Btn::L1:
-            // Up a page of text when the band is showing it; otherwise the speaker credit,
-            // as a submenu: this screen is about the talk, and the names are the one thing
-            // it has no room for. The submenu reads the speakers the service sent with the
-            // SAME detail message - no second request, no second copy of the talk in flight.
-            if (mSummaryShown) {
-                scrollSummary(-1);
-            } else {
-                ScreenManager::instance().goTo(ScreenId::Speakers);
+            // One screen, one scroll: UP is the page before. On the first page it returns to
+            // the title, which is the state the talk arrives in.
+            if (!mSummaryShown) {
+                break;   // on the title page there is nothing above
             }
+            scrollSummary(-1);
             break;
 
         case Btn::L2:
-            // DOWN is the abstract: first press opens it, further presses page through the
-            // text, and it stops at the end rather than wrapping to the top (a wrap reads
-            // as "the text restarted", which is wrong). No text, no act - the hint says so.
-            if (!mHasSummary) {
-                break;
-            }
-            if (mSummaryShown) {
-                scrollSummary(1);
-            } else {
+            // DOWN enters the text from the title, then pages. It does not wrap at the end:
+            // a jump back to the top reads as "the text restarted".
+            if (!mSummaryShown) {
+                if (!mHasSummary && mRead[0] == '\0') {
+                    break;
+                }
                 showSummary(true);
+            } else {
+                scrollSummary(1);
             }
             break;
 
@@ -575,13 +559,25 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     {
         const auto summary = mAbstracts.text(d.talkIdx);
         mHasSummary = (summary.status == fahrplan::AbstractStore::Status::Ok);
-        lv_label_set_text(mSummaryLabel, mHasSummary ? summary.data : "");
+
+        // The speakers USED to open the text here. They cannot: the Detail message's credit
+        // field is 4 bytes (the pool is 216 and the title took 144), so the service can only
+        // ever write "..." into it. A line reading "With ..." is worse than no line, so the
+        // credit is absent until a companion message exists - which is a protocol change, not
+        // a screen change. The separate Speakers screen is gone for the same reason: it had
+        // nothing real to show either.
+        mRead[0] = '\0';
+        if (mHasSummary) {
+            std::snprintf(mRead, sizeof mRead, "%s", summary.data);
+        } else {
+            std::snprintf(mRead, sizeof mRead, "No description in the programme");
+        }
+        lv_label_set_text(mSummaryLabel, mRead);
         mSummaryOffset = 0;
         lv_obj_set_y(mSummaryLabel, 0);
+        mReadPage = 0;
         showSummary(false);
-        // The hint names both views behind the arcs, because neither is visible: UP is the
-        // speaker credit, DOWN the text. When there is no text, naming DOWN would be a lie.
-        lv_label_set_text(mHintLabel, mHasSummary ? "UP speakers DOWN summary" : "UP speakers");
+        updatePager();
     }
 
     // "Day 2, 11:30" when the bridge counted a day. On a four-day conference the time of
@@ -596,7 +592,11 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     } else {
         formatWhen(mWhenBuf, sizeof mWhenBuf, d.whenMin);
     }
+    // The pager is composed from this, so the time is kept on its own before anything adds
+    // to it; the summary block above ran before this line and re-renders here.
+    std::snprintf(mWhenBase, sizeof mWhenBase, "%s", mWhenBuf);
     lv_label_set_text(mWhenLabel, mWhenBuf);
+    updatePager();
 
     // The title, in TWO faces - and the break is SEMANTIC, not where the pixels ran out.
     //
@@ -633,20 +633,25 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
             // The hint and the (now empty) track label move below the band: at y=194 the
             // eighth line would sit on top of them, and "UP speakers" is the only thing on
             // this screen that names the L1 view.
-            lv_obj_set_y(mHintLabel, kLongHintY);
             lv_obj_set_y(mTrackLabel, kLongHintY);
-            // The time and the room SHARE the line above the title: "Day 3, 13:25 - 2 fork"
-            // is 21 characters, and the circle at y=68 gives 181 px - 21 characters of this
-            // face. That is what frees the band the room line used to occupy, and it is why
-            // the whole title fits. mRoomBuf is the storage because LVGL keeps the pointer.
-            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s - %s", mWhenBuf, d.room);
-            lv_label_set_text(mWhenLabel, mRoomBuf);
+            // The band the room line used to occupy is the title's now, so the facts move to
+            // the two rows that are still free: the duration joins the time line, and the room
+            // joins the track word at the bottom. Until this, a title over 96 characters
+            // silently dropped "45 min" - the reviewer caught frames 1 and 5 disagreeing.
+            std::snprintf(mWhenBuf, sizeof mWhenBuf, "%s · %u min", mWhenBase,
+                          static_cast<unsigned>(d.durMin));
+            lv_label_set_text(mWhenLabel, mWhenBuf);
+            // The room, not the track, in the bottom row: the room says where to go, and on
+            // this path it is the fact with no other home. The colour goes dim so the row does
+            // not claim to be a track.
+            std::snprintf(mRoomBuf, sizeof mRoomBuf, "%s", d.room);
+            lv_label_set_text(mTrackLabel, mRoomBuf);
+            lv_obj_set_style_text_color(mTrackLabel, Draw::rgb(Palette::kTextDim), 0);
             lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
         } else {
         // Back to the two-face geometry: the screen object is reused for the next talk, and a
         // title that took the whole band must not leave it where it was.
         lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_y(mHintLabel, kTrackY);
         lv_obj_set_y(mTrackLabel, kTrackY);
         lv_obj_set_pos(mTitleBox, (240 - lineWidthAt(148, 16)) / 2, 116);
         lv_obj_set_size(mTitleBox, lineWidthAt(148, 16), kTitleViewH);
