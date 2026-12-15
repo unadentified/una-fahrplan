@@ -407,7 +407,13 @@ void FilterScreen::onShow()
     // so parking here hides nothing above the fold and keeps the day row visible
     // immediately below; the row the user can act on is still one press away.
     if (mMenu && mMenu->count() > kSavedRow) {
-        mMenu->select(kSavedRow);
+        // Except when About sent us back: About is only reachable from this wheel's last
+        // row, so parking on row 0 would leave the user twelve presses from where he was.
+        // The screen is not re-entered from anywhere else that wants row 0 more.
+        const bool fromAbout = ScreenManager::instance().previous() == ScreenId::About;
+        const uint16_t parked = fromAbout ? static_cast<uint16_t>(mMenu->count() - 1)
+                                         : kSavedRow;
+        mMenu->select(parked);
     }
 }
 
@@ -472,10 +478,11 @@ void FilterScreen::onKey(uint8_t code)
             break;
 
         case Btn::R2: {
-            // BACK returns where the user came from - Home (L1) or Settings - instead of
-            // the talk list, which is only where the filter used to be opened from.
+            // BACK returns where the user came from - Home (L1) - instead of the talk list,
+            // which is only where the filter used to be opened from. About is excluded: it is
+            // reached FROM this screen, so coming back to it would bounce between the two.
             ScreenId back = ScreenManager::instance().previous();
-            if (back == ScreenId::Filter || back == ScreenId::List) {
+            if (back == ScreenId::Filter || back == ScreenId::List || back == ScreenId::About) {
                 back = ScreenId::Home;
             }
             ScreenManager::instance().goTo(back);
