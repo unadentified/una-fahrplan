@@ -352,7 +352,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // A truncated push, or a failed load leaving an older programme on screen, must say
     // so: silently showing a stale schedule is how someone misses a talk.
     if (snap.flags & FLAG_STALE) {
-        std::snprintf(mStatusBuf, sizeof mStatusBuf, "NOT SYNCED - OLD DATA");
+        std::snprintf(mStatusBuf, sizeof mStatusBuf, "OLD SCHEDULE");
         mNextBuf[0] = '\0';
     } else if (snap.flags & FLAG_INPUT_TRUNCATED) {
         std::snprintf(mStatusBuf, sizeof mStatusBuf, "PARTIAL SCHEDULE");

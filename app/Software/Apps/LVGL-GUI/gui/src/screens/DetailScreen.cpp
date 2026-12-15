@@ -282,8 +282,12 @@ void DetailScreen::build()
     // The arcs are the signal, and the hint above names only what an arc cannot: the view
     // behind L1. Saving is a state change the user can see in the pill, so it needs no
     // words - and a permanent line for either would cost the track word.
+    //
+    // L2 is lit because DOWN-HELD is a real act on this screen (next day, back to the
+    // list); it was the one arc left dark while the button did something, which is the
+    // opposite of what a lit arc means everywhere else in this app.
     mButtons = new SDK::LVGL::Buttons(mRoot);
-    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
+    mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::AMBER,
                   SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::WHITE);
 }
 
