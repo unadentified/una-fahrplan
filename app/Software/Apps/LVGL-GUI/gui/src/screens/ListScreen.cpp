@@ -70,70 +70,13 @@ constexpr int        kTrackChars = 16;
 constexpr std::size_t kCenterChars = kTitleBudget / kCharPx;   // 21
 constexpr std::size_t kItemChars   = 24;
 
-// Wrap @p src for a WHEEL ROW: @p perLine characters on each of at most @p maxLines
-// lines. Two callers, two budgets - the cursor row is drawn in the bold 16 face (21
-// characters to the glass) and may take three lines; the rows around it are italic 14 (24
-// characters) and take two, which is what leaves room for the time under them.
+// Wrap a WHEEL ROW's title. The rule - and the "..." that marks a cut - lives in
+// fahrplan::wrapRowTitle (Messages.hpp), beside the row budget it serves, so the host test
+// can prove the marker on the same numbers the screen uses.
 std::size_t wrapTitle(char* dst, std::size_t cap, const char* src,
                       std::size_t perLine, int maxLines)
 {
-    dst[0] = '\0';
-    if (src == nullptr || cap == 0) { return 0; }
-
-    // Greedy word wrap to the GLASS, not to the label.
-    //
-    // Two earlier attempts were wrong in instructive ways. The first let the label clip,
-    // which it does (Draw::label sets LV_LABEL_LONG_CLIP, and the label is 240 px inside a
-    // 216 px circle, so the overflow lands off-panel). The second split greedily at the
-    // first line, which put 12 characters on line 1 and a 28-character remainder on line
-    // 2 - still overflowing. Balancing the two lines fixed that case but not long words:
-    // "Post-Quantum Cryptography" is 25 characters, 240 px, wider than the glass whatever
-    // the split.
-    //
-    // So: fill each line up to the budget and break at a space - but only TWO lines.
-    // Three was tried and the render showed why it fails: the row is 66 px, the wheel
-    // draws the time as a tip line UNDER the title, and 3 x 19 + 19 = 76 px, so the
-    // title and the timestamp overlapped. Two lines plus the tip is 57 px and fits.
-    // A title needing more is clipped on line 2 - the same outcome as before, but with
-    // one line of readable text gained.
-    std::size_t out = 0, pos = 0;
-    int lines = 0;
-    const std::size_t len = std::strlen(src);
-
-    for (int line = 0; line < maxLines && pos < len; ++line) {
-        std::size_t remaining = len - pos;
-        std::size_t take = (remaining <= perLine) ? remaining : perLine;
-        ++lines;
-
-        // Back up to a space if we are not taking the whole remainder.
-        if (take < remaining) {
-            std::size_t sp = take;
-            while (sp > 0 && src[pos + sp] != ' ') {
-                --sp;
-            }
-            if (sp > 0) {
-                take = sp;                      // break at the space
-            }
-            // sp == 0 means one word longer than a line: take it whole rather than
-            // emitting an empty line, and let the widget clip that single word.
-        }
-
-        // Emit the line.
-        for (std::size_t k = 0; k < take && out + 2 < cap; ++k) {
-            dst[out++] = src[pos + k];
-        }
-        pos += take;
-        while (pos < len && src[pos] == ' ') {
-            ++pos;                              // swallow the break space
-        }
-        if (pos < len && line + 1 < maxLines && out + 1 < cap) {
-            dst[out++] = '\n';
-        }
-    }
-    if (out < cap) {
-        dst[out] = '\0';
-    }
-    return static_cast<std::size_t>(lines);
+    return fahrplan::wrapRowTitle(dst, cap, src, perLine, maxLines);
 }
 
 // The wheel's slot is 240 px wide with a 220 px lens, inside a 216 px circle, so
