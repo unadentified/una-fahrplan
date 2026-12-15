@@ -38,6 +38,19 @@ target_include_directories(dayfilter_test PRIVATE
 add_executable(titlesplit_test titlesplit_test.cpp ${LIBS_SOURCES}/TitleSplit.cpp)
 target_include_directories(titlesplit_test PRIVATE ${TEST_INCLUDE_DIRS})
 
+# The baked abstracts: the decoder, the generated blob, and the store that the Detail
+# screen calls. Links the vendored uzlib sources because AbstractStore.cpp includes uzlib.h;
+# nothing else in the app may.
+add_executable(abstractstore_test abstractstore_test.cpp
+    ${LIBS_SOURCES}/AbstractStore.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Sources/Generated/AbstractData.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib/tinflate.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib/crc32.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib/adler32.c)
+target_include_directories(abstractstore_test PRIVATE
+    ${TEST_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib)
+
 add_executable(guid_test guid_test.cpp ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(guid_test PRIVATE ${TEST_INCLUDE_DIRS})
 
