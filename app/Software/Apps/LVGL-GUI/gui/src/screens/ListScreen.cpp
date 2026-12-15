@@ -108,7 +108,11 @@ void ListScreen::build()
     // The wheel is built into a host of its own, created HERE and before the arcs, so
     // that a wheel built later - which a page of a different length needs - cannot put
     // its objects on top of them. See mWheelHost.
-    mWheelHost = Draw::container(mRoot, 0, 0, 240, 240);
+    // +14 px: with one row on screen the wheel's lens (87..153) leaves the block sitting above
+    // the optical centre of the space between the header and the footer. Measured on the frame
+    // the reviewer called "vertically adrift": the free band is 60..200, centre 130, and the
+    // row's own box centre was 120.
+    mWheelHost = Draw::container(mRoot, 0, 14, 240, 240);
 
     // Placeholder until the first page arrives, so the wheel is never built from a
     // zero-length item array (which would leave nothing on screen and no way to tell
@@ -484,7 +488,10 @@ void ListScreen::onListPage(const ListPage& page)
         wrapTitle(mAltTexts[i], sizeof mAltTexts[i], it.title, kItemChars, 2);
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
-        mItems[i].itemText   = mAltTexts[i];
+        // ONE ROW AT A TIME (the wearer's call): the wheel still lays out its strip at a
+        // fixed 66 px pitch, but every row that is not under the lens renders nothing, so
+        // the screen shows the cursor row and empty space. The arcs carry "where am I".
+        mItems[i].itemText   = "";
         // A CURSOR row that needs the third line gives up its timestamp instead of
         // colliding with it: three 17 px lines plus an 18 px tip is 69 px in a 66 px slot.
         // The time is not lost with it - the header carries the time of the row under the

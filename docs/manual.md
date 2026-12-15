@@ -33,8 +33,9 @@ how far the talk has run, and how long until it starts.
 
 ## 2. The list
 
-Two talks at a time, by title. The line at the top states what you are looking at — the day
-if one is set, then the track, then the start time of the row the cursor is on:
+One talk at a time, by title, with its start time under it. The line at the top states what
+you are looking at — the day if one is set, then the track, then the start time of the row the
+cursor is on:
 `All tracks 11:35`, `D3 All 00:25`, or `SAVED All tracks` when the saved set is on. `All` is
 short for `All tracks` whenever a day already narrows the list: both words beside the time do
 not fit, and the fitter used to drop the time instead.
@@ -87,7 +88,7 @@ talks you saved in it.
 
 The day sits at the top and cycles in place: `SELECT` on it walks all → D1 → D2 … → all and
 leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
-below the tracks, which on a wheel that shows two rows at a time meant nobody ever found it.
+below the tracks, which on a filter wheel that shows two rows at a time meant nobody ever found it.
 
 The caption above the wheel names what is in force (`FILTER All tracks`, `FILTER Ethics, Soc
 D2`). It is a caption, not a row: it does not move when you scroll.
