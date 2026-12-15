@@ -77,11 +77,8 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
                 bool savedMode)
 {
     if (savedMode) {
-        // A saved talk is keyed on its IDENTITY when it has one, and on its normalised
-        // TITLE when it does not (a Halfnarp talk has no guid). Never on its position.
-        // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
-        // cannot disagree about whether a row is marked.
-        return ui.isSavedTalk(t.guid, t.title) && passesFilter(t, room, track);
+        // A saved talk is keyed on its IDENTITY, never on its position or its title.
+        return ui.isSaved(t.guid) && passesFilter(t, room, track);
     }
     return passesFilter(t, room, track);
 }
@@ -210,7 +207,7 @@ void buildListPage(const Schedule& s,
         // Counted BEFORE the filter. The empty state has to be able to say "3 saved, none
         // here" instead of "nothing saved", which is what made the user answer "but i
         // have saved talks".
-        if (ui.isSavedTalk(t.guid, t.title)) ++savedCount;
+        if (ui.isSaved(t.guid)) ++savedCount;
         if (!inSequence(t, ui, filter, track, saved)) continue;
 
         if (matched >= first && filled < kListPageItems) {
@@ -223,9 +220,8 @@ void buildListPage(const Schedule& s,
             // The saved mark travels with every row, in both modes: it costs nothing (the
             // byte was already there for per-talk flags) and it lets the whole-programme
             // list show WHICH of the talks in front of the user are already in their
-            // day, without a second round trip per row. A talk is marked by its guid when
-            // it has one, else by its normalised title.
-            it.flags      = ui.isSavedTalk(t.guid, t.title)
+            // day, without a second round trip per row. A talk is marked by its guid.
+            it.flags      = ui.isSaved(t.guid)
                                 ? static_cast<uint8_t>(ITEM_SAVED) : 0;
             copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
@@ -385,8 +381,7 @@ bool buildDetailAt(const Schedule& s,
     out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
     // The saved mark, so the screen that can change it can also draw it. Read from the
     // same set the list pages over, so the row and the screen it opens cannot disagree.
-    // Keyed by the talk's identity when it has one, else by its normalised title.
-    if (ui.isSavedTalk(t.guid, t.title)) {
+    if (ui.isSaved(t.guid)) {
         out.flags |= ITEM_SAVED;
     }
     return true;

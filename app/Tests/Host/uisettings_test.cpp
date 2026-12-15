@@ -6,10 +6,10 @@
 // reports success on a short write leaves a user toggling a setting that never
 // comes back. Both are cheap to test here and expensive to find on a watch.
 //
-// The saved set is keyed by GUID, not by index. That is the whole point of the
-// migration: a talk's position in the programme is not its identity, and the file
-// stores identities so a mark survives a programme revision - including a revision
-// that DROPS the talk, whose guid is then kept rather than treated as corruption.
+// The saved set is keyed by GUID, not by index: a talk's position in the programme is
+// not its identity, and the file stores identities so a mark survives a programme
+// revision - including a revision that DROPS the talk, whose guid is then kept rather
+// than treated as corruption.
 
 #include "TestHarness.hpp"
 
@@ -381,98 +381,6 @@ TEST(ui, store_reports_a_read_of_a_file_it_cannot_open) {
     UiSettings s;
     EXPECT_TRUE(store.load(fs, s));
     EXPECT_TRUE(!s.mascots());
-}
-
-// --- the title-keyed set (a source with no identity) --------------------------------
-
-TEST(ui, a_title_save_is_deduplicated_by_its_normalised_key) {
-    // Two spellings of one title are ONE save: the key is normalised, so case and
-    // punctuation cannot inflate the count.
-    UiSettings s;
-    s.setSavedByTitle("Opening Ceremony", true);
-    s.setSavedByTitle("  opening   ceremony!! ", true);
-    EXPECT_EQ(s.savedTitleCount(), 1);
-    EXPECT_TRUE(s.isSavedByTitle("OPENING CEREMONY"));
-    EXPECT_TRUE(!s.isSavedByTitle("Closing Ceremony"));
-}
-
-TEST(ui, a_title_that_normalises_to_nothing_is_never_saved) {
-    // It would match every other title-less talk.
-    UiSettings s;
-    s.setSavedByTitle("!!! ???", true);
-    s.setSavedByTitle("", true);
-    s.setSavedByTitle(nullptr, true);
-    EXPECT_EQ(s.savedTitleCount(), 0);
-}
-
-TEST(ui, clearing_a_title_save_is_idempotent) {
-    UiSettings s;
-    s.setSavedByTitle("Opening Ceremony", true);
-    s.setSavedByTitle("Opening Ceremony", false);
-    s.setSavedByTitle("Opening Ceremony", false);   // not there any more
-    EXPECT_EQ(s.savedTitleCount(), 0);
-}
-
-TEST(ui, title_saves_and_guid_saves_live_in_one_file_and_round_trip) {
-    UiSettings s;
-    s.setSaved(gHex("11111111111111111111111111111111"), true);
-    s.setSavedByTitle("Caf\u00e9 \u2014 A Talk", true);   // raw with accents and punctuation
-
-    std::string text;
-    const std::size_t n = writeGuarded(s, 4096, text);
-    EXPECT_STR_EQ(text.c_str(),
-                  "mascots=on\n"
-                  "11111111111111111111111111111111\n"
-                  "title=Caf\u00e9 \u2014 A Talk\n");
-
-    UiSettings back;
-    back.parse(text.c_str(), n);
-    EXPECT_TRUE(back.isSaved(gHex("11111111111111111111111111111111")));
-    EXPECT_EQ(back.savedCount(), 1);
-    EXPECT_EQ(back.savedTitleCount(), 1);
-    EXPECT_TRUE(back.isSavedByTitle("cafe a talk"));   // matched through the fold
-    EXPECT_TRUE(!back.isSavedByTitle("something else"));
-}
-
-TEST(ui, a_numeric_title_survives_the_round_trip) {
-    // A title of only digits must not be mistaken for anything but a title save.
-    UiSettings s;
-    s.setSavedByTitle("Talk 42", true);
-    std::string text;
-    const std::size_t n = writeGuarded(s, 4096, text);
-    EXPECT_TRUE(text.find("title=Talk 42\n") != std::string::npos);
-    UiSettings back;
-    back.parse(text.c_str(), n);
-    EXPECT_TRUE(back.isSavedByTitle("talk 42"));
-    EXPECT_EQ(back.savedTitleCount(), 1);
-}
-
-TEST(ui, a_parse_of_a_file_replaces_the_title_set_too) {
-    UiSettings s;
-    s.setSavedByTitle("Opening Ceremony", true);
-    const char* text = "mascots=on\n";   // no title lines
-    s.parse(text, std::strlen(text));
-    EXPECT_EQ(s.savedTitleCount(), 0);
-}
-
-TEST(ui, clear_saved_forgets_both_keyings) {
-    // The clear row on the filter screen sends one message and expects both sets gone: a
-    // guid-keyed save and a title-keyed one are the same thing to the user, and leaving
-    // either behind would make the row lie about what it did.
-    UiSettings s;
-    Guid g {};
-    g.bytes[0] = 0xAB;
-    s.setSaved(g, true);
-    s.setSavedByTitle("Opening Ceremony", true);
-    EXPECT_EQ(s.savedCount(), 1);
-    EXPECT_EQ(s.savedTitleCount(), 1);
-
-    s.clearSaved();
-
-    EXPECT_EQ(s.savedCount(), 0);
-    EXPECT_EQ(s.savedTitleCount(), 0);
-    EXPECT_TRUE(!s.isSaved(g));
-    EXPECT_TRUE(!s.isSavedByTitle("opening ceremony"));
 }
 
 TEST(ui, clear_saved_survives_a_round_trip) {

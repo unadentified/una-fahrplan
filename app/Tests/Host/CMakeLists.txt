@@ -18,7 +18,6 @@ set(LIBS_SOURCES ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Sources)
 # the SDK's own FakeFileSystem, as the schedule store's tests do.
 add_executable(uisettings_test uisettings_test.cpp
     ${LIBS_SOURCES}/UiSettings.cpp
-    ${LIBS_SOURCES}/SavedTitle.cpp
     ${LIBS_SOURCES}/Guid.cpp
     ${LIBS_SOURCES}/UiSettingsStore.cpp)
 target_include_directories(uisettings_test PRIVATE
@@ -31,7 +30,6 @@ add_executable(dayfilter_test dayfilter_test.cpp
     ${LIBS_SOURCES}/NowNext.cpp
     ${LIBS_SOURCES}/SnapshotBuilder.cpp
     ${LIBS_SOURCES}/UiSettings.cpp
-    ${LIBS_SOURCES}/SavedTitle.cpp
     ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(dayfilter_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
@@ -81,7 +79,6 @@ add_executable(snapshot_test snapshot_test.cpp
     ${LIBS_SOURCES}/NowNext.cpp
     ${LIBS_SOURCES}/SnapshotBuilder.cpp
     ${LIBS_SOURCES}/Guid.cpp
-    ${LIBS_SOURCES}/SavedTitle.cpp
     ${LIBS_SOURCES}/UiSettings.cpp)
 
 # The relative-time ladder. Pure arithmetic, and the one place a five-digit "in 28273 min"
@@ -102,20 +99,6 @@ target_include_directories(snapshotcopy_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/../../Software/Apps/LVGL-GUI/gui/include
     $ENV{UNA_SDK}/Libs/Header)
 
-# The title normalisation that makes a Halfnarp save matchable, and the offered migration
-# that carries those saves to real guids when a guid-bearing programme arrives. Both are
-# pure, so both are host tests.
-add_executable(savedtitle_test savedtitle_test.cpp ${LIBS_SOURCES}/SavedTitle.cpp)
-target_include_directories(savedtitle_test PRIVATE ${TEST_INCLUDE_DIRS})
-
-add_executable(savedmigration_test savedmigration_test.cpp
-    ${LIBS_SOURCES}/SavedMigration.cpp
-    ${LIBS_SOURCES}/SavedTitle.cpp
-    ${LIBS_SOURCES}/UiSettings.cpp
-    ${LIBS_SOURCES}/Schedule.cpp
-    ${LIBS_SOURCES}/Guid.cpp)
-target_include_directories(savedmigration_test PRIVATE ${TEST_INCLUDE_DIRS})
-
 # The service's wiring. pushDetail() is the one place the list's numbering (what the GUI
 # asks by) and the programme file's numbering (what a PERSON record is keyed by) meet, and
 # confusing them credits the wrong speakers with no visible symptom. Service.cpp is
@@ -128,8 +111,6 @@ if(DEFINED ENV{UNA_SDK})
         ${LIBS_SOURCES}/Schedule.cpp
         ${LIBS_SOURCES}/ScheduleStore.cpp
         ${LIBS_SOURCES}/SnapshotBuilder.cpp
-        ${LIBS_SOURCES}/SavedMigration.cpp
-        ${LIBS_SOURCES}/SavedTitle.cpp
         ${LIBS_SOURCES}/Guid.cpp
         ${LIBS_SOURCES}/NowNext.cpp
         ${LIBS_SOURCES}/RelativeTime.cpp
@@ -154,7 +135,6 @@ if(DEFINED ENV{UNA_SDK})
         ${LIBS_SOURCES}/NowNext.cpp
         ${LIBS_SOURCES}/SnapshotBuilder.cpp
         ${LIBS_SOURCES}/UiSettings.cpp
-        ${LIBS_SOURCES}/SavedTitle.cpp
         ${LIBS_SOURCES}/Guid.cpp
         ${LIBS_SOURCES}/Generated/ScheduleData.c)
     target_include_directories(detailtitles_test PRIVATE

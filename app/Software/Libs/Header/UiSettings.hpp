@@ -13,15 +13,13 @@
 // the parts that silently corrupt a setting. Reading and writing the file is
 // UiSettingsStore's business, and the wiring is Service's.
 //
-// WHY TWO KINDS OF SAVED KEY. A talk's position in the schedule is not its identity:
-// the feed is revised, and a talk that is dropped or moved shifts every later position,
-// so an index-keyed mark would silently come to point at a DIFFERENT talk. Where the
-// source gives an identity, the save is keyed on it (the Fahrplan feed's guid, a UUID v5
-// that is unique per logical talk). Where it does not - Halfnarp has none, and its id and
-// the feed's `code` are not unique - the save is keyed on the NORMALISED TITLE instead
-// (SavedTitle), because a title at least survives a revision even if it is fuzzy. The
-// two sets are kept separate on purpose: a guid is 16 exact bytes and a title is a fuzzy
-// string, and conflating them would let a title match stand in for an identity.
+// WHY SAVES ARE KEYED ON THE GUID. A talk's position in the schedule is not its
+// identity: the feed is revised, and a talk that is dropped or moved shifts every
+// later position, so an index-keyed mark would silently come to point at a DIFFERENT
+// talk. The Fahrplan feed's guid is a UUID v5 that is unique per logical talk, so the
+// save is keyed on it, and on nothing else. A talk with no identity cannot be saved:
+// there is no second, fuzzy keying. A guid whose talk is not in the current programme
+// is kept (the dropped-talk case), and the screens show it as gone and clearable.
 //
 // See app/SAVED-TALKS.md.
 
@@ -32,7 +30,6 @@
 
 #include "Guid.hpp"
 #include "Limits.hpp"
-#include "SavedTitle.hpp"
 
 namespace fahrplan {
 
@@ -79,56 +76,22 @@ public:
     /// is no bitmask now, and a running count is what the "my day" header reads.
     int savedCount() const { return mSavedCount; }
 
-    /// --- The talks saved from a source with no identity (Halfnarp), by TITLE ---
-    ///
-    /// Keyed on the talk's normalised title (SavedTitle): Halfnarp gives no guid, and its
-    /// `event_id` and the feed's `code` are not unique, so neither can be the key. Each
-    /// entry keeps the normalised key (to match) AND the raw title (to display, and to
-    /// re-derive the key if the fold ever changes). kMaxTalks is the cap.
-    static constexpr int kMaxSavedTitles = kMaxTalks;
-    static constexpr const char* kKeyTitle = "title";
+    /// Forget every saved talk. The user asks for this on the filter screen and
+    /// confirms it there; nothing here is undoable, which is why the screen asks twice.
+    void clearSaved() { mSavedCount = 0; }
 
-    /// One title-keyed save.
-    struct TitleSave {
-        char key[kTitleKeyMax + 1] {};     // normalised, the matching key
-        char title[kTitleMax + 1] {};      // raw, for display
-    };
-
-    /// Is a talk with this title (matched by its normalised key) in the set?
-    bool isSavedByTitle(const char* title) const;
-
-    /// Add (@p on) or remove (@p off) a title save. A title that normalises to nothing
-    /// is ignored: it would match every other title-less talk.
-    void setSavedByTitle(const char* title, bool on);
-
-    int savedTitleCount() const { return mSavedTitleCount; }
-    const TitleSave& titleSave(int i) const { return mSavedTitles[i]; }
-
-    /// Drops every title-keyed save. Called once a migration has carried them to guids.
-    void clearTitleSaves() { mSavedTitleCount = 0; }
-
-    /// Forget every saved talk, guid-keyed and title-keyed alike. The user asks for this
-    /// on the filter screen and confirms it there; nothing here is undoable, which is why
-    /// the screen asks twice.
-    void clearSaved() { mSavedCount = 0; mSavedTitleCount = 0; }
-
-    /// The saved test a TALK gets: by guid when the talk has one, by normalised title
-    /// otherwise. This is the single place the two keyings are decided, so the list, the
-    /// detail and a save cannot disagree about whether a row is marked.
-    bool isSavedTalk(const Guid& guid, const char* title) const;
-
-    /// Reads `key=value` lines, bare 32-hex guid lines, and `title=<raw>` lines. Unknown
-    /// keys and unknown values are IGNORED, not rejected: a file written by a newer
-    /// version of the app must not stop an older one from starting, and neither must a
-    /// half-written line. What is not understood simply leaves the default in place.
+    /// Reads `key=value` lines and bare 32-hex guid lines. Unknown keys and unknown
+    /// values are IGNORED, not rejected: a file written by a newer version of the app
+    /// must not stop an older one from starting, and neither must a half-written line.
+    /// What is not understood simply leaves the default in place.
     ///
     /// A parse REPLACES the saved set: the store parses over a live object, and a merge
     /// would bring back a talk the user had unsaved and restarted over.
     void parse(const char* text, std::size_t len);
 
-    /// Writes every setting as `key=value\n`, then every saved guid as one 32-hex line,
-    /// then every title save as `title=<raw>\n`. Returns the number of bytes written, so
-    /// a caller can tell a complete write from a truncated one; never writes past @p cap.
+    /// Writes every setting as `key=value\n`, then every saved guid as one 32-hex line.
+    /// Returns the number of bytes written, so a caller can tell a complete write from a
+    /// truncated one; never writes past @p cap.
     std::size_t write(char* out, std::size_t cap) const;
 
     /// The file's keys. Named here so a typo is a compile error rather than a setting
@@ -138,29 +101,16 @@ public:
     /// One guid line is 32 hex characters plus the newline.
     static constexpr std::size_t kGuidLineBytes = kGuidText + 1;
 
-    /// One title line is "title=" plus the raw title plus the newline.
-    static constexpr std::size_t kTitleLineBytes =
-        sizeof("title=") - 1 + static_cast<std::size_t>(kTitleMax) + 1;
-
-    /// The largest the file can be: the mascots line, every guid line at the cap, every
-    /// title line at the cap, and a little slack. Constant, so the store's read and write
-    /// buffers are constants too and nothing depends on how many talks a user saved.
-    ///
-    /// NOTE this grew when the title set was added (from ~13 KB to ~42 KB at the caps):
-    /// the store's buffer is a member, so a build that skips the change still links but a
-    /// short buffer would silently truncate the file.
+    /// The largest the file can be: the mascots line, every guid line at the cap, and a
+    /// little slack. Constant, so the store's read and write buffers are constants too
+    /// and nothing depends on how many talks a user saved.
     static constexpr std::size_t kMaxFileBytes =
-        static_cast<std::size_t>(kMaxTalks) * kGuidLineBytes
-        + static_cast<std::size_t>(kMaxSavedTitles) * kTitleLineBytes + 32;
+        static_cast<std::size_t>(kMaxTalks) * kGuidLineBytes + 32;
 
 private:
     /// Appends @p guid if it is not already present and there is room. Deduplicates, so a
     /// file that names the same talk twice (or a double write) cannot inflate the count.
     void addGuid(const Guid& guid);
-
-    /// Normalises @p title and appends it if not already present and there is room. A
-    /// title that normalises to nothing is ignored.
-    void addTitleSave(const char* title);
 
     /// The bare-guid path of the parser. Trims the line, rejects anything that is not a
     /// whole guid, and never accepts the null guid as a stored value.
@@ -169,8 +119,6 @@ private:
     bool mMascots = true;
     Guid mSaved[kMaxSaved];
     int  mSavedCount = 0;
-    TitleSave mSavedTitles[kMaxSavedTitles];
-    int mSavedTitleCount = 0;
 };
 
 }  // namespace fahrplan

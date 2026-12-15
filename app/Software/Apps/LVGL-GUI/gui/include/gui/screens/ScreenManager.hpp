@@ -26,7 +26,6 @@ enum class ScreenId : uint8_t {
     Speakers, ///< who is speaking: the credit, as a submenu of one talk
     Settings, ///< the app's own preferences
     Filter,   ///< the track picker: filter the programme to one track
-    Migration,///< offer to carry title-keyed saves over to the official feed's guids
     About,    ///< what the app is: version, data credit, artwork credit
 };
 
