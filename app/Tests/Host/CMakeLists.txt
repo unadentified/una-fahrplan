@@ -115,3 +115,28 @@ add_executable(savedmigration_test savedmigration_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(savedmigration_test PRIVATE ${TEST_INCLUDE_DIRS})
+
+# The Detail's title, walked over the COMMITTED programme: no title may reach the screen that
+# shows a talk in full already cut. It links Generated/ScheduleData.c because that file is what
+# ships - the point is to test the real data, not a fixture that happens to be short. Guarded
+# on the SDK like the store's test: the builder emits the app's message structs.
+if(DEFINED ENV{UNA_SDK})
+    add_executable(detailtitles_test detailtitles_test.cpp
+        ${LIBS_SOURCES}/Schedule.cpp
+        ${LIBS_SOURCES}/NowNext.cpp
+        ${LIBS_SOURCES}/SnapshotBuilder.cpp
+        ${LIBS_SOURCES}/UiSettings.cpp
+        ${LIBS_SOURCES}/SavedTitle.cpp
+        ${LIBS_SOURCES}/Guid.cpp
+        ${LIBS_SOURCES}/Generated/ScheduleData.c)
+    target_include_directories(detailtitles_test PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+        $ENV{UNA_SDK}/Libs/Header)
+endif()
+
+# The list row's cut carries the marker. Header-only: wrapRowTitle and copyTruncMarked live in
+# Messages.hpp so that the rule the GUI draws with is the rule the test proves.
+add_executable(listrowcut_test listrowcut_test.cpp)
+target_include_directories(listrowcut_test PRIVATE
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+    $ENV{UNA_SDK}/Libs/Header)
