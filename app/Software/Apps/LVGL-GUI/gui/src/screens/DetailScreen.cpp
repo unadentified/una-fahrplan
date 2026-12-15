@@ -371,7 +371,9 @@ void DetailScreen::showTrackAgain()
     if (mHintLabel != nullptr) {
         lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
     }
-    if (mTrackLabel != nullptr) {
+    // Not while the prose is up: the timer that calls this keeps running under the text, and
+    // clearing the flag here would print the track word through the abstract.
+    if (mTrackLabel != nullptr && !mSummaryShown) {
         lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
     }
 }
@@ -397,14 +399,22 @@ void DetailScreen::showSummary(bool on)
         mSummaryOffset = 0;
         lv_obj_set_y(mSummaryLabel, 0);
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
+        // Everything else in the band gives way, not just the title: the duration/room line
+        // sits at y=178 and the hint at the bottom, both inside the text's box, and a label
+        // that stays is drawn THROUGH the prose. Measured: "45 min - fork" printed across
+        // the third line of the first German abstract.
         lv_obj_add_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
     } else {
         lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
-        // The track word comes back ONLY if the hint is not standing in its place.
+        lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        // The hint is timed and may be up or gone; the track word only returns when the hint
+        // is not standing in its place.
         if (mHintLabel == nullptr || lv_obj_has_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN)) {
             lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
         }
