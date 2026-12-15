@@ -27,7 +27,8 @@ how far the talk has run, and how long until it starts.
 - `UP` — **filter** (tracks and days)
 - `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
   shown in front of the countdown, e.g. `D1 - in 14 days`.
-- `SELECT` — **the whole programme**, as a list
+- `SELECT` — **the whole programme**, as a list. The saved set is opened from the filter instead
+  (§5); this button does not carry the switch
 - `BACK` — leave the app
 
 ## 2. The list
@@ -87,7 +88,12 @@ D2`). It is a caption, not a row: it does not move when you scroll.
 ## 5. Your own selection
 
 Saving a talk is your own curation, separate from the programme: the switch at the top of the
-filter flips the list to the talks you marked, and the caption then says `SAVED …`.
+filter puts the list on the talks you marked, and the caption then says `SAVED …`.
+
+The switch lives on the filter, so the filter is where the saved set is opened: with `Saved only`
+ON, `SELECT` on `All tracks` — or on one track — takes you to the list of your talks, headed
+`SAVED All tracks …`. `BACK` out of the filter leaves the switch as it was, but `SELECT` on Home
+always opens the whole programme; it does not carry the switch.
 
 Saved composes with the day and the track: the filters answer *which part of the programme*,
 saved answers *which talks*, and together they answer *which of my talks*. The one trap is
