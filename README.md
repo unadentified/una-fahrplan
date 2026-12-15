@@ -27,9 +27,14 @@ wrist, without a phone.
 | ![Settings](docs/screens/settings.png) | ![About](docs/screens/about.png) |
 | **Settings** — mascots, and the way to About | **About** — the app and its data (page 1); a support QR for GFF e.V. (page 2) |
 
-Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Every
-screen prints what its buttons do beside the button they refer to. The user manual is
-[`docs/manual.md`](docs/manual.md).
+Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Each
+screen lights the arc beside a button that does something there, and most also print the act
+in words: `UP filter` / `DOWN day` on Home; `UP filter` / `SELECT toggle` / `DOWN open` on
+Settings; `SELECT pick` on Filter; `keep` / `not now` on Migration; `BACK to talk` on
+Speakers; `UP support` / `UP about` on About; `UP speakers` on Detail, for as long as that
+hint is up. Two do not print a legend: **List** leaves it to the arcs and to the row's own
+text (`SELECT clears D4+track` when the list is empty), and **Boot** has one act and prints
+nothing for it. The user manual is [`docs/manual.md`](docs/manual.md).
 
 ## Install
 
@@ -59,16 +64,29 @@ for t in app/Tests/Host/build/*_test; do echo "== $t"; ./"$t"; done
 240 × 240:
 
 ```bash
-cmake -S app/Software/Apps/LVGL-GUI/simulator -B build-sim
-cmake --build build-sim -j"$(nproc)"
-build-sim/bin/FahrplanLVGLSimulator --script render/script-40c3.txt --out render/out
+SIM=app/Software/Apps/LVGL-GUI/simulator
+cmake -S "$SIM" -B "$SIM/build"
+cmake --build "$SIM/build" -j"$(nproc)"
+"$SIM/build/bin/FahrplanLVGLSimulator" --script render/script-40c3.txt --out render/out
 ```
 
+The binary is not written where `-B` points, and cannot be: `simulator/CMakeLists.txt` sets
+`CMAKE_RUNTIME_OUTPUT_DIRECTORY` — and the per-configuration copies of it — to
+`${CMAKE_CURRENT_SOURCE_DIR}/build/bin`, so every generator and every configuration lands in
+the same directory inside the source tree. The mock kernel resolves its file-system root
+relative to the executable, and one fixed output path is what keeps that path identical on
+Linux, on WSL and under a Visual Studio build. An out-of-tree build directory moves the object
+files and nothing else, which is why the command above names `…/simulator/build/bin/` rather
+than `build-sim/bin/`.
+
 **The watch package** needs the arm-none-eabi toolchain — the container the SDK's own CI
-uses (`xanderhendriks/stm32cubeide`). [`render/release-check.sh`](render/release-check.sh)
-runs the whole gate (host suite, arm build, packaging), and
-[`.github/workflows/release.yml`](.github/workflows/release.yml) does the same on every tag
-and attaches the zip to the release.
+uses (`xanderhendriks/stm32cubeide`). [`render/release-check.sh`](render/release-check.sh) is
+the gate: host suite, the bake driver's suite, the bridge suite, then the arm build and the
+packaging, in that order, stopping at the first failure. When the toolchain is not on the host
+it borrows that container through docker; when it can borrow neither it names the steps it
+skipped rather than pretending they ran. [`release.yml`](.github/workflows/release.yml) calls
+the same script — the three suites on every pull request, the build and the package on every
+tag — so there is one description of the gate rather than two that drift.
 
 ## How it works
 
@@ -154,7 +172,8 @@ the date it was last verified against the live host.
 
 ## Tests
 
-Three layers. The first two are what CI runs on every pull request:
+Four layers. The first three are what CI runs on every pull request, and they are also what
+`render/release-check.sh` runs before it builds the watch package:
 
 ```bash
 # 1. the parsers, against real-feed fixtures
@@ -165,9 +184,15 @@ cmake -S app/Tests/Host -B app/Tests/Host/build
 cmake --build app/Tests/Host/build -j"$(nproc)"
 for t in app/Tests/Host/build/*_test; do ./"$t"; done
 
-# 3. every button at every depth, in the simulator (slow, needs the container)
+# 3. the bake driver: the one component that can overwrite the shipped programme
+python3 -m unittest discover -s scripts/tests -t scripts
+
+# 4. every button at every depth, in the simulator (slow, needs the container)
 python3 tools/walkthrough.py --depth 2 --out render/walk
 ```
+
+Or run `bash render/release-check.sh`, which does 1–3 and then the arm build and the
+packaging, and prints what each step did — including the steps it could not run and why.
 
 ## Licence
 

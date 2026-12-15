@@ -67,27 +67,35 @@ talk with a guid is saved by guid, one without by its normalised title. `isSaved
 only place that choice is made, so a list row, the detail badge and the saved list cannot
 disagree about what is saved. `SAVED-TALKS.md` is the full design.
 
-The filters (room, track, day) and the list mode (all / saved) live in the same file, so they
-survive a restart, and saved **composes** with the filters rather than ignoring them: saved
-answers which talks, the filters answer which part of the programme.
+The filters (room, track, day) and the list mode (all / saved) are **session state**: they do
+not survive a restart. `UiSettingsStore` persists exactly three things — the mascot switch,
+the guid-keyed saves and the title-keyed saves — and nothing else. Room, track and list mode
+are plain `Service` members (`Service.hpp`), the day filter is a module-level variable in
+`SnapshotBuilder`, and none of them is written anywhere, so a restart comes back with every
+filter cleared and the list walking the whole programme. Saved **composes** with the filters
+rather than ignoring them: saved answers which talks, the filters answer which part of the
+programme.
 
 ## The screens
 
 `screens/` holds nine: Home, List, Detail, Speakers, Filter, Settings, About, Migration,
-Boot — plus the `Screen` base and the `ScreenManager`. Each prints its own button hints, and
+Boot — plus the `Screen` base and the `ScreenManager`. Seven of them print button hints, and
 the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
-`L1`/`R1`.
+`L1`/`R1`. List and Boot do not: List names SELECT in the row text when the list is empty and
+otherwise leaves the act to the lit arcs, and Boot has a single act with no hint for it.
 
-## Tests, in three layers
+## Tests, in four layers
 
 | Layer | Command | What it proves |
 |---|---|---|
-| Portable core | `make` in `Tests/Host/build`, then each `*_test` | data, filters, saved sets, the message copy — 657 assertions |
+| Portable core | `bash render/release-check.sh --only host`, or the cmake commands in `../README.md` | data, filters, saved sets, the message copy — 657 assertions |
+| Bake driver | `python3 -m unittest discover -s scripts/tests -t scripts` | the bake, which is the one component that can overwrite the shipped programme |
 | Bridge | `python3 -m unittest discover -s bridge/tests -t bridge` | the parsers, against real-feed fixtures |
 | Simulator | `python3 tools/walkthrough.py --depth 2` | every button at every depth, and that each press changes the screen |
 
-`render/release-check.sh` runs the first two plus the arm build and the packaging. The
-walkthrough is separate because it is slower and needs the simulator image.
+`render/release-check.sh` is the gate, and it is the only description of it: it runs the first
+three, then the arm build and `scripts/package-app.sh`, and names any step it had to skip and
+why. The walkthrough is separate because it is slower and needs the simulator image.
 
 ## Adding a screen
 
