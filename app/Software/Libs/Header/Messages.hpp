@@ -443,7 +443,13 @@ struct Snapshot : public SDK::MessageBase {
     int16_t current;   // talk index, or -1
     int16_t next;      // talk index, or -1
     uint16_t talkCount;
-    uint16_t startsInMin;
+    // Minutes from `generatedEpoch` until `next` starts, rounded up. 32-bit on purpose:
+    // 16 bits held at most 65535 minutes (45 days 11 h 15 min), so a programme opened
+    // more than 45 days early wrapped and printed a plausible, wrong countdown instead
+    // of "in 60 days" (60 days = 86400 min). 32 bits hold 4294967295 min = ~2.98 million
+    // days - far past any difference the epoch arithmetic can produce. The pool has room:
+    // Snapshot is 176 bytes against the 216-byte ceiling (was 172 with the 16-bit field).
+    uint32_t startsInMin;
     int16_t remainingMin;
     uint8_t roomFilter;
     uint8_t trackFilter;

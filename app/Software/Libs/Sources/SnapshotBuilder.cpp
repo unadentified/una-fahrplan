@@ -150,7 +150,11 @@ void buildSnapshot(const Schedule& s,
     out.next         = static_cast<int16_t>(n.next);
     out.progressPct  = n.progressPct;
     out.remainingMin = static_cast<int16_t>(n.remainingMin);
-    out.startsInMin  = static_cast<uint16_t>(n.startsInMin);
+    // computeNowNext leaves this at 0 when there is no next talk; a negative value (the
+    // talk already started between the computation and now) becomes 0, which Home prints
+    // as "starting now". The field is 32-bit so 86400 min (60 days) is carried exactly
+    // rather than wrapping at 65535 min (45.5 days) - see Snapshot::startsInMin.
+    out.startsInMin  = (n.startsInMin > 0) ? static_cast<uint32_t>(n.startsInMin) : 0u;
     out.runningNow   = n.runningNow;
 
     if (n.current >= 0 && n.current < s.talkCount()) {
