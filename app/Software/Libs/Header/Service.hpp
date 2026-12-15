@@ -113,7 +113,7 @@ private:
         int16_t  next;
         int16_t  remainingMin;
         uint16_t talkCount;
-        uint16_t startsInMin;
+        uint32_t startsInMin;
         uint8_t  flags;
         uint8_t  progressPct;
         uint8_t  runningNow;

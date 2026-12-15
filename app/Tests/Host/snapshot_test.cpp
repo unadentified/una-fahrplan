@@ -11,6 +11,7 @@
 #include <string>
 
 #include "Messages.hpp"
+#include "RelativeTime.hpp"
 #include "SnapshotBuilder.hpp"
 #include "UiSettings.hpp"
 
@@ -80,6 +81,27 @@ TEST(snapshot, in_a_gap_there_is_nothing_now_but_something_next) {
     EXPECT_EQ(snap.startsInMin, 2);
     EXPECT_STR_EQ(snap.nextTitle, "After The Break");
     EXPECT_STR_EQ(snap.currentTitle, "");  // and no stale text where a talk used to be
+}
+
+TEST(snapshot, a_start_sixty_days_out_does_not_wrap_and_prints_the_right_relative_time) {
+    // 60 days = 86400 minutes, past the 65535 that a uint16 field wrapped at (45.5 days).
+    // Before the field was widened, 86400 & 0xFFFF became 20864 min and Home printed
+    // "in 14 days" for a talk two months away.
+    const int64_t now = 1000000;
+    const int64_t start = now + 60LL * 24 * 60 * 60;
+    const std::string doc = "FAHRPLAN 1\nROOM 0 Saal 1\nTALK " +
+                            std::to_string(start) + " 60 0 0 ABC Far Ahead\n";
+    Schedule s = load(doc.c_str());
+
+    Snapshot snap;
+    buildSnapshot(s, now, fahrplan::Message::kAllRooms, false, false, 1, snap,
+                  fahrplan::Message::kAllTracks);
+
+    EXPECT_EQ(snap.next, 0);
+    EXPECT_EQ(snap.startsInMin, 86400u);  // exactly 60 days, not 20864 (the old wrap)
+    char rel[kRelativeTimeMax];
+    formatAhead(rel, sizeof rel, snap.startsInMin);
+    EXPECT_STR_EQ(rel, "in 60 days");
 }
 
 TEST(snapshot, before_and_after_the_conference_are_distinguishable) {
