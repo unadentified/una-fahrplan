@@ -79,18 +79,10 @@ private:
     lv_obj_t* mTitleLabel = nullptr;  ///< the whole title, wrapped
     lv_obj_t* mRoomLabel  = nullptr;  ///< duration and room
     lv_obj_t* mTrackLabel = nullptr;  ///< the talk's track, in the app's track colour
-    /// Names the act the arcs cannot: L1 opens the speakers. Shown for a few seconds when the
-    /// talk opens, then hidden.
-    ///
-    /// This screen has no free band - the title reaches y=178, the room row sits there, the
-    /// track word at 194 and the circle closes by ~220 - so a permanent hint would cost the
-    /// track word or a title line. Saving is already signalled by the SAVED pill, so only the
-    /// invisible act is named, and only while the user is arriving rather than reading.
-    lv_obj_t*   mHintLabel = nullptr;
-    lv_timer_t* mHintTimer = nullptr;
-    static void hintTimerCb(lv_timer_t* t);
-    /// Puts the track word back where the hint was standing, and hides the hint.
-    void showTrackAgain();
+    // There is no hint line. It used to say "UP speakers DOWN summary" at y=194, which is
+    // 202 px of type where the circle is 125 px wide - the single worst overhang on the
+    // screen, invisible in the simulator because no bezel is drawn. What the arcs cannot say
+    // is now said by the pager in the time line ("13:25 · 3/9").
     /// The tail of a title too long for the hero face, set in the body face below it.
     ///
     /// The title band holds about 39 characters at jersey10_24. One hero line (~13) plus
@@ -119,8 +111,14 @@ private:
     lv_obj_t* mSummaryLabel = nullptr;
     bool mHasSummary        = false;   ///< the feed had text for this talk
     bool mSummaryShown      = false;   ///< the band is showing it
+    uint16_t mReadPage      = 0;       ///< page counter for the pager, 0-based
     lv_coord_t mSummaryOffset = 0;     ///< px scrolled into the text
     fahrplan::AbstractStore mAbstracts;
+    /// The text as it is drawn: the speakers first, then the abstract (or a sentence saying
+    /// the programme has none). One buffer, because LVGL keeps the pointer it is handed.
+    char mRead[4096] {};
+    /// Writes the pager into the time line, or restores the plain time on the title page.
+    void updatePager();
 
     /// Put the abstract in the band and hide the title (it shares the space), or the
     /// reverse. Decode happens in onDetail, not here.
@@ -144,7 +142,8 @@ private:
     /// it would render as whatever the stack held next.
     char mSavedBuf[24] {};
 
-    char mWhenBuf[20] {};
+    char mWhenBuf[40] {};   ///< time, and the pager while reading
+    char mWhenBase[24] {};  ///< the time alone: "Day 3, 13:25"
     char mRoomBuf[48] {};
 };
 
