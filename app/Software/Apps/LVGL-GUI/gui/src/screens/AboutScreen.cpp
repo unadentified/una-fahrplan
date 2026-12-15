@@ -210,7 +210,7 @@ void AboutScreen::showPage(int page)
     lv_label_set_text(mHint, kHintText[support ? 1 : 0]);
 
     // Two actions now, so two lit arcs: L1 turns the page (amber, this app's colour for
-    // "does something here"), R2 goes back to Settings (white). The other two stay dark,
+    // "does something here"), R2 goes back to the filter (white). The other two stay dark,
     // as everywhere: a lit arc promises a button that does something.
     mButtons->set(SDK::LVGL::Buttons::AMBER, SDK::LVGL::Buttons::NONE,
                   SDK::LVGL::Buttons::NONE, SDK::LVGL::Buttons::WHITE);
@@ -218,8 +218,8 @@ void AboutScreen::showPage(int page)
 
 void AboutScreen::onShow()
 {
-    // Back to the credits page every time: the user came here from Settings to read
-    // about the app, and a page turned on a previous visit would be a surprise.
+    // Back to the credits page every time: the user came here from the filter's last row to
+    // read about the app, and a page turned on a previous visit would be a surprise.
     showPage(0);
 }
 
@@ -227,13 +227,13 @@ void AboutScreen::onKey(uint8_t code)
 {
     switch (code) {
         case Btn::L1:
-            // The page turn. L1 is the only button that is free here and L2 is not: L2
-            // opened this screen from Settings, so it means "that row" on the way out.
+            // The page turn: the only free button here. DOWN opened this screen from the
+            // filter, so it belongs to the wheel; UP has nothing of its own to do.
             showPage(mPage == 0 ? 1 : 0);
             break;
 
         case Btn::R2:
-            ScreenManager::instance().goTo(ScreenId::Settings);
+            ScreenManager::instance().goTo(ScreenId::Filter);
             break;
 
         default:

@@ -142,7 +142,7 @@ uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the user cannot back out of by scrolling.
-    // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 clear + 1 Settings = trackCount + 5.
+    // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 clear + 1 About = trackCount + 5.
     // The same rows in both modes: the filters narrow the saved list too, so hiding them
     // in saved mode took away the categories the user expects to see.
     const int rows = 1 + 1 + mModel.trackCount() + 3;
@@ -299,8 +299,8 @@ void FilterScreen::rebuild()
         }
     }
 
-    // Settings is the last row in both modes, and it does not wait for the table.
-    // The clear row sits under the tracks and above Settings: it acts on the saved set the
+    // About is the last row in both modes, and it does not wait for the table.
+    // The clear row sits under the tracks and above About: it acts on the saved set the
     // switch at the top selects, and it is the only destructive act in the app, so it says
     // how much it would forget and asks twice.
     const uint16_t clearRow = static_cast<uint16_t>(kFirstTrackRow + mModel.trackCount());
@@ -326,7 +326,7 @@ void FilterScreen::rebuild()
 
     const uint16_t last = static_cast<uint16_t>(rows - 1);
     if (last < kMaxRows) {
-        std::snprintf(mTexts[last], sizeof mTexts[last], "Settings");
+        std::snprintf(mTexts[last], sizeof mTexts[last], "About");
         mItems[last].text = mTexts[last];
     }
 
@@ -460,7 +460,10 @@ void FilterScreen::onKey(uint8_t code)
                         rebuild();
                     }
                 } else if (row + 1 == rowCount()) {
-                    ScreenManager::instance().goTo(ScreenId::Settings);
+                    // About, directly. It used to go through a Settings screen whose only
+                    // rows were a mascots switch and this link; the switch is gone and the
+                    // screen with it, so one press is the whole trip.
+                    ScreenManager::instance().goTo(ScreenId::About);
                 } else {
                     mModel.setTrack(filterForRow(row));
                     ScreenManager::instance().goTo(ScreenId::List);
