@@ -141,23 +141,29 @@ action in the app — clearing the saved set — and why it asks twice.
 
 ## Data sources
 
-Two sources can supply the programme, and the build picks whichever is available:
+The **v2 JSON export is the primary source**, and the build walks a ranked list so the best
+programme available wins:
 
-| Source | What it gives | Status |
-|---|---|---|
-| `fahrplan.events.ccc.de` | the official pretalx export: guids, rooms | the export for 40C3 is **not yet published**; the server-rendered page is served, and is parsed instead |
-| `halfnarp.events.ccc.de` | the programme without rooms, and without identities | complete for 40C3: 204 talks |
+| Rank | Source | What it gives | Status |
+|---|---|---|---|
+| 1 | `fahrplan.events.ccc.de/…/schedules/fahrplan.v2.json` | the official v2 export: guids, speakers, rooms, tracks, the conference acronym | **primary** — complete for 40C3: 204 talks, 288 people, 5 rooms, 7 tracks, 4 days |
+| 2 | `…/fahrplan/schedule/export/schedule.json` | the older pretalx export | **404** for 40C3; kept for pre-2026 years |
+| 3 | `api.events.ccc.de/…/ical/events/` | the public calendar: real UIDs, no speakers | usable; speakers joined from the page |
+| 4 | `…/congress/2026/fahrplan/` | the server-rendered page — **the last resort it now is** | complete programme, but no identity: a guid is derived from the permalink |
+| 5 | `halfnarp.events.ccc.de` | the programme without rooms, and without identities | complete for 40C3: 204 talks |
 
-A 404 from the congress is treated as a normal state: the build leaves the committed
-programme alone and exits successfully, so a release before the programme is published is not
-a red build. [`DATA-SOURCE.md`](DATA-SOURCE.md) documents every endpoint, its exact shape, and
-the date it was last verified against the live host.
+`--source auto` (the default) tries them in that order and prints every downgrade, so a fallback
+is never silent. A 404 is treated as a normal state — the build leaves the committed programme
+alone and exits successfully, so a release before the programme is published is not a red build —
+while a source that answers **200 and does not parse** fails the build instead of baking a
+programme with talks or speakers missing. [`DATA-SOURCE.md`](DATA-SOURCE.md) documents every
+endpoint, its exact shape, and the date it was last verified against the live host.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `bridge/fahrplan_bridge/` | the parsers: pretalx JSON, the server-rendered page, Halfnarp, ICS |
+| `bridge/fahrplan_bridge/` | the parsers: the v2 JSON (primary), pretalx JSON, the server-rendered page, Halfnarp, ICS |
 | `scripts/` | the bake and the embed, plus the title and dependency checks |
 | `app/Software/Libs/` | the portable core: service, snapshot builder, schedule, saved talks |
 | `app/Software/Apps/LVGL-GUI/` | the eight screens, the model, the palette |

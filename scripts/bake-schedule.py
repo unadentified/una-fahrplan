@@ -6,32 +6,42 @@ place to look:
 
     fetch feed  ->  bridge (parse + emit wire)  ->  embed-schedule.py  ->  .c
 
-Two sources can supply the programme, chosen with --source:
+The adapters, best first:
 
-    fahrplan   the official pretalx feed
-               (https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/.../schedule.json)
-               - carries a guid per talk, which the app keys saves on
-    halfnarp   the pre-scheduling helper (https://halfnarp.events.ccc.de/), live for 40C3
-               while the official feed is 404 - carries NO identity, so the app keys its
-               saves on the normalised title
-    auto       (the default) prefer the official feed, fall back to Halfnarp when it is
-               not published yet
+    events-json  the official v2 export (THE feed since 40C3):
+                 https://fahrplan.events.ccc.de/congress/<YEAR>/schedules/fahrplan.v2.json
+                 guids, speakers joined by persons[].guid, rooms, tracks, and the
+                 conference's own acronym - one document, no cross-source join
+    fahrplan     the pre-2026 pretalx export (`.../fahrplan/schedule/export/schedule.json`),
+                 kept for older years; 404 for 40C3
+    ics          the hub's public calendar: real UIDs, no speakers (joined from the page)
+    fahrplan-html the server-rendered page: LAST resort - no identity, so a guid is
+                 derived from the permalink
+    halfnarp     the pre-scheduling helper (https://halfnarp.events.ccc.de/), which
+                 carries NO identity at all, so the app keys its saves on the title
 
-Both sources are read into the same wire format, and the app decides how to key a save
-from whether the talks carry identities at all. A programme the feed supplies is
-guid-keyed; a Halfnarp programme is title-keyed; and when a guid-keyed programme arrives
-after title-keyed saves exist, the app OFFERS to carry them over (see SavedMigration).
-Nothing migrates silently.
+`--source auto` (the default) tries them in that order, so the best programme available
+wins and a downgrade is printed rather than silently taken. The v2 JSON first; the page
+only when nothing else is published.
+
+The app decides how to key a save from whether the talks carry identities at all. A
+programme the feed supplies is guid-keyed; a Halfnarp programme is title-keyed; and when
+a guid-keyed programme arrives after title-keyed saves exist, the app OFFERS to carry
+them over (see SavedMigration). Nothing migrates silently.
 
 Not published is a NORMAL outcome, not a failure. The 40C3 feed returned 404 for weeks
 before the event, and DATA-SOURCE.md records that the client must treat it that way. So
-when nothing is published this leaves the committed programme alone and exits 0.
+when nothing is published this leaves the committed programme alone and exits 0. A 200
+that does not PARSE is the opposite: that is a defect in the feed or in the adapter, and
+baking it would ship a programme with talks (and speakers) silently missing.
 
 Usage
-    scripts/bake-schedule.py                         # auto: feed, else Halfnarp
+    scripts/bake-schedule.py                         # auto: v2 JSON, then the rest
+    scripts/bake-schedule.py --source events-json --year 2026
+    scripts/bake-schedule.py --source events-json --events local.json   # no network
     scripts/bake-schedule.py --source fahrplan --year 2026
     scripts/bake-schedule.py --source halfnarp
-    scripts/bake-schedule.py --feed local.json       # fahrplan JSON, no network
+    scripts/bake-schedule.py --feed local.json       # pretalx JSON, no network
     scripts/bake-schedule.py --source halfnarp --page page.html --data talks.json
     scripts/bake-schedule.py --check                 # fetch and report, write nothing
 
@@ -78,6 +88,45 @@ def fetch(url: str, timeout: float = 30.0):
         return None, f"HTTP {e.code}"
     except Exception as e:  # noqa: BLE001 - report the condition, do not crash the build
         return None, f"{type(e).__name__}: {e}"
+
+
+def _from_events_json(args):
+    """(Schedule, label, no_speakers_by_design) or (None, reason, False).
+
+    The PRIMARY source: c3voc's v2 export. It is one self-contained document - guid, room,
+    track, speakers and the conference acronym all come from it, so nothing has to be
+    joined across two sources.
+
+    `reason` starting with a 404 means the programme is not published yet, which is a
+    normal pre-event state. A body that ARRIVES and cannot be parsed is not that: it is a
+    rewrite of the export or a defect in the adapter, and falling through to the next
+    source would quietly replace a guid-keyed programme with a title-keyed one. So it
+    raises BakeFailure, exactly like an unreadable Fahrplan page does in _from_ics.
+    """
+    from fahrplan_bridge import events_json   # local: sys.path is set up in main()
+
+    if args.events:
+        label = args.events
+        print(f"bake-schedule: v2 JSON programme from {label}")
+        raw = Path(label).read_bytes()
+    else:
+        label = events_json.events_url(args.year)
+        print(f"bake-schedule: fetching {label}")
+        try:
+            raw = events_json.fetch(label)
+        except events_json.EventsJsonNotFound as exc:
+            return None, str(exc), False      # not published: normal, keep what we have
+        except events_json.EventsJsonError as exc:
+            return None, str(exc), False      # transport fault: a skip, not a defect
+
+    try:
+        return events_json.parse(raw), label, False
+    except events_json.EventsJsonError as exc:
+        raise BakeFailure(
+            f"the v2 JSON feed is there but could not be read ({exc}); baking the next "
+            "source down would replace a guid-keyed programme with one that has no "
+            "identities at all"
+        ) from exc
 
 
 def _from_fahrplan(args, S):
@@ -217,14 +266,20 @@ def _bake(programme, label, args, wire, *, speakers_by_design: bool = False) -> 
     """Emit the programme and hand it to embed-schedule.py. Returns an exit code."""
     text = wire.emit(programme)
     talks = len(programme.talks)
-    persons = sum(1 for line in text.splitlines() if line.startswith("PERSON "))
-    print(f"  {talks} talks, {persons} speakers, {len(text)} bytes of wire text")
+    person_records = sum(1 for line in text.splitlines() if line.startswith("PERSON "))
+    # DISTINCT PEOPLE, not PERSON records: the wire carries one PERSON line per talk, so
+    # the record count is a ceiling of `talks` and says nothing about how many speakers the
+    # programme actually credits. The feed's own `persons` list is the honest number, and
+    # that is what this reports - it is the figure a reader compares with the feed.
+    speakers = len({name for talk in programme.talks for name in talk.persons})
+    print(f"  {talks} talks, {speakers} speakers, {person_records} PERSON records, "
+          f"{len(text)} bytes of wire text")
 
     # A PROGRAMME WITH TALKS AND NO SPEAKERS IS A BUG, NOT A PROGRAMME. It is what a broken
     # page parse produces, and the count that would prove it stays in the generated file's
     # header where nobody reads it - so the bake refuses to write one. The exception is a
     # source that carries no speakers BY DESIGN, and it has to say so: see _from_ics.
-    if talks > 0 and persons == 0:
+    if talks > 0 and speakers == 0:
         if not speakers_by_design:
             print(f"  refusing to bake: {talks} talks but 0 speakers - the source was "
                   f"readable and its speakers were not, which is a parse failure and not "
@@ -232,7 +287,7 @@ def _bake(programme, label, args, wire, *, speakers_by_design: bool = False) -> 
             return 1
         print("  no speakers by design for this source - baking anyway, as stated above")
     elif talks > 0 and speakers_by_design:
-        print(f"  note: {persons} speakers were joined even though the source was "
+        print(f"  note: {speakers} speakers were joined even though the source was "
               f"expected to carry none")
 
     if args.check:
@@ -254,13 +309,16 @@ def _bake(programme, label, args, wire, *, speakers_by_design: bool = False) -> 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", choices=("auto", "fahrplan", "ics", "fahrplan-html", "halfnarp"),
+    ap.add_argument("--source",
+                    choices=("auto", "events-json", "fahrplan", "ics", "fahrplan-html",
+                             "halfnarp"),
                     default="auto",
-                    help="which programme to bake (default: auto = JSON feed, else the "
-                         "Fahrplan page, else Halfnarp)")
+                    help="which programme to bake (default: auto = the v2 JSON, then the "
+                         "legacy export, the ical export, the Fahrplan page, Halfnarp)")
     ap.add_argument("--year", type=int, default=None,
                     help=f"congress year (default: ${'CONGRESS_YEAR'} or {DEFAULT_YEAR})")
-    ap.add_argument("--feed", help="read the Fahrplan feed from a file instead of the network")
+    ap.add_argument("--events", help="read the v2 JSON programme from a file instead of the network")
+    ap.add_argument("--feed", help="read the pretalx Fahrplan feed from a file instead of the network")
     ap.add_argument("--data", help="read the Halfnarp payload from a file instead of the network")
     ap.add_argument("--page", help="read the Halfnarp page (track legend) from a file")
     ap.add_argument("--html", help="read the Fahrplan page from a file instead of the network")
@@ -278,60 +336,51 @@ def main(argv=None) -> int:
     import os
     args.year = args.year or int(os.environ.get("CONGRESS_YEAR") or DEFAULT_YEAR)
 
-    fahrplan_why = None
+    # Best first. The v2 export is the official programme and carries everything; each step
+    # down loses something (identity, then rooms, then speakers), so the order is a quality
+    # order and the page is the last resort it now is.
+    # (--source name, what the log calls it, how to read it)
+    attempts = [
+        ("events-json", "v2 JSON feed", lambda: _from_events_json(args)),
+        ("fahrplan", "pretalx JSON feed", lambda: _from_fahrplan(args, S)),
+        ("ics", "ical export", lambda: _from_ics(args)),
+        ("fahrplan-html", "Fahrplan page", lambda: _from_fahrplan_html(args)),
+        ("halfnarp", "Halfnarp programme", lambda: _from_halfnarp(args, halfnarp)),
+    ]
+    if args.source != "auto":
+        attempts = [a for a in attempts if a[0] == args.source]
+
+    published = False
+    reason = "no source was tried"
+    name = attempts[0][1]
     try:
-        # Order: the pretalx JSON export, then the calendar that carries real UIDs, then
-        # the server-rendered page, then Halfnarp. Each step says why it was skipped, so a
-        # silent downgrade is visible; a BakeFailure is NOT a skip and ends the run.
-        if args.source in ("auto", "fahrplan"):
-            programme, label, by_design = _from_fahrplan(args, S)
+        for _source, name, take in attempts:
+            programme, label, by_design = take()
             if programme is not None:
                 return _bake(programme, label, args, wire, speakers_by_design=by_design)
-            fahrplan_why = label
-            if args.source == "fahrplan":
-                if fahrplan_why == "HTTP 404":
+            reason = label
+            if args.source != "auto":
+                if "404" in label:
                     # The congress has not published yet. Normal; keep what is committed.
-                    print("  not published yet (HTTP 404) - keeping the committed programme")
+                    print(f"  not published yet ({label}) - keeping the committed programme")
                     return 0
-                print(f"  could not fetch: {fahrplan_why}", file=sys.stderr)
+                print(f"  could not read the {name}: {label}", file=sys.stderr)
                 return 1
-            print(f"  JSON feed not available ({fahrplan_why}) - trying the ical export")
-
-        if args.source in ("auto", "ics"):
-            programme, label, by_design = _from_ics(args)
-            if programme is not None:
-                return _bake(programme, label, args, wire, speakers_by_design=by_design)
-            ics_why = label
-            if args.source == "ics":
-                print(f"  could not read the ical export: {ics_why}", file=sys.stderr)
-                return 1
-            print(f"  ical export not readable ({ics_why}) - trying the Fahrplan page")
-
-        if args.source in ("auto", "fahrplan-html"):
-            programme, label, by_design = _from_fahrplan_html(args)
-            if programme is not None:
-                return _bake(programme, label, args, wire, speakers_by_design=by_design)
-            page_why = label
-            if args.source == "fahrplan-html":
-                print(f"  could not read the Fahrplan page: {page_why}", file=sys.stderr)
-                return 1
-            print(f"  Fahrplan page not readable ({page_why}) - trying Halfnarp")
-
-        programme, label, by_design = _from_halfnarp(args, halfnarp)
-        if programme is not None:
-            return _bake(programme, label, args, wire, speakers_by_design=by_design)
+            print(f"  {name} not available ({label}) - trying the next source")
+            if "404" in label:
+                published = True
     except BakeFailure as exc:
         # A source READ and its programme would be wrong. Loud, non-zero, and no fallback:
         # the next source down is a different programme (title-keyed, no identities).
         print(f"bake-schedule: FAILED: {exc}", file=sys.stderr)
         return 1
 
-    if args.source == "auto" and fahrplan_why == "HTTP 404":
+    if args.source == "auto" and published:
         # Nothing is published anywhere. Keep the committed programme rather than fail.
-        print(f"  nothing published (fahrplan 404, halfnarp: {label}) - "
-              f"keeping the committed programme")
+        print(f"  nothing published - keeping the committed programme "
+              f"(last source said: {reason})")
         return 0
-    print(f"  could not read the Halfnarp programme: {label}", file=sys.stderr)
+    print(f"  could not read the {name}: {reason}", file=sys.stderr)
     return 1
 
 
