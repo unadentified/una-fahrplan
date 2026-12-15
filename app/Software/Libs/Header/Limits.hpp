@@ -24,10 +24,19 @@ constexpr int kTrackNameMax = 32;
 // The watch label budget. Titles routinely run past this; the parser truncates on a
 // UTF-8 boundary rather than mid-codepoint, and the renderer still budgets by
 // measured pixel width (see the UNA skill's round-layout notes).
-// 92, matching kDetailTitleChars. A 40C3 title ran to 75 characters and the Detail screen
-// showed it cut at 64 with dots; the cut happened in the PARSER (foldToAscii below), not in
-// the layout. Cost, stated rather than hidden: 400 talks x 20 bytes = 8 KB of static RAM.
-constexpr int kTitleMax = 92;
+// 144, matching kDetailTitleChars. Two things forced it up from 92. The committed
+// programme has 24 titles longer than 92 (the longest is 132: "Have you tried turning it
+// off and on again? The rising threat of destructive embedded wiper malware against
+// critical infrastructure."), and the Detail screen CLAIMS to show one talk in full - so a
+// title cut at 92 in the PARSER is the same lie the screen was fixed for. 144 is the
+// longest title plus 12 characters of margin, so a slightly longer talk in a late revision
+// still arrives whole; past that the fold here cuts and copyTruncMarked marks it.
+//
+// Cost, stated rather than hidden: +52 bytes per talk on the table below, 400 x 52 = 20.8 KB
+// of static RAM (the service's region is 500 KB, so ~4% of it). The alternative was reading
+// the title from the flash per Detail request, which the store already does for speakers -
+// that is the card that can take it back if the 20.8 KB ever matters.
+constexpr int kTitleMax = 144;
 
 // The display time the bridge sends for a talk: "HH:MM" in the conference's local
 // wall clock. Text rather than an epoch, because turning an epoch back into a local

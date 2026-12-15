@@ -9,9 +9,6 @@ namespace fahrplan {
 
 namespace {
 
-// Copies at most `cap - 1` bytes and always terminates. Titles arrive from a feed we do
-// not control, so every copy into a fixed field has to be bounded - a long title is
-// expected, not exceptional.
 /// Truncate to a field, MARKED when it had to cut: the tail becomes "...".
 ///
 /// A silent cut is the display lying about what it holds. The detail screen printed
@@ -21,19 +18,8 @@ namespace {
 /// and here. Home already marked it (its label uses the dot mode); the messages carried a
 /// bare cut to everything else.
 ///
-/// `cap` is the buffer size including the terminator, matching copyTrunc.
-void copyTruncMarked(char* dst, std::size_t cap, const char* src)
-{
-    if (cap == 0) {
-        return;
-    }
-    std::snprintf(dst, cap, "%s", src);   // bounded, and always terminated
-    if (src != nullptr && cap > 4 && std::strlen(src) > cap - 1) {
-        dst[cap - 4] = '.';
-        dst[cap - 3] = '.';
-        dst[cap - 2] = '.';
-    }
-}
+/// The rule now lives in Messages.hpp (fahrplan::copyTruncMarked) because the GUI's list
+/// row cuts a title too, and both must cut it the same way.
 
 void copyTrunc(char* dst, std::size_t cap, const char* src) {
     if (cap == 0) return;
@@ -376,7 +362,10 @@ bool buildDetailAt(const Schedule& s,
     const Talk& t = s.talk(talkIdx);
     copyTruncMarked(out.title, kDetailTitleChars, t.title);
     if (t.roomIdx >= 0) {
-        copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
+        // Marked, not silently cut: a room name the field cannot hold now says so. The feed's
+        // names are short ("0 access" .. "4 modify"), so this fires only for a programme with
+        // longer stage names - which is exactly when the user needs to know.
+        copyTruncMarked(out.room, kRoomChars, s.roomName(t.roomIdx));
         out.roomIdx = static_cast<uint8_t>(t.roomIdx);
     }
     // The track, which the feed carried and this screen never showed. A talk with

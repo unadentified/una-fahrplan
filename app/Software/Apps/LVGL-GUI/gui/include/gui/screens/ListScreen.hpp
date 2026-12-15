@@ -68,16 +68,25 @@ private:
     static constexpr uint16_t kMaxItems = fahrplan::Message::kListPageItems;
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxItems] {};
+    /// The title as the CURSOR row draws it: three lines, the heavy face.
     char mTexts[kMaxItems][fahrplan::Message::kItemTitleChars + 8] {};
-    // The time hints, owned HERE and not by a local in the fill loop: the wheel keeps
-    // the tip POINTER in its item table and reads it again on the next refresh, which
-    // happens after the loop has returned. A stack buffer there was a dangling pointer,
-    // and the hint rendered as whatever the freed bytes happened to hold - the same
-    // garbage every run, which is exactly what made it look like it worked.
-    /// Room for a relative time AND the saved mark ("in 2 days - saved"), which is why it
-    /// is not the 16 the plain times needed: the tip is a buffer the wheel re-reads, so an
-    /// overrun here is not a clipped string but whatever the neighbouring field holds.
+    /// The same title as the rows AROUND the cursor draw it: two lines of the smaller
+    /// italic face, which leaves the 66 px slot room for the time underneath. Two views of
+    /// one title, because a row that drops its time to fit a third line is a row the user
+    /// has to open to find out when it starts.
+    char mAltTexts[kMaxItems][fahrplan::Message::kItemTitleChars + 8] {};
+    // The time, owned HERE and not by a local in the fill loop: the wheel keeps the tip
+    // POINTER in its item table and reads it again on the next refresh, which happens
+    // after the loop has returned. A stack buffer there was a dangling pointer, and the
+    // hint rendered as whatever the freed bytes happened to hold - the same garbage every
+    // run, which is exactly what made it look like it worked.
+    /// THE CLOCK, and nothing else. The saved mark used to be appended here, and the
+    /// header prints this buffer - so saving the row under the cursor turned
+    /// "All tracks 11:00" into "All tracks 11:..." at the moment of the save.
     char mWhens[kMaxItems][24] {};
+    /// What a ROW draws under its title: the time, plus " - saved" where that applies.
+    /// Separated from mWhens so the mark can be dropped without taking the clock with it.
+    char mTips[kMaxItems][32] {};
     std::unique_ptr<SDK::LVGL::WheelMenu> mMenu;
     // The wheel is built into a host created in build(), BEFORE the button arcs and
     // the status line. LVGL draws a parent's children in creation order, so a wheel
@@ -103,6 +112,11 @@ private:
     /// only the two button arcs. So the one place a filter can be stated without covering
     /// a row is above the lens, which the brief for this screen had wrongly ruled out.
     lv_obj_t* mTrackLabel = nullptr;
+    /// The cursor's start time, in its OWN column at the right of the header band. The
+    /// time never ellipsises: when the band is too narrow the FILTER gives up characters,
+    /// because a truncated track name still names the track and a truncated clock does not
+    /// tell the time.
+    lv_obj_t* mTimeLabel = nullptr;
     /// Measures with the font itself rather than counting characters: on this display a
     /// count is simply wrong (see TextFit.hpp), and the track names are long.
     gui::TextFit mFit;

@@ -122,6 +122,29 @@ def _speakers(talk: Talk) -> str:
     return joined[:kSpeakersMax].rstrip()
 
 
+#: The longest title the watch keeps. Mirrors `kTitleMax` in
+#: app/Software/Libs/Header/Limits.hpp, where the number is decided and argued; a test below
+#: reads that header and fails if the two drift apart.
+#:
+#: It used to be 92, and the bridge had no ceiling of its own: 24 of the committed
+#: programme's 204 titles are longer than that, arrived at the watch's parser whole, and were
+#: cut THERE, silently, at the exact place the Detail screen claims to show a talk in full.
+#: So the bridge bounds the title itself, at the watch's own ceiling, and marks the cut.
+kTITLE_MAX = 144
+
+
+def _title(text: str) -> str:
+    """A talk's title: folded for the watch's font, and bounded to what the watch can keep.
+
+    The cut is MARKED with the same trailing dots the watch writes, so a title too long for
+    the message says so in the data rather than looking complete.
+    """
+    folded = _one_line(text)
+    if len(folded) <= kTITLE_MAX:
+        return folded
+    return folded[: kTITLE_MAX - 3] + "..."
+
+
 def _one_line(text: str) -> str:
     """Collapse whitespace, then fold: the record format is line-oriented and the title
     is the remainder of its line, so an embedded newline would forge a record.
@@ -172,7 +195,7 @@ def emit(schedule: Schedule) -> str:
         r = room_idx.get(talk.room, -1)
         t = track_idx.get(talk.track, -1)
         code = _one_line(talk.code)
-        title = _one_line(talk.title)
+        title = _title(talk.title)
         lines.append(f"TALK {start} {mins} {r} {t} {code} {title}")
 
     # The display times, in their own record type so a watch that predates them
