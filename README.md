@@ -21,7 +21,7 @@ wrist, without a phone.
 | | |
 |---|---|
 | ![Home](docs/screens/home.png) | ![List](docs/screens/list.png) |
-| **Home** — now, next, and how long | **List** — two at a time, cursor time in the header |
+| **Home** — now, next, and how long | **List** — one talk at a time, its start time under it, the time of day in the header |
 | ![Talk](docs/screens/talk.png) | ![Filter](docs/screens/filter.png) |
 | **Talk** — the whole title; `DOWN` opens the talk's own text, plaintext, baked compressed, five lines a page with a page counter ([text view](docs/screens/summary.png)) | **Filter** — saved switch, day, track |
 | ![About](docs/screens/about.png) | ![Talk text](docs/screens/summary.png) |
