@@ -12,7 +12,7 @@ FahrplanSvc  (Libs/Sources)          the data: schedule, filters, saved set, sto
       ▲                    │
       │  SDK::send_msg<T>  │  fixed-size messages, ids in Libs/Header/Messages.hpp
       ▼                    ▲
-FahrplanGui  (Apps/LVGL-GUI)         the pixels: nine screens, one wheel, four buttons
+FahrplanGui  (Apps/LVGL-GUI)         the pixels: eight screens, one wheel, four buttons
 ```
 
 The split is the SDK's, not ours: an app ships a service process and one or more GUI
@@ -25,9 +25,10 @@ written field by field. Add a field to `Snapshot`, forget the copy, and the GUI 
 a default. `snapshotcopy_test.cpp` memcmps a filled struct through the copy to catch exactly
 that, and it is the reason the test sets every field to a distinct value rather than a zero.
 
-Message ids: requests to the service are `0x01`–`0x0E`, pushes back are `0x10`–`0x16`, and
+Message ids: requests to the service are `0x01`–`0x0E`, pushes back are `0x10`–`0x15`, and
 they must be unique. Two messages that share an id make one press do two things, depending on
-which handler reads it first — so `CLEAR_SAVED` and `SET_MIGRATION` hold different ids.
+which handler reads it first — so `SET_LIST_MODE` and `USER_ACTIVE` hold different ids, for
+example. There are two id gaps where the retired migration pair used to be; ids are not reused.
 
 ## The layers
 
@@ -39,8 +40,7 @@ which is what makes 657 assertions of it testable in about a second.
 | `Service.cpp` | the loop: message in, work, message out; the filters and the list mode |
 | `SnapshotBuilder.cpp` | the one place that turns data into messages: `Snapshot`, `ListPage`, `Detail` |
 | `Schedule.cpp` / `ScheduleStore.cpp` | the programme, and reading it back off the baked blob |
-| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: both saved sets, mascots, list mode, filters |
-| `SavedTitle.cpp` / `SavedMigration.cpp` | the title key, and the *offered* migration to guids |
+| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: saved guids, mascots, list mode, filters |
 | `Guid.cpp` | the identity: 16 bytes, parsed and formatted |
 | `TitleSplit.cpp` | headline + lower line, by rules, not a model |
 | `NowNext.cpp` / `RelativeTime.cpp` | "on now", and "in 14 days" |
@@ -62,10 +62,9 @@ endpoints are `../DATA-SOURCE.md`; why the trade is worth making is `../README.m
 
 ## The user's state
 
-`UiSettings` keeps **two** saved sets, because not every source has an identity to give: a
-talk with a guid is saved by guid, one without by its normalised title. `isSavedTalk` is the
-only place that choice is made, so a list row, the detail badge and the saved list cannot
-disagree about what is saved. `SAVED-TALKS.md` is the full design.
+`UiSettings` keeps **one** saved set, keyed on the talk's guid. A guid not in the current
+programme is kept, not discarded: the saved list reports `N saved, gone` and the filter's
+Clear saved row clears it. `SAVED-TALKS.md` is the full design.
 
 The filters (room, track, day) and the list mode (all / saved) live in the same file, so they
 survive a restart, and saved **composes** with the filters rather than ignoring them: saved
@@ -73,8 +72,8 @@ answers which talks, the filters answer which part of the programme.
 
 ## The screens
 
-`screens/` holds nine: Home, List, Detail, Speakers, Filter, Settings, About, Migration,
-Boot — plus the `Screen` base and the `ScreenManager`. Each prints its own button hints, and
+`screens/` holds eight: Home, List, Detail, Speakers, Filter, Settings, About, Boot — plus
+the `Screen` base and the `ScreenManager`. Each prints its own button hints, and
 the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
 `L1`/`R1`.
 

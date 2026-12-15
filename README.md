@@ -102,7 +102,7 @@ without a release — not before.
 
 The UNA SDK splits an app into a service process (the data) and one or more GUI processes (the
 pixels), exchanging fixed-size messages. The service owns the schedule, the filters and the
-saved set; the GUI owns nine screens. [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) is the map:
+saved set; the GUI owns eight screens. [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) is the map:
 the layers, the message ids, and the recipe for adding a screen.
 
 The user's own state — saved talks, preferences — lives in `UiSettingsStore`, separately from
@@ -110,14 +110,12 @@ the programme, so a programme update cannot lose it.
 
 ### How a save is keyed
 
-A save is keyed on identity, not on a programme position. The official feed carries a `guid`
-per talk, and that is the identity. Halfnarp has none to give — its `event_id` is not unique —
-so a Halfnarp save is keyed on the talk's **normalised title**, with no identity invented for
-it. When a guid-bearing programme later arrives, the two are reconciled by an **offered**
-migration: the user is asked, in one press, before any title-keyed save is rewritten as a
-guid, and a save that matches nothing is shown, never dropped. A title match is fuzzy, and
-that a Halfnarp title and a feed guid name the same talk is **unproven** — no 40C3 feed exists
-yet to check it against.
+A save is keyed on identity, not on a programme position. The Fahrplan feed carries a `guid`
+per talk, and that is the only key: a talk without an identity cannot be saved, and there is
+no second, fuzzy keying. The guid survives a programme revision, and a revision that drops a
+talk leaves its guid in the saved set rather than discarding it. The saved list shows that
+state as `N saved, gone`, and the filter's `Clear saved` row is where the user can clear it.
+There is no migration offer: the saved set has always been guid-keyed.
 
 [`app/SAVED-TALKS.md`](app/SAVED-TALKS.md) is the full design, including the one destructive
 action in the app — clearing the saved set — and why it asks twice.
@@ -143,7 +141,7 @@ the date it was last verified against the live host.
 | `bridge/fahrplan_bridge/` | the parsers: pretalx JSON, the server-rendered page, Halfnarp, ICS |
 | `scripts/` | the bake and the embed, plus the title and dependency checks |
 | `app/Software/Libs/` | the portable core: service, snapshot builder, schedule, saved talks |
-| `app/Software/Apps/LVGL-GUI/` | the nine screens, the model, the palette |
+| `app/Software/Apps/LVGL-GUI/` | the eight screens, the model, the palette |
 | `app/Tests/Host/` | the host suite over the portable core |
 | `tools/walkthrough.py` | the exhaustive simulator walk: every button, every depth |
 | `render/` | the release gate and the canonical render script |

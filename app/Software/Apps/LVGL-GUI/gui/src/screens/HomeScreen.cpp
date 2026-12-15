@@ -198,25 +198,11 @@ void HomeScreen::onShow()
     // is why the button moved nothing at all.
     mModel.requestTracks();
 
-    // The migration offer is made once, at start, and may have arrived before Home was
-    // the active screen - so check for it here as well as in onMigrationOffer. Answering
-    // clears it (Model::accept/declineMigration), so this cannot bounce back.
-    if (mModel.migrationPresent()) {
-        ScreenManager::instance().goTo(ScreenId::Migration);
-        return;
-    }
     redraw();
 }
 
 void HomeScreen::onHide()
 {
-}
-
-void HomeScreen::onMigrationOffer()
-{
-    if (mModel.migrationPresent()) {
-        ScreenManager::instance().goTo(ScreenId::Migration);
-    }
 }
 
 void HomeScreen::onKey(uint8_t code)
