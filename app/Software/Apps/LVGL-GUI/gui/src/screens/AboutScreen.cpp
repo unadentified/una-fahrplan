@@ -89,7 +89,12 @@ constexpr int32_t kCaptionX = 20, kCaptionY = 184, kCaptionW = 200;
 // so the caption carries the SHORT form the owner suggested and the full name lives here:
 // a truncated "GFF e.V. - Gesellschaft fuer Freiheitsrech..." would read as a rendering
 // fault rather than as a name.
-constexpr const char* const kCaptionText = "GFF e.V.";
+// The caption under the symbol says WHAT THE CODE DOES, not only who it is for. The page
+// used to read "GFF e.V." alone, and both the README and the manual pointed a reader who
+// wanted data provenance at About - where the visible second page is this donation QR.
+// "Scan for GFF" is 101 px at 14 px italic and the glass leaves 149 px at y=190, so it
+// clears by 24 px a side.
+constexpr const char* const kCaptionText = "Scan for GFF";
 
 // Said once, here, so the version line cannot drift from the build it describes.
 const char* const kNameText = "FAHRPLAN";

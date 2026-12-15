@@ -102,15 +102,17 @@ the app, and it is not undoable.
 
 ## 6. Settings
 
-- `SELECT` — toggle `MASCOTS` (the small figures that appear on the talk screens)
+- `SELECT` — toggle `MASCOTS` (the figures on the boot screen; they are not drawn on any other screen)
 - `UP` — filter
 - `DOWN` — about
 - `BACK` — home
 
 ## 7. About
 
-Two pages: what the app is, and where the programme data comes from. `UP` turns the page,
-`BACK` goes back to Settings.
+Two pages. Page 1 says what the app is, and where the programme data comes from (`Data:
+c3voc/pretalx`). Page 2 is a QR code that opens GFF e.V.'s support page — it is where the
+programme data does **not** come from; it is the body behind the talk archive's licence.
+`UP` turns the page, `BACK` goes back to Settings.
 
 ## 8. Speakers
 

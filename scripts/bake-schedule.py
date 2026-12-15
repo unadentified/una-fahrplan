@@ -57,6 +57,17 @@ OUT = ROOT / "app" / "Software" / "Libs" / "Sources" / "Generated" / "ScheduleDa
 DEFAULT_YEAR = 2026
 
 
+class BakeFailure(RuntimeError):
+    """A source was READABLE but the programme it would produce is defective.
+
+    Not the same thing as "this source is not published", which is a normal outcome and a
+    reason to keep the committed programme. This one STOPS the bake: falling through to the
+    next source would replace a guid-keyed programme with a title-keyed one, or ship talks
+    whose speakers were never read, and both of those look like success in CI.
+    """
+
+
+
 def fetch(url: str, timeout: float = 30.0):
     """(bytes, None) or (None, reason). A 404 is reported, not raised - see the module doc."""
     req = urllib.request.Request(url, headers={"User-Agent": "una-fahrplan-bake/1"})
@@ -70,28 +81,31 @@ def fetch(url: str, timeout: float = 30.0):
 
 
 def _from_fahrplan(args, S):
-    """(Schedule, label) or (None, reason). `reason` is 'HTTP 404' when not published."""
+    """(Schedule, label, no_speakers_by_design) or (None, reason, False).
+
+    `reason` is 'HTTP 404' when the year is not published - a normal outcome, not a fault.
+    """
     if args.feed:
         print(f"bake-schedule: fahrplan feed from {args.feed}")
         try:
             payload = json.loads(Path(args.feed).read_text(encoding="utf-8"))
-            return S.parse_schedule(payload), args.feed
+            return S.parse_schedule(payload), args.feed, False
         except Exception as e:  # noqa: BLE001
-            return None, f"the feed is not a schedule we understand: {e}"
+            return None, f"the feed is not a schedule we understand: {e}", False
 
     url = S.schedule_url(args.year)
     print(f"bake-schedule: fetching {url}")
     raw, why = fetch(url)
     if raw is None:
-        return None, why
+        return None, why, False
     try:
-        return S.parse_schedule(json.loads(raw)), url
+        return S.parse_schedule(json.loads(raw)), url, False
     except Exception as e:  # noqa: BLE001
-        return None, f"the feed is not a schedule we understand: {e}"
+        return None, f"the feed is not a schedule we understand: {e}", False
 
 
 def _from_halfnarp(args, halfnarp):
-    """(Schedule, label) or (None, reason).
+    """(Schedule, label, no_speakers_by_design) or (None, reason, False).
 
     The talks come from the JSON the page itself loads; the track-id legend comes from
     the page. Both are documented in bridge/fahrplan_bridge/halfnarp.py.
@@ -104,7 +118,7 @@ def _from_halfnarp(args, halfnarp):
         try:
             page = halfnarp.fetch(page_label)
         except halfnarp.HalfnarpError as e:
-            return None, str(e)
+            return None, str(e), False
 
     if args.data:
         data, label = Path(args.data).read_bytes(), args.data
@@ -114,16 +128,16 @@ def _from_halfnarp(args, halfnarp):
         try:
             data = halfnarp.fetch(label)
         except halfnarp.HalfnarpError as e:
-            return None, str(e)
+            return None, str(e), False
 
     try:
-        return halfnarp.parse_halfnarp(data, halfnarp.parse_tracks(page)), label
+        return halfnarp.parse_halfnarp(data, halfnarp.parse_tracks(page)), label, False
     except Exception as e:  # noqa: BLE001
-        return None, f"the Halfnarp payload is not one we understand: {e}"
+        return None, f"the Halfnarp payload is not one we understand: {e}", False
 
 
 def _from_fahrplan_html(args):
-    """(Schedule, label) or (None, reason).
+    """(Schedule, label, no_speakers_by_design) or (None, reason, False).
 
     The JSON export the bridge was written against is gone for 40C3 (404), while the
     programme is published - so the server-rendered page is the feed. See
@@ -141,47 +155,85 @@ def _from_fahrplan_html(args):
         try:
             raw = fahrplan_html.fetch(label)
         except fahrplan_html.FahrplanHtmlError as exc:
-            return None, str(exc)
+            return None, str(exc), False
     try:
-        return fahrplan_html.parse_page(raw, year=args.year), label
+        return fahrplan_html.parse_page(raw, year=args.year), label, False
     except fahrplan_html.FahrplanHtmlError as exc:
-        return None, str(exc)
+        return None, str(exc), False
 
 
 def _from_ics(args):
-    """(Schedule, label) or (None, reason).
+    """(Schedule, label, no_speakers_by_design) or (None, reason, False).
 
     The only PUBLIC machine-readable export: the hub's JSON API answers 401 for every
     endpoint, while this calendar carries the hub's real UIDs. Speakers are not in it,
-    so the Fahrplan page is read too - but only to join names on (title, day, start); if
-    that page fails, the programme is still complete and simply has no speakers.
+    so the Fahrplan page is read too - but only to join names on (title, day, start).
+
+    TWO DIFFERENT FAILURES OF THAT JOIN, and they must not end the same way:
+
+    * the page is NOT PUBLISHED (404). A year whose programme is not out yet has a
+      calendar of events and no overview page. Nothing joins and nothing should: the
+      programme is complete for what it is, so this says so out loud and bakes.
+    * the page is THERE but this module cannot read it - markup changed, or the parse
+      found no events. Then the calendar's talks would ship with ZERO speakers while
+      looking like a successful bake, which is exactly the 32,568-byte programme with
+      `PERSON 202 -> 0` that this guard exists for. So it STOPS the bake instead of
+      falling through to a source that would silently replace the guid-keyed programme.
     """
     from fahrplan_bridge import fahrplan_html, ics   # local: sys.path is set up in main()
 
     print(f"bake-schedule: fetching {ics.ICS_URL}")
     try:
         raw = Path(args.ics).read_bytes() if args.ics else ics.fetch()
-    except ics.IcsError as exc:
-        return None, str(exc)
+    except (ics.IcsError, OSError) as exc:
+        return None, str(exc), False
 
     persons_from = None
+    speakers_by_design = False
     try:
         page = Path(args.html).read_bytes() if args.html else fahrplan_html.fetch()
         persons_from = fahrplan_html.parse_page(page, year=args.year)
+    except fahrplan_html.FahrplanHtmlNotFound as exc:
+        speakers_by_design = True
+        print(f"  speakers: the Fahrplan page is not published yet ({exc})")
+        print("  speakers: this programme has NO speakers by design - the calendar "
+              "carries none, and there is no page to join them from")
     except fahrplan_html.FahrplanHtmlError as exc:
-        print(f"  no speakers: Fahrplan page unreadable ({exc})")
+        raise BakeFailure(
+            "the Fahrplan page is there but could not be read "
+            f"({exc}); the calendar has no speakers of its own, so baking it now would "
+            "ship talks with no speakers and no error"
+        ) from exc
 
     try:
         label = args.ics or ics.ICS_URL
-        return ics.parse_ics(raw, year=args.year, persons_from=persons_from), label
-    except ics.IcsError as exc:
-        return None, str(exc)
+        programme = ics.parse_ics(raw, year=args.year, persons_from=persons_from)
+    except (ics.IcsError, OSError) as exc:
+        return None, str(exc), speakers_by_design
+    return programme, label, speakers_by_design
 
 
-def _bake(programme, label, args, wire) -> int:
+def _bake(programme, label, args, wire, *, speakers_by_design: bool = False) -> int:
     """Emit the programme and hand it to embed-schedule.py. Returns an exit code."""
     text = wire.emit(programme)
-    print(f"  {len(programme.talks)} talks, {len(text)} bytes of wire text")
+    talks = len(programme.talks)
+    persons = sum(1 for line in text.splitlines() if line.startswith("PERSON "))
+    print(f"  {talks} talks, {persons} speakers, {len(text)} bytes of wire text")
+
+    # A PROGRAMME WITH TALKS AND NO SPEAKERS IS A BUG, NOT A PROGRAMME. It is what a broken
+    # page parse produces, and the count that would prove it stays in the generated file's
+    # header where nobody reads it - so the bake refuses to write one. The exception is a
+    # source that carries no speakers BY DESIGN, and it has to say so: see _from_ics.
+    if talks > 0 and persons == 0:
+        if not speakers_by_design:
+            print(f"  refusing to bake: {talks} talks but 0 speakers - the source was "
+                  f"readable and its speakers were not, which is a parse failure and not "
+                  f"a programme ({label})", file=sys.stderr)
+            return 1
+        print("  no speakers by design for this source - baking anyway, as stated above")
+    elif talks > 0 and speakers_by_design:
+        print(f"  note: {persons} speakers were joined even though the source was "
+              f"expected to carry none")
 
     if args.check:
         print("  --check: nothing written")
@@ -227,45 +279,52 @@ def main(argv=None) -> int:
     args.year = args.year or int(os.environ.get("CONGRESS_YEAR") or DEFAULT_YEAR)
 
     fahrplan_why = None
-    # Order: the pretalx JSON export, then the server-rendered page that replaced it,
-    # then Halfnarp. Each step says why it was skipped, so a silent downgrade is visible.
-    if args.source in ("auto", "fahrplan"):
-        programme, label = _from_fahrplan(args, S)
-        if programme is not None:
-            return _bake(programme, label, args, wire)
-        fahrplan_why = label
-        if args.source == "fahrplan":
-            if fahrplan_why == "HTTP 404":
-                # The congress has not published yet. Normal; keep what is committed.
-                print("  not published yet (HTTP 404) - keeping the committed programme")
-                return 0
-            print(f"  could not fetch: {fahrplan_why}", file=sys.stderr)
-            return 1
-        print(f"  JSON feed not available ({fahrplan_why}) - trying the ical export")
+    try:
+        # Order: the pretalx JSON export, then the calendar that carries real UIDs, then
+        # the server-rendered page, then Halfnarp. Each step says why it was skipped, so a
+        # silent downgrade is visible; a BakeFailure is NOT a skip and ends the run.
+        if args.source in ("auto", "fahrplan"):
+            programme, label, by_design = _from_fahrplan(args, S)
+            if programme is not None:
+                return _bake(programme, label, args, wire, speakers_by_design=by_design)
+            fahrplan_why = label
+            if args.source == "fahrplan":
+                if fahrplan_why == "HTTP 404":
+                    # The congress has not published yet. Normal; keep what is committed.
+                    print("  not published yet (HTTP 404) - keeping the committed programme")
+                    return 0
+                print(f"  could not fetch: {fahrplan_why}", file=sys.stderr)
+                return 1
+            print(f"  JSON feed not available ({fahrplan_why}) - trying the ical export")
 
-    if args.source in ("auto", "ics"):
-        programme, label = _from_ics(args)
-        if programme is not None:
-            return _bake(programme, label, args, wire)
-        ics_why = label
-        if args.source == "ics":
-            print(f"  could not read the ical export: {ics_why}", file=sys.stderr)
-            return 1
-        print(f"  ical export not readable ({ics_why}) - trying the Fahrplan page")
+        if args.source in ("auto", "ics"):
+            programme, label, by_design = _from_ics(args)
+            if programme is not None:
+                return _bake(programme, label, args, wire, speakers_by_design=by_design)
+            ics_why = label
+            if args.source == "ics":
+                print(f"  could not read the ical export: {ics_why}", file=sys.stderr)
+                return 1
+            print(f"  ical export not readable ({ics_why}) - trying the Fahrplan page")
 
-    if args.source in ("auto", "fahrplan-html"):
-        programme, label = _from_fahrplan_html(args)
-        if programme is not None:
-            return _bake(programme, label, args, wire)
-        page_why = label
-        if args.source == "fahrplan-html":
-            print(f"  could not read the Fahrplan page: {page_why}", file=sys.stderr)
-            return 1
-        print(f"  Fahrplan page not readable ({page_why}) - trying Halfnarp")
+        if args.source in ("auto", "fahrplan-html"):
+            programme, label, by_design = _from_fahrplan_html(args)
+            if programme is not None:
+                return _bake(programme, label, args, wire, speakers_by_design=by_design)
+            page_why = label
+            if args.source == "fahrplan-html":
+                print(f"  could not read the Fahrplan page: {page_why}", file=sys.stderr)
+                return 1
+            print(f"  Fahrplan page not readable ({page_why}) - trying Halfnarp")
 
-    programme, label = _from_halfnarp(args, halfnarp)
-    if programme is not None:
-        return _bake(programme, label, args, wire)
+        programme, label, by_design = _from_halfnarp(args, halfnarp)
+        if programme is not None:
+            return _bake(programme, label, args, wire, speakers_by_design=by_design)
+    except BakeFailure as exc:
+        # A source READ and its programme would be wrong. Loud, non-zero, and no fallback:
+        # the next source down is a different programme (title-keyed, no identities).
+        print(f"bake-schedule: FAILED: {exc}", file=sys.stderr)
+        return 1
 
     if args.source == "auto" and fahrplan_why == "HTTP 404":
         # Nothing is published anywhere. Keep the committed programme rather than fail.

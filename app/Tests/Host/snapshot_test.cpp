@@ -414,7 +414,9 @@ TEST(snapshotTrack, the_detail_carries_the_day_and_the_track)
     Detail d;
     EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 0, 1, d));
     EXPECT_EQ(d.day, 1);
-    EXPECT_TRUE(strcmp(d.track, "CCC") == 0);
+    // The track word is no longer on this message: its bytes are the title's (see
+    // kDetailTrackChars). Pinned so the loss is a decision with a test, not an accident.
+    EXPECT_STR_EQ(d.track, "");
 
     EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks, fahrplan::Message::kListModeAll, 1, 1, d));
     EXPECT_EQ(d.day, 2);
@@ -738,25 +740,23 @@ TEST(saved, the_mark_follows_the_guid_across_a_programme_that_dropped_a_talk) {
     EXPECT_TRUE((page.items[0].flags & fahrplan::Message::ITEM_SAVED) != 0);
 }
 
-TEST(detail, the_message_holds_a_whole_track_and_fits_the_pool) {
-    // The pool ceiling is the whole reason the track field's width is a named constant:
-    // the Detail once carried the talk's 16-byte guid and paid for it out of THIS field.
-    // The guid is gone - identity belongs on the message that NAMES the talk, not the one
-    // that RENDERS it - so the track is whole again and the message still fits. The
-    // static_assert in Messages.hpp is the compile-time tripwire; this pins the two numbers
-    // it derived, so a future shrink shows up as a failing test and not only as a silent
-    // truncation on the watch.
+TEST(detail, the_message_trades_the_track_for_the_title_and_still_fits) {
+    // The pool ceiling is the whole reason every field's width is a named constant, and this
+    // card spent the track's and most of the credit's on the title. The static_assert in
+    // Messages.hpp is the compile-time tripwire; this pins the numbers it derived, so a
+    // future change shows up as a failing test rather than only as a cut on the watch.
     EXPECT_TRUE(sizeof(fahrplan::Message::Detail) <= 216);
-    // 20 is now DELIBERATE and no longer the full name: the detail shows one word (see the
-    // test below), and the bytes it gives up are what make room for the longer title.
-    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), 16);
+    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTitleChars), 144);
+    // 1, i.e. empty: the screen no longer draws a track word, and its 16 bytes are 16 of the
+    // 52 the title gained. See kDetailTrackChars.
+    EXPECT_EQ(static_cast<int>(fahrplan::Message::kDetailTrackChars), 1);
 }
 
-TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
-    // The track field was cut to 21 characters to hold the talk's guid, which truncated a
-    // real 26-character track on the watch - "Ethics, Society & Politics" is 26 and came
-    // through as 21. The guid is off this message now, so the whole track arrives. This is
-    // the regression the whole change exists to undo, so it is pinned rather than assumed.
+TEST(detail, the_track_word_is_given_up_so_the_title_can_be_whole) {
+    // The Detail used to carry 16 characters of the strand and the screen drew one word of
+    // it ("Ethics"). That word is now the price of a whole title: the same fact is on the
+    // list header (the filter in force) and in the picker (every track by name), so this
+    // field is empty by design and the screen omits the line rather than printing a stub.
     const char* doc =
         "FAHRPLAN 1\n"
         "ROOM 0 Saal 1\n"
@@ -768,15 +768,12 @@ TEST(detail, a_track_name_longer_than_the_old_cut_arrives_whole) {
     Detail d;
     EXPECT_TRUE(buildDetail(s, noSaved(), fahrplan::Message::kAllRooms, fahrplan::Message::kAllTracks,
                             fahrplan::Message::kListModeAll, 0, 1, d));
-    // 20 characters is what the message carries now: the detail screen shows ONE WORD of
-    // the strand, so those bytes pay for a longer title (see kDetailTitleChars). The picker
-    // still shows the full name, read from the schedule rather than from this message.
-    EXPECT_STR_EQ(d.track, "Ethics, Society");
-    EXPECT_TRUE(std::strlen(d.track) <= fahrplan::Message::kDetailTrackChars);
-    EXPECT_TRUE(std::strlen(d.track) >= 14);   // cut at the field, not at a word boundary
-    }
+    EXPECT_STR_EQ(d.track, "");
+    // The title is untouched, which is what the field was spent on.
+    EXPECT_STR_EQ(d.title, "Some Talk");
+}
 
-    TEST(detail, a_ninety_character_title_arrives_whole) {
+TEST(detail, a_ninety_character_title_arrives_whole) {
       // "Reclaiming handwriting: from AI politics to Calligraphy Hacking and Humanities Maker
       // Labs" is 90 characters. At the old 84-character cap it was cut before the layout saw
       // it, which is why a marquee that only reacts to layout never appeared to run.

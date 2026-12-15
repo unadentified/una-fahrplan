@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+import re
 import unittest
 from pathlib import Path
 
 from fahrplan_bridge.schedule import Schedule, Talk, parse_schedule
-from fahrplan_bridge.wire import FORMAT_VERSION, emit
+from fahrplan_bridge.wire import FORMAT_VERSION, emit, kTITLE_MAX
 
 
 _BASE_TALK = Talk(guid="g", code="ABC", title="A Talk", room="Saal 1",
@@ -215,6 +216,51 @@ class TestTextSafety(unittest.TestCase):
     def test_non_ascii_symbols_become_question_marks_not_boxes(self):
         line = by_type(emit(sched([talk(title="A \u00b7 dot")])), "TALK")[0]
         self.assertIn("A ? dot", line)
+
+
+class TestTitleCeiling(unittest.TestCase):
+    """The title's length is one number, and both ends of the wire must use it.
+
+    The watch's parser folds a title to `kTitleMax`, silently - so a title the bridge sends
+    longer than that arrives cut at exactly the place the Detail screen claims to show a talk
+    in full. The bridge therefore bounds the title itself, at the watch's ceiling, and marks
+    the cut. These tests pin the ceiling to the header and the behaviour to the ceiling.
+    """
+
+    def _header_number(self) -> int:
+        header = (Path(__file__).resolve().parents[2]
+                  / "app" / "Software" / "Libs" / "Header" / "Limits.hpp")
+        text = header.read_text(encoding="utf-8")
+        match = re.search(r"constexpr int kTitleMax = (\d+);", text)
+        self.assertIsNotNone(match, "kTitleMax not found in Limits.hpp")
+        assert match is not None
+        return int(match.group(1))
+
+    def test_the_ceiling_is_the_watchs_own_number(self):
+        self.assertEqual(kTITLE_MAX, self._header_number())
+
+    def test_the_ceiling_covers_the_longest_title_in_the_programme(self):
+        # 132 characters, the longest in the committed programme. 144 leaves margin for a
+        # slightly longer talk in a late revision - which is why the card asked for it.
+        self.assertGreaterEqual(kTITLE_MAX, 144)
+        self.assertGreater(kTITLE_MAX, 132)
+
+    def test_a_title_past_the_old_92_is_carried_whole(self):
+        # The regression this card is about: 24 of the committed programme's 204 titles are
+        # longer than 92, and every one of them used to arrive at the watch already cut.
+        title = ("Have you tried turning it off and on again? The rising threat of "
+                 "destructive embedded wiper malware against critical infrastructure.")
+        self.assertEqual(len(title), 132)
+        line = by_type(emit(sched([talk(title=title)])), "TALK")[0]
+        self.assertEqual(line.split(" ", 6)[6], title)
+
+    def test_a_title_past_the_ceiling_is_cut_at_the_ceiling_and_marked(self):
+        title = "y" * (kTITLE_MAX + 20)
+        line = by_type(emit(sched([talk(title=title)])), "TALK")[0]
+        carried = line.split(" ", 6)[6]
+        self.assertEqual(len(carried), kTITLE_MAX)
+        self.assertTrue(carried.endswith("..."))
+        self.assertEqual(carried[: kTITLE_MAX - 3], "y" * (kTITLE_MAX - 3))
 
 
 if __name__ == "__main__":
