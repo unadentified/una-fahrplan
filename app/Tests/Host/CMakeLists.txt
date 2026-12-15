@@ -115,3 +115,32 @@ add_executable(savedmigration_test savedmigration_test.cpp
     ${LIBS_SOURCES}/Schedule.cpp
     ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(savedmigration_test PRIVATE ${TEST_INCLUDE_DIRS})
+
+# The service's wiring. pushDetail() is the one place the list's numbering (what the GUI
+# asks by) and the programme file's numbering (what a PERSON record is keyed by) meet, and
+# confusing them credits the wrong speakers with no visible symptom. Service.cpp is
+# SDK-facing, so this target links the kernel's Timer and supplies its own kernel doubles -
+# and its own compiled programme, because ScheduleStore::speakersFor scans a compiled array
+# and a test that wants one speaker per talk has to provide one. The bake is untouched.
+if(DEFINED ENV{UNA_SDK})
+    add_executable(service_test service_test.cpp
+        ${LIBS_SOURCES}/Service.cpp
+        ${LIBS_SOURCES}/Schedule.cpp
+        ${LIBS_SOURCES}/ScheduleStore.cpp
+        ${LIBS_SOURCES}/SnapshotBuilder.cpp
+        ${LIBS_SOURCES}/SavedMigration.cpp
+        ${LIBS_SOURCES}/SavedTitle.cpp
+        ${LIBS_SOURCES}/Guid.cpp
+        ${LIBS_SOURCES}/NowNext.cpp
+        ${LIBS_SOURCES}/RelativeTime.cpp
+        ${LIBS_SOURCES}/TitleSplit.cpp
+        ${LIBS_SOURCES}/UiSettings.cpp
+        ${LIBS_SOURCES}/UiSettingsStore.cpp
+        $ENV{UNA_SDK}/Libs/Source/Timer/Timer.cpp)
+    target_include_directories(service_test PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Header
+        $ENV{UNA_SDK}/Libs/Header)
+    # Logging compiles to nothing, so the target needs no logger symbols and no logger
+    # implementation. This switches off log calls only; it changes no code path.
+    target_compile_definitions(service_test PRIVATE LOG_LEVEL=0)
+endif()
