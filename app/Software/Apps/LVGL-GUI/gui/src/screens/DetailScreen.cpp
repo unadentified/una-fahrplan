@@ -287,6 +287,26 @@ void DetailScreen::build()
                              LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
     lv_obj_add_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN);
 
+    // The abstract: the same band the long title uses, because the two never appear at
+    // once. Body face, not the hero face - this is prose to read, and a 24 px display face
+    // at 169 px would give about eight characters a line. Height is CONTENT so LVGL can
+    // say how tall the text really is; that height is what the scroll clamps against, and
+    // the BOX is what clips it.
+    {
+        mSummaryBox = lv_obj_create(mRoot);
+        lv_obj_remove_style_all(mSummaryBox);
+        lv_obj_set_size(mSummaryBox, kLongW, kLongH);
+        lv_obj_set_pos(mSummaryBox, kLongX, kLongY);
+        lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
+    }
+    mSummaryLabel = Draw::label(mSummaryBox, &hack_regular_16, "", 0, 0, kLongW,
+                                LV_TEXT_ALIGN_LEFT, Palette::kText);
+    lv_label_set_long_mode(mSummaryLabel, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_style_text_line_space(mSummaryLabel, 0, 0);
+    lv_obj_set_height(mSummaryLabel, LV_SIZE_CONTENT);
+
     // Two acts on a talk, on two buttons, because the two branches that added them disagreed
     // about which one R1 was. The app's grammar decides it: R1 is a TOGGLE (the mascots pill
     // on Settings) and L1 opens a VIEW (the track picker there, and the picker again from the
@@ -322,6 +342,10 @@ void DetailScreen::onShow()
     mTalkIdx   = fahrplan::Message::kNotInSequence;  // and it does not know WHICH talk yet
     mModel.requestDetail(mRequested);
 
+    // The previous talk's text must not stand over this one while the answer is in flight.
+    mHasSummary = false;
+    showSummary(false);
+
     // Name the invisible act once, on arrival, in the track word's place. The timer is
     // restarted rather than recreated, so opening ten talks in a row does not leak one.
     if (mHintLabel != nullptr) {
@@ -354,19 +378,91 @@ void DetailScreen::showTrackAgain()
 
 void DetailScreen::onHide()
 {
-    // Leaving mid-hint must not leave the track word hidden behind it.
+    // Leaving mid-hint must not leave the track word hidden behind it - and leaving with
+    // the text open must not leave the title hidden behind IT for the next talk.
     showTrackAgain();
+    showSummary(false);
+}
+
+void DetailScreen::showSummary(bool on)
+{
+    if (!mHasSummary) {
+        on = false;
+    }
+    mSummaryShown = on;
+
+    if (on) {
+        // The band is shared, so the title and the track word give way. The time stays:
+        // it is the line that says which talk this text belongs to.
+        mSummaryOffset = 0;
+        lv_obj_set_y(mSummaryLabel, 0);
+        lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
+        // The track word comes back ONLY if the hint is not standing in its place.
+        if (mHintLabel == nullptr || lv_obj_has_flag(mHintLabel, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_clear_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
+void DetailScreen::scrollSummary(int direction)
+{
+    if (!mSummaryShown || mSummaryLabel == nullptr) {
+        return;
+    }
+
+    // A page is the band minus one line, so the last line of a page is also the first of
+    // the next: reading does not lose a sentence at the seam.
+    constexpr lv_coord_t kPage = kLongH - 16;
+
+    lv_obj_update_layout(mSummaryLabel);
+    const lv_coord_t total  = lv_obj_get_height(mSummaryLabel);
+    const lv_coord_t maxOff = (total > kLongH) ? (total - kLongH) : 0;
+
+    lv_coord_t next = mSummaryOffset + (direction > 0 ? kPage : -kPage);
+    if (next < 0) {
+        next = 0;
+    }
+    if (next > maxOff) {
+        next = maxOff;
+    }
+    mSummaryOffset = next;
+    lv_obj_set_y(mSummaryLabel, -next);
 }
 
 void DetailScreen::onKey(uint8_t code)
 {
     switch (code) {
         case Btn::L1:
-            // The speaker credit, as a submenu: this screen is about the talk, and the
-            // names are the one thing it has no room for. The submenu reads the speakers
-            // the service sent with the SAME detail message - no second request, no second
-            // copy of the talk in flight.
-            ScreenManager::instance().goTo(ScreenId::Speakers);
+            // Up a page of text when the band is showing it; otherwise the speaker credit,
+            // as a submenu: this screen is about the talk, and the names are the one thing
+            // it has no room for. The submenu reads the speakers the service sent with the
+            // SAME detail message - no second request, no second copy of the talk in flight.
+            if (mSummaryShown) {
+                scrollSummary(-1);
+            } else {
+                ScreenManager::instance().goTo(ScreenId::Speakers);
+            }
+            break;
+
+        case Btn::L2:
+            // DOWN is the abstract: first press opens it, further presses page through the
+            // text, and it stops at the end rather than wrapping to the top (a wrap reads
+            // as "the text restarted", which is wrong). No text, no act - the hint says so.
+            if (!mHasSummary) {
+                break;
+            }
+            if (mSummaryShown) {
+                scrollSummary(1);
+            } else {
+                showSummary(true);
+            }
             break;
 
         case Btn::R1:
@@ -392,6 +488,12 @@ void DetailScreen::onKey(uint8_t code)
             break;
 
         case Btn::R2:
+            // Back out of the text first, then to the list. Two presses, in the order the
+            // eyes went in: the talk, then the row it came from.
+            if (mSummaryShown) {
+                showSummary(false);
+                break;
+            }
             // Back to the list. It re-reads the page it holds and lands on its first
             // item; returning to the exact row would mean carrying the wheel's index
             // across screens, which is not worth the extra state for a five-item page.
@@ -454,6 +556,21 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         lv_label_set_text(mRoomLabel, "");
         lv_label_set_text(mTrackLabel, "");
         return;
+    }
+
+    // The abstract, decoded ONCE per talk and kept in the store's buffer: scrolling must
+    // not pay for an inflate, and this screen shows one talk at a time. A talk the feed had
+    // no text for simply has none - the band is not offered, and nothing says "empty".
+    {
+        const auto summary = mAbstracts.text(d.talkIdx);
+        mHasSummary = (summary.status == fahrplan::AbstractStore::Status::Ok);
+        lv_label_set_text(mSummaryLabel, mHasSummary ? summary.data : "");
+        mSummaryOffset = 0;
+        lv_obj_set_y(mSummaryLabel, 0);
+        showSummary(false);
+        // The hint names both views behind the arcs, because neither is visible: UP is the
+        // speaker credit, DOWN the text. When there is no text, naming DOWN would be a lie.
+        lv_label_set_text(mHintLabel, mHasSummary ? "UP speakers DOWN summary" : "UP speakers");
     }
 
     // "Day 2, 11:30" when the bridge counted a day. On a four-day conference the time of

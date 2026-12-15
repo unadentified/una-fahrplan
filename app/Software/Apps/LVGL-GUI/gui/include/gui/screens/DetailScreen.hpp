@@ -29,6 +29,7 @@
 #include "SDK/GUI/LVGL/Buttons.hpp"
 
 #include "Messages.hpp"
+#include "AbstractStore.hpp"
 
 class DetailScreen : public Screen
 {
@@ -103,6 +104,30 @@ private:
     lv_obj_t* mTitleBox  = nullptr;
     gui::TextFit mFit;                ///< the hero face's own metrics
     SDK::LVGL::Buttons* mButtons = nullptr;
+
+    /// The talk's abstract, in the same band the long title uses, scrolled with UP/DOWN.
+    ///
+    /// This is the only prose the app carries, and it is the only reason AbstractData.c
+    /// exists: the message pool has no room for it (216 bytes, all spent), so the text is
+    /// baked compressed beside the programme and inflated on demand - here, once per talk,
+    /// never on a scroll tick.
+    ///
+    /// The band, not a fourth screen: a watch already answers "what else" with DOWN
+    /// (Home) and with the wheel (filter). DOWN here was the day filter and is now the
+    /// abstract; the day filter is still on the filter screen's DAY row, which is where a
+    /// day is chosen for a LIST, and a talk's own day is stated on the line above.
+    lv_obj_t* mSummaryBox   = nullptr;
+    lv_obj_t* mSummaryLabel = nullptr;
+    bool mHasSummary        = false;   ///< the feed had text for this talk
+    bool mSummaryShown      = false;   ///< the band is showing it
+    lv_coord_t mSummaryOffset = 0;     ///< px scrolled into the text
+    fahrplan::AbstractStore mAbstracts;
+
+    /// Put the abstract in the band and hide the title (it shares the space), or the
+    /// reverse. Decode happens in onDetail, not here.
+    void showSummary(bool on);
+    /// Scroll by one page, clamped to the text's own length.
+    void scrollSummary(int direction);
 
     /// The filtered index this screen asked about, so an answer to a different question
     /// (the user backed out and opened another row) can be ignored.
