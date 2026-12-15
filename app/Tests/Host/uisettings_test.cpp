@@ -6,10 +6,10 @@
 // reports success on a short write leaves a user toggling a setting that never
 // comes back. Both are cheap to test here and expensive to find on a watch.
 //
-// The saved set is keyed by GUID, not by index. That is the whole point of the
-// migration: a talk's position in the programme is not its identity, and the file
-// stores identities so a mark survives a programme revision - including a revision
-// that DROPS the talk, whose guid is then kept rather than treated as corruption.
+// The saved set is keyed by GUID, not by index: a talk's position in the programme is
+// not its identity, and the file stores identities so a mark survives a programme
+// revision - including a revision that DROPS the talk, whose guid is then kept rather
+// than treated as corruption.
 
 #include "TestHarness.hpp"
 
@@ -383,98 +383,6 @@ TEST(ui, store_reports_a_read_of_a_file_it_cannot_open) {
     EXPECT_TRUE(!s.mascots());
 }
 
-// --- the title-keyed set (a source with no identity) --------------------------------
-
-TEST(ui, a_title_save_is_deduplicated_by_its_normalised_key) {
-    // Two spellings of one title are ONE save: the key is normalised, so case and
-    // punctuation cannot inflate the count.
-    UiSettings s;
-    s.setSavedByTitle("Opening Ceremony", true);
-    s.setSavedByTitle("  opening   ceremony!! ", true);
-    EXPECT_EQ(s.savedTitleCount(), 1);
-    EXPECT_TRUE(s.isSavedByTitle("OPENING CEREMONY"));
-    EXPECT_TRUE(!s.isSavedByTitle("Closing Ceremony"));
-}
-
-TEST(ui, a_title_that_normalises_to_nothing_is_never_saved) {
-    // It would match every other title-less talk.
-    UiSettings s;
-    s.setSavedByTitle("!!! ???", true);
-    s.setSavedByTitle("", true);
-    s.setSavedByTitle(nullptr, true);
-    EXPECT_EQ(s.savedTitleCount(), 0);
-}
-
-TEST(ui, clearing_a_title_save_is_idempotent) {
-    UiSettings s;
-    s.setSavedByTitle("Opening Ceremony", true);
-    s.setSavedByTitle("Opening Ceremony", false);
-    s.setSavedByTitle("Opening Ceremony", false);   // not there any more
-    EXPECT_EQ(s.savedTitleCount(), 0);
-}
-
-TEST(ui, title_saves_and_guid_saves_live_in_one_file_and_round_trip) {
-    UiSettings s;
-    s.setSaved(gHex("11111111111111111111111111111111"), true);
-    s.setSavedByTitle("Caf\u00e9 \u2014 A Talk", true);   // raw with accents and punctuation
-
-    std::string text;
-    const std::size_t n = writeGuarded(s, 4096, text);
-    EXPECT_STR_EQ(text.c_str(),
-                  "mascots=on\n"
-                  "11111111111111111111111111111111\n"
-                  "title=Caf\u00e9 \u2014 A Talk\n");
-
-    UiSettings back;
-    back.parse(text.c_str(), n);
-    EXPECT_TRUE(back.isSaved(gHex("11111111111111111111111111111111")));
-    EXPECT_EQ(back.savedCount(), 1);
-    EXPECT_EQ(back.savedTitleCount(), 1);
-    EXPECT_TRUE(back.isSavedByTitle("cafe a talk"));   // matched through the fold
-    EXPECT_TRUE(!back.isSavedByTitle("something else"));
-}
-
-TEST(ui, a_numeric_title_survives_the_round_trip) {
-    // A title of only digits must not be mistaken for anything but a title save.
-    UiSettings s;
-    s.setSavedByTitle("Talk 42", true);
-    std::string text;
-    const std::size_t n = writeGuarded(s, 4096, text);
-    EXPECT_TRUE(text.find("title=Talk 42\n") != std::string::npos);
-    UiSettings back;
-    back.parse(text.c_str(), n);
-    EXPECT_TRUE(back.isSavedByTitle("talk 42"));
-    EXPECT_EQ(back.savedTitleCount(), 1);
-}
-
-TEST(ui, a_parse_of_a_file_replaces_the_title_set_too) {
-    UiSettings s;
-    s.setSavedByTitle("Opening Ceremony", true);
-    const char* text = "mascots=on\n";   // no title lines
-    s.parse(text, std::strlen(text));
-    EXPECT_EQ(s.savedTitleCount(), 0);
-}
-
-TEST(ui, clear_saved_forgets_both_keyings) {
-    // The clear row on the filter screen sends one message and expects both sets gone: a
-    // guid-keyed save and a title-keyed one are the same thing to the user, and leaving
-    // either behind would make the row lie about what it did.
-    UiSettings s;
-    Guid g {};
-    g.bytes[0] = 0xAB;
-    s.setSaved(g, true);
-    s.setSavedByTitle("Opening Ceremony", true);
-    EXPECT_EQ(s.savedCount(), 1);
-    EXPECT_EQ(s.savedTitleCount(), 1);
-
-    s.clearSaved();
-
-    EXPECT_EQ(s.savedCount(), 0);
-    EXPECT_EQ(s.savedTitleCount(), 0);
-    EXPECT_TRUE(!s.isSaved(g));
-    EXPECT_TRUE(!s.isSavedByTitle("opening ceremony"));
-}
-
 TEST(ui, clear_saved_survives_a_round_trip) {
     // A clear that is not written is a clear that comes back on the next start.
     UiSettings s;
@@ -489,4 +397,182 @@ TEST(ui, clear_saved_survives_a_round_trip) {
     back.parse(text.c_str(), n);
     EXPECT_EQ(back.savedCount(), 0);
     EXPECT_TRUE(!back.isSaved(g));
+}
+
+// ---------------------------------------------------------------- atomic save
+//
+// The store writes `<path>.tmp`, flushes it and renames it over the live file. A power
+// cut before the rename must leave the previous file whole. FakeFileSystem itself has no
+// failure injection, so these tests wrap it and fail one step of the sequence at a time.
+
+namespace {
+
+enum class FailPoint { None, Write, Flush, Close, Rename };
+
+class InterruptingFile : public SDK::Interface::IFile {
+public:
+    InterruptingFile(std::unique_ptr<SDK::Interface::IFile> inner, FailPoint fail)
+        : mInner(std::move(inner)), mFail(fail) {}
+
+    void setPath(const char* p) override { mInner->setPath(p); }
+    const char* getPath() const override { return mInner->getPath(); }
+    bool exist() const override { return mInner->exist(); }
+    bool rename(const char* p) override { return mInner->rename(p); }
+    bool remove() override { return mInner->remove(); }
+    size_t size() const override { return mInner->size(); }
+    bool open(bool w, bool o) override { return mInner->open(w, o); }
+    bool isOpen() const override { return mInner->isOpen(); }
+    bool close() override {
+        if (mFail == FailPoint::Close) {
+            mInner->close();
+            return false;
+        }
+        return mInner->close();
+    }
+    bool read(char* b, size_t n, size_t& r) override { return mInner->read(b, n, r); }
+    bool write(const char* b, size_t n, size_t& w) override {
+        if (mFail == FailPoint::Write) {
+            // A cut mid-write: the first half reaches the .tmp file, then the call fails
+            // and the temporary is left truncated.
+            const size_t half = n / 2;
+            size_t wrote = 0;
+            if (half > 0) {
+                mInner->write(b, half, wrote);
+            }
+            w = wrote;
+            return false;
+        }
+        return mInner->write(b, n, w);
+    }
+    bool seek(size_t o) override { return mInner->seek(o); }
+    bool truncate(size_t o) override { return mInner->truncate(o); }
+    bool flush() override {
+        if (mFail == FailPoint::Flush) {
+            return false;
+        }
+        return mInner->flush();
+    }
+    size_t getPosition() const override { return mInner->getPosition(); }
+
+private:
+    std::unique_ptr<SDK::Interface::IFile> mInner;
+    FailPoint mFail;
+};
+
+/// The SDK's FakeFileSystem, with a selectable failure on writes to the .tmp file and on
+/// the rename that would commit it. Every other path behaves exactly like the fake.
+class InterruptingFileSystem : public FakeFileSystem {
+public:
+    FailPoint fail = FailPoint::None;
+
+    std::unique_ptr<SDK::Interface::IFile> file(const char* path) override {
+        auto inner = FakeFileSystem::file(path);
+        const std::string p(path);
+        const bool isTmp = p.size() >= 4 && p.compare(p.size() - 4, 4, ".tmp") == 0;
+        if (!inner || !isTmp) {
+            return inner;
+        }
+        return std::unique_ptr<SDK::Interface::IFile>(
+            new InterruptingFile(std::move(inner), fail));
+    }
+
+    bool rename(const char* oldPath, const char* newPath) override {
+        if (fail == FailPoint::Rename) {
+            return false;
+        }
+        return FakeFileSystem::rename(oldPath, newPath);
+    }
+};
+
+std::string tmpPath() {
+    return std::string(kUiSettingsPath) + ".tmp";
+}
+
+}  // namespace
+
+TEST(ui, store_saves_through_a_tmp_file_and_renames_it_over_the_live_file) {
+    InterruptingFileSystem fs;
+    UiSettingsStore store;
+    UiSettings s;
+    s.setMascots(false);
+
+    EXPECT_TRUE(store.save(fs, s));
+    const std::string live = fs.fileContents(kUiSettingsPath);
+    EXPECT_STR_EQ(live.c_str(), "mascots=off\n");
+    // The rename consumed the temporary: it is not left behind on disk.
+    EXPECT_TRUE(!fs.hasFile(tmpPath()));
+}
+
+TEST(ui, store_a_failed_write_leaves_the_previous_file_readable_and_unchanged) {
+    InterruptingFileSystem fs;
+    UiSettingsStore store;
+
+    const Guid previous = gHex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    const Guid added = gHex("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+    UiSettings old;
+    old.setMascots(false);
+    old.setSaved(previous, true);
+    EXPECT_TRUE(store.save(fs, old));
+    const std::string before = fs.fileContents(kUiSettingsPath);
+    EXPECT_TRUE(before.find("mascots=off") != std::string::npos);
+
+    UiSettings next;
+    next.setMascots(true);
+    next.setSaved(added, true);
+    fs.fail = FailPoint::Write;
+    EXPECT_TRUE(!store.save(fs, next));
+
+    // The live file is byte-for-byte the previous one, and still loads as the old value.
+    const std::string after = fs.fileContents(kUiSettingsPath);
+    EXPECT_STR_EQ(after.c_str(), before.c_str());
+    EXPECT_TRUE(!fs.hasFile(tmpPath()));  // the truncated temporary was cleaned up
+
+    UiSettings loaded;
+    EXPECT_TRUE(store.load(fs, loaded));
+    EXPECT_TRUE(!loaded.mascots());
+    EXPECT_TRUE(loaded.isSaved(previous));
+    EXPECT_TRUE(!loaded.isSaved(added));
+    EXPECT_EQ(loaded.savedCount(), 1);
+}
+
+TEST(ui, store_a_failed_flush_does_not_replace_the_live_file) {
+    InterruptingFileSystem fs;
+    UiSettingsStore store;
+    UiSettings old;
+    old.setMascots(false);
+    EXPECT_TRUE(store.save(fs, old));
+    const std::string before = fs.fileContents(kUiSettingsPath);
+
+    UiSettings next;
+    next.setMascots(true);
+    fs.fail = FailPoint::Flush;
+    EXPECT_TRUE(!store.save(fs, next));
+
+    const std::string after = fs.fileContents(kUiSettingsPath);
+    EXPECT_STR_EQ(after.c_str(), before.c_str());
+    EXPECT_TRUE(!fs.hasFile(tmpPath()));
+    UiSettings loaded;
+    EXPECT_TRUE(store.load(fs, loaded));
+    EXPECT_TRUE(!loaded.mascots());
+}
+
+TEST(ui, store_a_failed_rename_keeps_the_live_file) {
+    InterruptingFileSystem fs;
+    UiSettingsStore store;
+    UiSettings old;
+    old.setMascots(false);
+    EXPECT_TRUE(store.save(fs, old));
+    const std::string before = fs.fileContents(kUiSettingsPath);
+
+    UiSettings next;
+    next.setMascots(true);
+    fs.fail = FailPoint::Rename;
+    EXPECT_TRUE(!store.save(fs, next));
+
+    const std::string after = fs.fileContents(kUiSettingsPath);
+    EXPECT_STR_EQ(after.c_str(), before.c_str());
+    EXPECT_TRUE(!fs.hasFile(tmpPath()));  // no half-committed candidate left
+    UiSettings loaded;
+    EXPECT_TRUE(store.load(fs, loaded));
+    EXPECT_TRUE(!loaded.mascots());
 }

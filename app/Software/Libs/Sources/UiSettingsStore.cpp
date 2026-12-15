@@ -1,5 +1,7 @@
 #include "UiSettingsStore.hpp"
 
+#include <cstdio>
+
 namespace fahrplan {
 
 using SDK::Interface::IFileSystem;
@@ -46,16 +48,53 @@ bool UiSettingsStore::save(IFileSystem& fs, const UiSettings& in) {
     // not be the one who finds out that it does not.
     fs.mkdir(kUiSettingsDir);
 
-    auto file = fs.file(kUiSettingsPath);
+    // Write to a temporary sibling, flush it to the medium, then rename it over the
+    // live file. Rename is the commit point: a power cut before it leaves the previous
+    // file whole (and at worst a stray .tmp, which the next save truncates), where
+    // opening the live file with override and writing once could leave it empty or
+    // half a line. The parser still tolerates a short last line as a second line of
+    // defence for files written by older versions.
+    constexpr const char* kTmpSuffix = ".tmp";
+    char tmpPath[SDK::Interface::IFileSystem::skMaxPathLen];
+    const int tmpLen = std::snprintf(tmpPath, sizeof tmpPath, "%s%s",
+                                     kUiSettingsPath, kTmpSuffix);
+    if (tmpLen <= 0 || static_cast<std::size_t>(tmpLen) >= sizeof tmpPath) {
+        return false;
+    }
+
+    auto file = fs.file(tmpPath);
     if (!file || !file->open(true, true)) {
         return false;
     }
 
     std::size_t wrote = 0;
-    const bool ok = file->write(mBuffer, len, wrote);
-    file->close();
+    bool ok = true;
+    while (ok && wrote < len) {
+        std::size_t n = 0;
+        if (!file->write(mBuffer + wrote, len - wrote, n) || n == 0) {
+            ok = false;
+            break;
+        }
+        wrote += n;
+    }
+    // Flush BEFORE close: close only releases the handle, and on a real file system the
+    // bytes may still be in a cache when the rename lands.
+    if (ok && (wrote != len || !file->flush())) {
+        ok = false;
+    }
+    if (!file->close()) {
+        ok = false;
+    }
+    if (!ok) {
+        fs.remove(tmpPath);
+        return false;
+    }
 
-    return ok && wrote == len;
+    if (!fs.rename(tmpPath, kUiSettingsPath)) {
+        fs.remove(tmpPath);  // leave no half-written candidate behind
+        return false;
+    }
+    return true;
 }
 
 }  // namespace fahrplan

@@ -12,7 +12,7 @@ FahrplanSvc  (Libs/Sources)          the data: schedule, filters, saved set, sto
       ▲                    │
       │  SDK::send_msg<T>  │  fixed-size messages, ids in Libs/Header/Messages.hpp
       ▼                    ▲
-FahrplanGui  (Apps/LVGL-GUI)         the pixels: nine screens, one wheel, four buttons
+FahrplanGui  (Apps/LVGL-GUI)         the pixels: eight screens, one wheel, four buttons
 ```
 
 The split is the SDK's, not ours: an app ships a service process and one or more GUI
@@ -25,9 +25,10 @@ written field by field. Add a field to `Snapshot`, forget the copy, and the GUI 
 a default. `snapshotcopy_test.cpp` memcmps a filled struct through the copy to catch exactly
 that, and it is the reason the test sets every field to a distinct value rather than a zero.
 
-Message ids: requests to the service are `0x01`–`0x0E`, pushes back are `0x10`–`0x16`, and
+Message ids: requests to the service are `0x01`–`0x0E`, pushes back are `0x10`–`0x15`, and
 they must be unique. Two messages that share an id make one press do two things, depending on
-which handler reads it first — so `CLEAR_SAVED` and `SET_MIGRATION` hold different ids.
+which handler reads it first — so `SET_LIST_MODE` and `USER_ACTIVE` hold different ids, for
+example. There are two id gaps where the retired migration pair used to be; ids are not reused.
 
 ## The layers
 
@@ -39,8 +40,7 @@ which is what makes 657 assertions of it testable in about a second.
 | `Service.cpp` | the loop: message in, work, message out; the filters and the list mode |
 | `SnapshotBuilder.cpp` | the one place that turns data into messages: `Snapshot`, `ListPage`, `Detail` |
 | `Schedule.cpp` / `ScheduleStore.cpp` | the programme, and reading it back off the baked blob |
-| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: both saved sets, mascots, list mode, filters |
-| `SavedTitle.cpp` / `SavedMigration.cpp` | the title key, and the *offered* migration to guids |
+| `UiSettings.cpp` / `UiSettingsStore.cpp` | the user's state: saved guids, mascots, list mode, filters |
 | `Guid.cpp` | the identity: 16 bytes, parsed and formatted |
 | `TitleSplit.cpp` | headline + lower line, by rules, not a model |
 | `NowNext.cpp` / `RelativeTime.cpp` | "on now", and "in 14 days" |
@@ -62,32 +62,39 @@ endpoints are `../DATA-SOURCE.md`; why the trade is worth making is `../README.m
 
 ## The user's state
 
-`UiSettings` keeps **two** saved sets, because not every source has an identity to give: a
-talk with a guid is saved by guid, one without by its normalised title. `isSavedTalk` is the
-only place that choice is made, so a list row, the detail badge and the saved list cannot
-disagree about what is saved. `SAVED-TALKS.md` is the full design.
+`UiSettings` keeps **one** saved set, keyed on the talk's guid. A guid not in the current
+programme is kept, not discarded: the saved list reports `N saved, gone` and the filter's
+Clear saved row clears it. `SAVED-TALKS.md` is the full design.
 
-The filters (room, track, day) and the list mode (all / saved) live in the same file, so they
-survive a restart, and saved **composes** with the filters rather than ignoring them: saved
-answers which talks, the filters answer which part of the programme.
+The filters (room, track, day) and the list mode (all / saved) are **session state**: they do
+not survive a restart. `UiSettingsStore` persists exactly three things — the mascot switch,
+the guid-keyed saves and the title-keyed saves — and nothing else. Room, track and list mode
+are plain `Service` members (`Service.hpp`), the day filter is a module-level variable in
+`SnapshotBuilder`, and none of them is written anywhere, so a restart comes back with every
+filter cleared and the list walking the whole programme. Saved **composes** with the filters
+rather than ignoring them: saved answers which talks, the filters answer which part of the
+programme.
 
 ## The screens
 
-`screens/` holds nine: Home, List, Detail, Speakers, Filter, Settings, About, Migration,
-Boot — plus the `Screen` base and the `ScreenManager`. Each prints its own button hints, and
+`screens/` holds eight: Home, List, Detail, Speakers, Filter, Settings, About, Boot — plus
+the `Screen` base and the `ScreenManager`. Six of them print button hints, and
 the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
-`L1`/`R1`.
+`L1`/`R1`. List and Boot do not: List names SELECT in the row text when the list is empty and
+otherwise leaves the act to the lit arcs, and Boot has a single act with no hint for it.
 
-## Tests, in three layers
+## Tests, in four layers
 
 | Layer | Command | What it proves |
 |---|---|---|
-| Portable core | `make` in `Tests/Host/build`, then each `*_test` | data, filters, saved sets, the message copy — 657 assertions |
+| Portable core | `bash render/release-check.sh --only host`, or the cmake commands in `../README.md` | data, filters, saved sets, the message copy — 657 assertions |
+| Bake driver | `python3 -m unittest discover -s scripts/tests -t scripts` | the bake, which is the one component that can overwrite the shipped programme |
 | Bridge | `python3 -m unittest discover -s bridge/tests -t bridge` | the parsers, against real-feed fixtures |
 | Simulator | `python3 tools/walkthrough.py --depth 2` | every button at every depth, and that each press changes the screen |
 
-`render/release-check.sh` runs the first two plus the arm build and the packaging. The
-walkthrough is separate because it is slower and needs the simulator image.
+`render/release-check.sh` is the gate, and it is the only description of it: it runs the first
+three, then the arm build and `scripts/package-app.sh`, and names any step it had to skip and
+why. The walkthrough is separate because it is slower and needs the simulator image.
 
 ## Adding a screen
 

@@ -23,13 +23,19 @@ wrist, without a phone.
 | ![Home](docs/screens/home.png) | ![List](docs/screens/list.png) |
 | **Home** — now, next, and how long | **List** — two at a time, cursor time in the header |
 | ![Talk](docs/screens/talk.png) | ![Filter](docs/screens/filter.png) |
-| **Talk** — the whole title, never cut | **Filter** — saved switch, day, track |
+| **Talk** — the whole title (144 characters, the longest talk is 132); a list row ellipsises | **Filter** — saved switch, day, track |
 | ![Settings](docs/screens/settings.png) | ![About](docs/screens/about.png) |
-| **Settings** — mascots, and the way to About | **About** — what it is, where the data is from |
+| **Settings** — mascots, and the way to About | **About** — the app and its data (page 1); a support QR for GFF e.V. (page 2) |
 
-Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Every
-screen prints what its buttons do beside the button they refer to. The user manual is
-[`docs/manual.md`](docs/manual.md).
+Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. The
+arcs light for the acts a screen offers, and most screens also print the act in words:
+`UP filter` / `DOWN day` on Home; `UP filter` / `SELECT toggle` / `DOWN open` on Settings;
+`SELECT pick` on Filter, whose scroll arcs stay dark because the wheel's own handle already
+says that; `keep` / `not now` on Migration; `BACK to talk` on Speakers; `UP support` /
+`UP about` on About; `UP speakers` on Detail, for as long as that hint is up. Two screens
+print no legend: **List** leaves it to the arcs and to the row's own text (`SELECT clears
+D4+track` when the list is empty), and **Boot** has one act and prints nothing for it. The
+user manual is [`docs/manual.md`](docs/manual.md).
 
 ## Install
 
@@ -59,16 +65,29 @@ for t in app/Tests/Host/build/*_test; do echo "== $t"; ./"$t"; done
 240 × 240:
 
 ```bash
-cmake -S app/Software/Apps/LVGL-GUI/simulator -B build-sim
-cmake --build build-sim -j"$(nproc)"
-build-sim/bin/FahrplanLVGLSimulator --script render/script-40c3.txt --out render/out
+SIM=app/Software/Apps/LVGL-GUI/simulator
+cmake -S "$SIM" -B "$SIM/build"
+cmake --build "$SIM/build" -j"$(nproc)"
+"$SIM/build/bin/FahrplanLVGLSimulator" --script render/script-40c3.txt --out render/out
 ```
 
+The binary is not written where `-B` points, and cannot be: `simulator/CMakeLists.txt` sets
+`CMAKE_RUNTIME_OUTPUT_DIRECTORY` — and the per-configuration copies of it — to
+`${CMAKE_CURRENT_SOURCE_DIR}/build/bin`, so every generator and every configuration lands in
+the same directory inside the source tree. The mock kernel resolves its file-system root
+relative to the executable, and one fixed output path is what keeps that path identical on
+Linux, on WSL and under a Visual Studio build. An out-of-tree build directory moves the object
+files and nothing else, which is why the command above names `…/simulator/build/bin/` rather
+than `build-sim/bin/`.
+
 **The watch package** needs the arm-none-eabi toolchain — the container the SDK's own CI
-uses (`xanderhendriks/stm32cubeide`). [`render/release-check.sh`](render/release-check.sh)
-runs the whole gate (host suite, arm build, packaging), and
-[`.github/workflows/release.yml`](.github/workflows/release.yml) does the same on every tag
-and attaches the zip to the release.
+uses (`xanderhendriks/stm32cubeide`). [`render/release-check.sh`](render/release-check.sh) is
+the gate: host suite, the bake driver's suite, the bridge suite, then the arm build and the
+packaging, in that order, stopping at the first failure. When the toolchain is not on the host
+it borrows that container through docker; when it can borrow neither it names the steps it
+skipped rather than pretending they ran. [`release.yml`](.github/workflows/release.yml) calls
+the same script — the three suites on every pull request, the build and the package on every
+tag — so there is one description of the gate rather than two that drift.
 
 ## How it works
 
@@ -102,7 +121,7 @@ without a release — not before.
 
 The UNA SDK splits an app into a service process (the data) and one or more GUI processes (the
 pixels), exchanging fixed-size messages. The service owns the schedule, the filters and the
-saved set; the GUI owns nine screens. [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) is the map:
+saved set; the GUI owns eight screens. [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) is the map:
 the layers, the message ids, and the recipe for adding a screen.
 
 The user's own state — saved talks, preferences — lives in `UiSettingsStore`, separately from
@@ -110,40 +129,44 @@ the programme, so a programme update cannot lose it.
 
 ### How a save is keyed
 
-A save is keyed on identity, not on a programme position. The official feed carries a `guid`
-per talk, and that is the identity. Halfnarp has none to give — its `event_id` is not unique —
-so a Halfnarp save is keyed on the talk's **normalised title**, with no identity invented for
-it. When a guid-bearing programme later arrives, the two are reconciled by an **offered**
-migration: the user is asked, in one press, before any title-keyed save is rewritten as a
-guid, and a save that matches nothing is shown, never dropped. A title match is fuzzy, and
-that a Halfnarp title and a feed guid name the same talk is **unproven** — no 40C3 feed exists
-yet to check it against.
+A save is keyed on identity, not on a programme position. The Fahrplan feed carries a `guid`
+per talk, and that is the only key: a talk without an identity cannot be saved, and there is
+no second, fuzzy keying. The guid survives a programme revision, and a revision that drops a
+talk leaves its guid in the saved set rather than discarding it. The saved list shows that
+state as `N saved, gone`, and the filter's `Clear saved` row is where the user can clear it.
+There is no migration offer: the saved set has always been guid-keyed.
 
 [`app/SAVED-TALKS.md`](app/SAVED-TALKS.md) is the full design, including the one destructive
 action in the app — clearing the saved set — and why it asks twice.
 
 ## Data sources
 
-Two sources can supply the programme, and the build picks whichever is available:
+The **v2 JSON export is the primary source**, and the build walks a ranked list so the best
+programme available wins:
 
-| Source | What it gives | Status |
-|---|---|---|
-| `fahrplan.events.ccc.de` | the official pretalx export: guids, rooms | the export for 40C3 is **not yet published**; the server-rendered page is served, and is parsed instead |
-| `halfnarp.events.ccc.de` | the programme without rooms, and without identities | complete for 40C3: 204 talks |
+| Rank | Source | What it gives | Status |
+|---|---|---|---|
+| 1 | `fahrplan.events.ccc.de/…/schedules/fahrplan.v2.json` | the official v2 export: guids, speakers, rooms, tracks, the conference acronym | **primary** — complete for 40C3: 204 talks, 288 people, 5 rooms, 7 tracks, 4 days |
+| 2 | `…/fahrplan/schedule/export/schedule.json` | the older pretalx export | **404** for 40C3; kept for pre-2026 years |
+| 3 | `api.events.ccc.de/…/ical/events/` | the public calendar: real UIDs, no speakers | usable; speakers joined from the page |
+| 4 | `…/congress/2026/fahrplan/` | the server-rendered page — **the last resort it now is** | complete programme, but no identity: a guid is derived from the permalink |
+| 5 | `halfnarp.events.ccc.de` | the programme without rooms, and without identities | complete for 40C3: 204 talks |
 
-A 404 from the congress is treated as a normal state: the build leaves the committed
-programme alone and exits successfully, so a release before the programme is published is not
-a red build. [`DATA-SOURCE.md`](DATA-SOURCE.md) documents every endpoint, its exact shape, and
-the date it was last verified against the live host.
+`--source auto` (the default) tries them in that order and prints every downgrade, so a fallback
+is never silent. A 404 is treated as a normal state — the build leaves the committed programme
+alone and exits successfully, so a release before the programme is published is not a red build —
+while a source that answers **200 and does not parse** fails the build instead of baking a
+programme with talks or speakers missing. [`DATA-SOURCE.md`](DATA-SOURCE.md) documents every
+endpoint, its exact shape, and the date it was last verified against the live host.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `bridge/fahrplan_bridge/` | the parsers: pretalx JSON, the server-rendered page, Halfnarp, ICS |
+| `bridge/fahrplan_bridge/` | the parsers: the v2 JSON (primary), pretalx JSON, the server-rendered page, Halfnarp, ICS |
 | `scripts/` | the bake and the embed, plus the title and dependency checks |
 | `app/Software/Libs/` | the portable core: service, snapshot builder, schedule, saved talks |
-| `app/Software/Apps/LVGL-GUI/` | the nine screens, the model, the palette |
+| `app/Software/Apps/LVGL-GUI/` | the eight screens, the model, the palette |
 | `app/Tests/Host/` | the host suite over the portable core |
 | `tools/walkthrough.py` | the exhaustive simulator walk: every button, every depth |
 | `render/` | the release gate and the canonical render script |
@@ -154,7 +177,8 @@ the date it was last verified against the live host.
 
 ## Tests
 
-Three layers. The first two are what CI runs on every pull request:
+Four layers. The first three are what CI runs on every pull request, and they are also what
+`render/release-check.sh` runs before it builds the watch package:
 
 ```bash
 # 1. the parsers, against real-feed fixtures
@@ -165,9 +189,15 @@ cmake -S app/Tests/Host -B app/Tests/Host/build
 cmake --build app/Tests/Host/build -j"$(nproc)"
 for t in app/Tests/Host/build/*_test; do ./"$t"; done
 
-# 3. every button at every depth, in the simulator (slow, needs the container)
+# 3. the bake driver: the one component that can overwrite the shipped programme
+python3 -m unittest discover -s scripts/tests -t scripts
+
+# 4. every button at every depth, in the simulator (slow, needs the container)
 python3 tools/walkthrough.py --depth 2 --out render/walk
 ```
+
+Or run `bash render/release-check.sh`, which does 1–3 and then the arm build and the
+packaging, and prints what each step did — including the steps it could not run and why.
 
 ## Licence
 

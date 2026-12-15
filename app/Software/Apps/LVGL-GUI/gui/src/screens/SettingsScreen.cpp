@@ -125,9 +125,9 @@ void SettingsScreen::build()
     // snapped to the panel). The vision review measured the difference on the render -
     // #FFAA55 against the arc's #FFAA00 - and it is visible. Both acts are amber now, so
     // both hints take it.
-    mHintL1 = Draw::label(mRoot, &hack_italic_14, "filter", kHintL1X, kHintY, 80,
+    mHintL1 = Draw::label(mRoot, &hack_italic_14, "UP filter", 20, 172, 200,
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
-    mHintR1 = Draw::label(mRoot, &hack_italic_14, "toggle", kHintR1X, kHintY, 80,
+    mHintR1 = Draw::label(mRoot, &hack_italic_14, "SELECT toggle", 20, 188, 200,
                           LV_TEXT_ALIGN_CENTER, Color::YELLOW_DARK);
 
     lv_obj_set_height(mHintL1, kHintH);

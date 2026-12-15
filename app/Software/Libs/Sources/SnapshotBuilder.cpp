@@ -9,9 +9,6 @@ namespace fahrplan {
 
 namespace {
 
-// Copies at most `cap - 1` bytes and always terminates. Titles arrive from a feed we do
-// not control, so every copy into a fixed field has to be bounded - a long title is
-// expected, not exceptional.
 /// Truncate to a field, MARKED when it had to cut: the tail becomes "...".
 ///
 /// A silent cut is the display lying about what it holds. The detail screen printed
@@ -21,19 +18,8 @@ namespace {
 /// and here. Home already marked it (its label uses the dot mode); the messages carried a
 /// bare cut to everything else.
 ///
-/// `cap` is the buffer size including the terminator, matching copyTrunc.
-void copyTruncMarked(char* dst, std::size_t cap, const char* src)
-{
-    if (cap == 0) {
-        return;
-    }
-    std::snprintf(dst, cap, "%s", src);   // bounded, and always terminated
-    if (src != nullptr && cap > 4 && std::strlen(src) > cap - 1) {
-        dst[cap - 4] = '.';
-        dst[cap - 3] = '.';
-        dst[cap - 2] = '.';
-    }
-}
+/// The rule now lives in Messages.hpp (fahrplan::copyTruncMarked) because the GUI's list
+/// row cuts a title too, and both must cut it the same way.
 
 void copyTrunc(char* dst, std::size_t cap, const char* src) {
     if (cap == 0) return;
@@ -91,11 +77,8 @@ bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int roo
                 bool savedMode)
 {
     if (savedMode) {
-        // A saved talk is keyed on its IDENTITY when it has one, and on its normalised
-        // TITLE when it does not (a Halfnarp talk has no guid). Never on its position.
-        // UiSettings::isSavedTalk decides which, in one place, so the list and the detail
-        // cannot disagree about whether a row is marked.
-        return ui.isSavedTalk(t.guid, t.title) && passesFilter(t, room, track);
+        // A saved talk is keyed on its IDENTITY, never on its position or its title.
+        return ui.isSaved(t.guid) && passesFilter(t, room, track);
     }
     return passesFilter(t, room, track);
 }
@@ -167,7 +150,11 @@ void buildSnapshot(const Schedule& s,
     out.next         = static_cast<int16_t>(n.next);
     out.progressPct  = n.progressPct;
     out.remainingMin = static_cast<int16_t>(n.remainingMin);
-    out.startsInMin  = static_cast<uint16_t>(n.startsInMin);
+    // computeNowNext leaves this at 0 when there is no next talk; a negative value (the
+    // talk already started between the computation and now) becomes 0, which Home prints
+    // as "starting now". The field is 32-bit so 86400 min (60 days) is carried exactly
+    // rather than wrapping at 65535 min (45.5 days) - see Snapshot::startsInMin.
+    out.startsInMin  = (n.startsInMin > 0) ? static_cast<uint32_t>(n.startsInMin) : 0u;
     out.runningNow   = n.runningNow;
 
     if (n.current >= 0 && n.current < s.talkCount()) {
@@ -224,7 +211,7 @@ void buildListPage(const Schedule& s,
         // Counted BEFORE the filter. The empty state has to be able to say "3 saved, none
         // here" instead of "nothing saved", which is what made the user answer "but i
         // have saved talks".
-        if (ui.isSavedTalk(t.guid, t.title)) ++savedCount;
+        if (ui.isSaved(t.guid)) ++savedCount;
         if (!inSequence(t, ui, filter, track, saved)) continue;
 
         if (matched >= first && filled < kListPageItems) {
@@ -237,9 +224,8 @@ void buildListPage(const Schedule& s,
             // The saved mark travels with every row, in both modes: it costs nothing (the
             // byte was already there for per-talk flags) and it lets the whole-programme
             // list show WHICH of the talks in front of the user are already in their
-            // day, without a second round trip per row. A talk is marked by its guid when
-            // it has one, else by its normalised title.
-            it.flags      = ui.isSavedTalk(t.guid, t.title)
+            // day, without a second round trip per row. A talk is marked by its guid.
+            it.flags      = ui.isSaved(t.guid)
                                 ? static_cast<uint8_t>(ITEM_SAVED) : 0;
             copyTruncMarked(it.title, kItemTitleChars, t.title);
             // The bridge's display time, in the compact form the message has room for.
@@ -376,7 +362,10 @@ bool buildDetailAt(const Schedule& s,
     const Talk& t = s.talk(talkIdx);
     copyTruncMarked(out.title, kDetailTitleChars, t.title);
     if (t.roomIdx >= 0) {
-        copyTrunc(out.room, kRoomChars, s.roomName(t.roomIdx));
+        // Marked, not silently cut: a room name the field cannot hold now says so. The feed's
+        // names are short ("0 access" .. "4 modify"), so this fires only for a programme with
+        // longer stage names - which is exactly when the user needs to know.
+        copyTruncMarked(out.room, kRoomChars, s.roomName(t.roomIdx));
         out.roomIdx = static_cast<uint8_t>(t.roomIdx);
     }
     // The track, which the feed carried and this screen never showed. A talk with
@@ -396,8 +385,7 @@ bool buildDetailAt(const Schedule& s,
     out.whenMin = (whenMin < 0) ? kWhenNone : static_cast<uint16_t>(whenMin);
     // The saved mark, so the screen that can change it can also draw it. Read from the
     // same set the list pages over, so the row and the screen it opens cannot disagree.
-    // Keyed by the talk's identity when it has one, else by its normalised title.
-    if (ui.isSavedTalk(t.guid, t.title)) {
+    if (ui.isSaved(t.guid)) {
         out.flags |= ITEM_SAVED;
     }
     return true;
