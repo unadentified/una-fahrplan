@@ -41,11 +41,17 @@ namespace {
 // The budget is the GLASS, not the label: kTitleBudget px keeps every line inside the
 // circle at the row's height. Hack is monospace at ~9.6 px/char for 16 px type.
 constexpr int32_t kTitleBudget = 210;
-// 8, not 10: the row wears the 14 px italic now, whose advance is ~8.3 px. At 16 px only 40
-// characters fitted two lines and "The big lobby hack? EU Digital Omnibus targeting GDPR" (54)
-// lost its tail; 25 per line over three lines holds 75 - the whole programme, including the
-// 74-character outlier.
-constexpr int32_t kCharPx = 8;
+// 10, and the number moved because the row's SELECTED face did. Hack is monospace: the
+// 16 px faces (regular and bold alike) advance 9.625 px, the 14 px italic 8.44. A title has
+// to fit on the row it is DRAWN on, and every row is drawn in at least one of those faces -
+// 21 characters at 9.625 px is 202 px, inside the 210 px glass; 22 would be 212 and clip.
+//
+// The alternative was two wraps, one per face, but the text would then RE-WRAP as the row
+// slides into the centre: the same talk, suddenly broken in different places. At 21 x 3 the
+// whole programme still fits except the four 70-plus-character titles, which end in the
+// same place they did before - and the row that matters most is the one under the cursor,
+// which is the face this budget is measured against.
+constexpr int32_t kCharPx = 10;
 
 // The track header, drawn above the wheel. At y=36 the glass spans x=52..188, so a 140 px
 // box centred at x=120 leaves a real margin; Hack Italic 14 advances ~8.4 px/char, so the
@@ -185,12 +191,22 @@ void ListScreen::build()
 
 const SDK::LVGL::WheelMenu::Fonts& ListScreen::fonts()
 {
-    // The third font is the Tip line - the time under a talk title. It is 14, not 18:
-    // at 18 the time was the same size as the title it hangs beneath, so the two read as
-    // competing lines rather than a heading and its detail. A hint should be smaller
-    // than the thing it qualifies.
+    // THE CURSOR IS THE TYPE. The row under the lens is drawn BOLD 16 and every other row
+    // in italic 14 - heavier type and larger type, two levers, and the only two that were
+    // left: see ensureMenu() for why the lens fill is not one of them.
+    //
+    // This replaces an inversion that shipped: the CENTRE row wore the smaller italic face
+    // while the rows around it wore 16 px regular, so the row that looked selected was the
+    // one that was not (measured: 652 px of ink selected against 921 unselected). A cursor
+    // that makes the row it points at read LAST is worse than no cursor at all.
+    //
+    // The third font is the Tip line - the time under a talk title. It is 14, not 18: at 18
+    // the time was the same size as the title it hangs beneath, so the two read as competing
+    // lines rather than a heading and its detail. A hint should be smaller than the thing it
+    // qualifies - which the selected row's bold 16 satisfies, and the unselected rows do not
+    // (their title is 14 too), so the hint recedes on the row where it must.
     static const SDK::LVGL::WheelMenu::Fonts kFonts = {
-        &jersey10_40, &hack_regular_16, &hack_italic_14
+        &hack_bold_16, &hack_italic_14, &hack_italic_14
     };
     return kFonts;
 }
@@ -243,15 +259,18 @@ void ListScreen::ensureMenu()
     // TEAL_DARK renders as #005555, which is 2.43:1 against the black background -
     // below the 3:1 floor - so the selected row barely separated from the panel. 40C3
     // teal (#00AAAA) is 7.33:1, and the white title on it is 8.64:1.
-    // NO BAND. The wheel draws the selected title itself and never changes its colour, so
-    // the fill is the only lever - and on the panel it is the wrong lever: teal read as
-    // white-on-teal 2.86:1, and the dark grey fill came back from the watch as "grau auf
-    // weiss", i.e. the panel renders that level LIGHT while the title stays pale. The
-    // simulator cannot see this: it maps the level to #555555, the panel does not.
+    // NO BAND, and this time the reasoning is about the ROW, not about teal.
     //
-    // So the selected row is drawn in the colours the user already called comfortable -
-    // the same white-on-background as every other row - and the selection is carried by
-    // the wheel's own centre slot instead of by a fill.
+    // The cursor used to be carried by the fill alone, and the centre row was drawn in the
+    // smaller italic face - so the row that looked selected was the one that was not. The
+    // fix makes the CENTRE ROW the prominent one in its TYPE (bold 16 against italic 14,
+    // see fonts()), which works on any fill. A band on top of that still has to keep two
+    // strings legible, the bold title AND the grey time under it, and there is no fill on
+    // this panel that does: white on 40C3 teal is 4.8:1 for the title but 2.6:1 for the
+    // 0xC0C0C0 hint line; the greys dark enough for the hint (0x404040) are the ones the
+    // WATCH renders light, with pale type on them - the user's "grau auf weiss", which the
+    // simulator cannot reproduce. So the lens stays the background: the fill says nothing,
+    // and the type says it.
     mMenu->setBackground(Palette::kDark);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
@@ -497,14 +516,17 @@ void ListScreen::onListPage(const ListPage& page)
                                                '\n') >= 2;
         mItems[i].tip        = needsThirdLine ? nullptr : mWhens[i];
         mItems[i].itemTip    = mItems[i].tip;
-        // The hint line is the only text whose colour the app can choose, and the SDK
-        // default (white) is unreadable inside the light band: 2.86:1. Grey on black is
-        // for the unselected rows, black is for the selected one - both above 7:1.
-        // The hint line is the only row text whose colour the app chooses. White on the
-        // grey band is the same 7.1:1 as the title above it; white on black is 21:1.
+        // The hint line is the only row text whose colour the app chooses. White on black
+        // is 21:1, and the selected row now says "I am the cursor" in ITS TYPE (bold 16)
+        // rather than in a band, so the hint keeps the same colour on both and the panel
+        // has one less thing to get wrong.
         mItems[i].tipColor        = Palette::kText;
         mItems[i].centerTipColor  = Palette::kText;
-        mItems[i].centerFont = &hack_italic_14;   // see kCharPx above
+        // THE CURSOR: bold 16 on the row under the lens, italic 14 everywhere else - weight
+        // AND size, and the row the user is about to open is the heaviest, largest thing in
+        // the window. This was &hack_italic_14, i.e. the selected row was drawn SMALLER than
+        // its neighbours; see fonts() and kCharPx.
+        mItems[i].centerFont = &hack_bold_16;
         // No filter in the tip: mTrackLabel above the wheel states it once, for every row
         // and for the whole time the filter is on. Carrying it here as well was the first
         // attempt, and it read as a duplicate the moment the header existed.
@@ -558,7 +580,7 @@ void ListScreen::onListPage(const ListPage& page)
                 std::snprintf(mWhens[0], sizeof mWhens[0], "R1 saves a talk");
             }
             mItems[0].text       = mTexts[0];
-            mItems[0].centerFont = &hack_regular_16;
+            mItems[0].centerFont = &hack_bold_16;
             mItems[0].tip        = mWhens[0];
         } else if (mTotal == 0 && trackName != nullptr) {
             // A filter that matches nothing is NOT "no data". The schedule loaded and the
@@ -567,7 +589,7 @@ void ListScreen::onListPage(const ListPage& page)
             // body face, because the 40 px heading face overruns 240 px at this length.
             std::snprintf(mTexts[0], sizeof mTexts[0], "None in %.*s", 14, trackName);
             mItems[0].text       = mTexts[0];
-            mItems[0].centerFont = &hack_regular_16;
+            mItems[0].centerFont = &hack_bold_16;
         } else {
             mItems[0].text = (mTotal == 0) ? "Nothing yet" : "End of list";
         }

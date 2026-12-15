@@ -100,7 +100,27 @@ enum SnapshotFlags : uint8_t {
     FLAG_INPUT_TRUNCATED  = 1 << 4,
     FLAG_STALE            = 1 << 5,  // showing a previous load after a failed one
     FLAG_MASCOTS_OFF      = 1 << 6,  // the user turned the boot-screen mascots off
+    // The "next" shown is the next SAVED talk, not the next talk at all. The user asked for
+    // that priority ("Prio auf den nächsten saved wenn wir haben"), and the GUI has to say
+    // which one it is showing - a title alone would look like a schedule clash.
+    //
+    // BIT 7 IS THE ONLY ONE LEFT, and it is the right one only because 0..6 are taken. This
+    // flag used to live OUTSIDE this enum, as `constexpr uint8_t kFlagNextSaved = 0x02` -
+    // which is FLAG_BEFORE_CONF, so before the congress opened every wearer read "SAVED"
+    // over a talk they had never marked, and after it started the same bit meant something
+    // else. A flag byte whose bits are declared in two places is a byte whose bits collide;
+    // they are declared here now, and every bit of every flag byte in this header is listed
+    // here or in TalkFlags.
+    FLAG_NEXT_SAVED       = 1 << 7,
 };
+
+// The bits of one byte must be one set. These are cheap and they are the sentence above.
+static_assert(FLAG_NEXT_SAVED != FLAG_BEFORE_CONF, "FLAG_NEXT_SAVED reuses a bit");
+static_assert((FLAG_NEXT_SAVED & (FLAG_NOTHING_NOW | FLAG_BEFORE_CONF | FLAG_CONF_OVER |
+                                  FLAG_EMPTY | FLAG_INPUT_TRUNCATED | FLAG_STALE |
+                                  FLAG_MASCOTS_OFF)) == 0,
+              "FLAG_NEXT_SAVED collides with a SnapshotFlags bit");
+
 
 // How many titles a list page carries. Fixed by the pool ceiling, not by preference.
 //
@@ -302,7 +322,13 @@ static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
 //: Snapshot.flags bit: the "next" shown is the next SAVED talk, not the next talk at all.
 /// The user asked for that priority ("Prio auf den nächsten saved wenn wir haben"), and the
 /// GUI has to say which one it is showing - a title alone would look like a schedule clash.
-constexpr uint8_t kFlagNextSaved = 0x02;
+///
+/// An ALIAS of SnapshotFlags::FLAG_NEXT_SAVED, not a value of its own: this constant used to
+/// be `0x02`, which is FLAG_BEFORE_CONF, so every wearer read "SAVED" over a talk they had
+/// not marked all the way up to the opening. The name stays because it is how the GUI asks
+/// the question; the bit is declared with the other bits.
+constexpr uint8_t kFlagNextSaved = FLAG_NEXT_SAVED;
+
 
 struct Snapshot : public SDK::MessageBase {
     uint32_t rev;             // bumps on every new snapshot; the GUI redraws on change
