@@ -1,5 +1,6 @@
 # Build outputs
 build/
+build-arm/
 app/Tests/Host/build/
 app/Software/Apps/LVGL-GUI/simulator/build/
 Output/
