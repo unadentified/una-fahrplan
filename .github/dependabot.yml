@@ -1,0 +1,13 @@
+# Keep the pinned actions current. Dependabot opens a pull request per action; the
+# repository's ruleset requires signed commits, so a maintainer signs the merge, and the
+# three suites run on the pull request before either can land.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"

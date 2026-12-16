@@ -36,6 +36,30 @@ that is 3.11 to 3.15 — 3.11 in security-only mode until October 2027, 3.12 unt
 3.13 until October 2029, 3.14 until October 2030, 3.15 until October 2031. Python 3.10 reached
 end of life in October 2026 and is not supported. CI runs 3.13; the suites also pass on 3.14.
 
+## Signed tags
+
+Releases are tagged with an OpenPGP signature. The public key lives in the repository, so a
+reader can verify a tag without trusting GitHub's badge:
+
+```bash
+gpg --import .github/keys/unadentified-signing.asc
+git verify-tag v1.1.48
+```
+
+The key's fingerprint is
+`B378 883A 69E5 1AAD 9CA4 2259 CC34 1A1E 949F EBB6`. A good signature means the tag was made
+with that key and names the commit that was released. GitHub shows "Verified" once the same key
+is added to the account; the check above does not depend on that, or on GitHub.
+
+## What the repository enforces
+
+- Secret scanning and push protection, including non-provider patterns and validity checks.
+- Dependabot alerts and security updates; `dependabot.yml` keeps the pinned actions current.
+- Private vulnerability reporting, through the advisory form above.
+- A ruleset on `main`: no deletion, no force push, signed commits required, linear history.
+- Workflow permissions are read-only by default; only the release job asks for `contents: write`.
+- Every action is pinned by commit SHA, and the Python build container is a fixed image.
+
 ## Reporting a vulnerability
 
 Report it privately through [GitHub Security Advisories][advisory] on this repository. Do not

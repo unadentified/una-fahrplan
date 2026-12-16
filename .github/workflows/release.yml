@@ -18,8 +18,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Read-only by default; the release job asks for write when it uploads the asset.
 permissions:
-  contents: write
+  contents: read
 
 env:
   # The SDK is public, so CI clones it rather than vendoring it. Pin the ref: an SDK that
@@ -43,7 +44,7 @@ jobs:
           # not put git on PATH for shell steps.
           apt-get install -y --no-install-recommends cmake g++ make git
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
 
       - name: Clone the SDK
         # The host tests are not self-contained: the harness pulls FakeFileSystem.hpp (and
@@ -72,7 +73,7 @@ jobs:
     # A backstop, not a budget - the SDK sets 30 minutes for the same reason.
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
         with:
           fetch-depth: 0   # una_app_setup_version reads git history
 
@@ -171,7 +172,7 @@ jobs:
           fi
           bash render/release-check.sh --only arm,package --strict
 
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
         with:
           name: app-package
           path: dist/*.zip
@@ -183,8 +184,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
         with:
           # `gh release create --generate-notes` reads the commit history and the tags to
           # write the notes. A job that only downloads an artifact has no repository, and
@@ -193,7 +196,7 @@ jobs:
       # v5 and v6 both still declare node20, so this one warning cannot be fixed from here:
       # the runner forces it onto node24 anyway and the step works. Revisit when a
       # node24 release of download-artifact exists.
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5
         with:
           name: app-package
           path: dist

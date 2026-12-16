@@ -97,7 +97,9 @@ directory, the app is a folder holding its `.uapp`, and the watch finds it on th
 
 Each release asset carries a SHA-256 digest, shown next to the file on the release page; the zip
 is produced by [`.github/workflows/release.yml`](.github/workflows/release.yml) from the tagged
-commit after the suites passed, and rebuilding that tag runs the same gate.
+commit after the suites passed, and rebuilding that tag runs the same gate. Release tags are
+signed, and [`SECURITY.md`](SECURITY.md) carries the public key and the one command that checks
+them.
 
 ## Requirements
 
