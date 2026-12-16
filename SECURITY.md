@@ -77,6 +77,10 @@ process; the signature is the part a third party can check.
   are registered on the account. The tags stay verifiable without GitHub, from the keys in this
   repository; the commits are GitHub's word unless you import the machine key and run
   `git verify-commit`.
+- A release build names its inputs: the SDK is pinned by commit, the programme feed's bytes are
+  hashed before they are compiled in, and that hash is written onto the release. The feed is the
+  one input that does not live in this repository, so it is the one a reader cannot otherwise
+  check.
 - Workflow permissions are read-only by default; only the release job asks for `contents: write`.
 - Every action is pinned by commit SHA, and the Python build container is a fixed image.
 
