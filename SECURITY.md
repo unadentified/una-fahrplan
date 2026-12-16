@@ -1,8 +1,40 @@
 # Security policy
 
+## Security model
+
+**The app itself.** At run time the watch app has no network stack, no file input and no
+secrets. It reads the programme compiled into its own binary and four buttons; the only data it
+emits is the screen. An attacker with physical access to a watch in Developer mode has already
+won: that mode is a full remote control (button presses, app installs, logs), which is why the
+install notes say to turn it on only while flashing a build and to keep untrusted devices off
+the port.
+
+**Build time is the boundary that matters.** The programme is fetched over HTTPS from two public
+feeds (`fahrplan.events.ccc.de`, `halfnarp.events.ccc.de`) and parsed by the bridge. That JSON is
+untrusted input: it is parsed into the wire format and baked into C, never evaluated, never
+passed through a shell, and the test fixtures are copies of the real feed so parser changes are
+exercised against the thing that actually arrives. A truncated or unparseable feed must not yield
+a schedule that looks complete — the app reports `PARTIAL SCHEDULE` or `OLD SCHEDULE` instead.
+
+**Releases.** `.github/workflows/release.yml` builds from the tagged commit, holds no long-lived
+secrets (only the job's `GITHUB_TOKEN`), and publishes exactly what the suites passed on. The
+`.uapp` in a release is the artefact the gate built, not a rebuild.
+
+**Dependencies.** The bridge and the scripts import the Python standard library, plus Pillow in
+the support-QR generator and pyelftools in the arm build; the SDK's `una_watch.py` install tool
+needs `pyserial`. The C side is the UNA SDK and LVGL, pinned by the SDK. CI installs the two
+Python packages as ranges but then checks every installed version is at least five days old
+(`scripts/check-dep-age.py --min-age-days 5`), which closes the window in which a broken or
+compromised upload does its damage.
+
 ## Supported versions
 
-The latest release only. Previous releases are not patched.
+The latest app release only; previous releases are not patched.
+
+The Python code follows the interpreters that still receive security fixes. As of December 2026
+that is 3.11 to 3.15 — 3.11 in security-only mode until October 2027, 3.12 until October 2028,
+3.13 until October 2029, 3.14 until October 2030, 3.15 until October 2031. Python 3.10 reached
+end of life in October 2026 and is not supported. CI runs 3.13; the suites also pass on 3.14.
 
 ## Reporting a vulnerability
 
@@ -13,9 +45,3 @@ open a public issue for a suspected vulnerability.
 
 Include the version or commit, the affected screen or script, and the steps to reproduce.
 Expect a best-effort response; there is no fixed response time.
-
-## What the app does at run time
-
-The app has no network stack at run time. The programme is compiled into the binary, and the
-watch reads its own copy with nothing to download or sideload. The network-facing code is the
-build-time bake and bridge in this repository, which read public feeds.

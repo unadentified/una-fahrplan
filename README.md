@@ -92,7 +92,9 @@ directory, the app is a folder holding its `.uapp`, and the watch finds it on th
 - **A C++17 compiler** (`g++` or `clang++`) for the host suite and the simulator; both
   projects set `CMAKE_CXX_STANDARD 17`.
 - **SDL2** (`libsdl2-dev` or equivalent) for the simulator.
-- **Python 3** for the bake, the embed scripts and the bridge; CI uses Python 3.11.
+- **Python 3** for the bake, the embed scripts and the bridge. CI runs 3.13; the code follows
+  the interpreters that still receive security fixes, which is 3.11 to 3.15 as of December 2026
+  (3.11 is security-only until October 2027 — 3.12 or newer is the better choice).
 - **arm-none-eabi** for the watch package, or **docker** to borrow the SDK's build image
   (`xanderhendriks/stm32cubeide:16.0`) for it.
 

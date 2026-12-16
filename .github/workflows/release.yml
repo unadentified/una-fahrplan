@@ -33,7 +33,7 @@ jobs:
   # arm-none-eabi, which is the packaging job's business.
   test:
     runs-on: ubuntu-latest
-    container: python:3.11-slim
+    container: python:3.13-slim
     timeout-minutes: 15
     steps:
       - name: Setup
