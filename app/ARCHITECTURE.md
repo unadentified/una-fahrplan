@@ -86,8 +86,8 @@ programme is kept, not discarded: the saved list reports `N saved, gone` and the
 Clear saved row clears it. [`SAVED-TALKS.md`](SAVED-TALKS.md) is the full design.
 
 The filters (room, track, day) and the list mode (all / saved) are **session state**: they do
-not survive a restart. `UiSettingsStore` persists exactly three things — the mascot switch,
-the guid-keyed saves and the title-keyed saves — and nothing else. Room, track and list mode
+not survive a restart. `UiSettingsStore` persists exactly two things — the mascot switch and
+the guid-keyed saves — and nothing else. Room, track and list mode
 are plain `Service` members (`Service.hpp`), the day filter is a module-level variable in
 `SnapshotBuilder`, and none of them is written anywhere, so a restart comes back with every
 filter cleared and the list walking the whole programme. Saved **composes** with the filters
@@ -97,7 +97,8 @@ programme.
 ## The screens
 
 `screens/` holds six: Home, List, Detail, Filter, About, Boot — plus
-the `Screen` base and the `ScreenManager`. Six of them print button hints, and
+the `Screen` base and the `ScreenManager`. Four of them print button hints — Home, Detail,
+Filter and About — and
 the hints name the buttons the case prints (`UP`, `DOWN`, `SELECT`, `BACK`), never the SDK's
 `L1`/`R1`. List and Boot do not: List names SELECT in the row text when the list is empty and
 otherwise leaves the act to the lit arcs, and Boot has a single act with no hint for it.

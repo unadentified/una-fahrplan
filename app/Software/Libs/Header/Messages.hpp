@@ -403,7 +403,7 @@ struct SetListMode : public SDK::MessageBase {
     explicit SetListMode(uint8_t m) : SDK::MessageBase(SET_LIST_MODE), mode(m) {}
 };
 
-/// Forget every saved talk, guid-keyed and title-keyed alike. Carries nothing: the act is
+/// Forget every saved talk, all of them keyed on their guid. Carries nothing: the act is
 /// the whole message, and a payload would invite a "clear only these" that nobody asked
 /// for. The screen that sends it has already asked twice.
 struct ClearSaved : public SDK::MessageBase {

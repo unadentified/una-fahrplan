@@ -23,9 +23,9 @@ needs a connection.
 
 The case has four buttons: `UP` and `DOWN` on the left, upper and lower; `SELECT` and `BACK` on
 the right. Most screens print what their buttons do in the strip at the foot, in that
-button's own colour, so the hints are the manual while you learn. The talk screen has no
-room for a strip: it names the one act an arc cannot show — `UP speakers` — for a moment
-when the talk opens, then gives that line back to the track.
+button's own colour, so the hints are the manual while you learn. The talk screen keeps one
+word in that band — `DOWN text` — and gives the line to the track when a long title needs
+the space.
 
 Two rules hold everywhere: **BACK goes back**, and **SELECT is the act** — open, pick, save.
 
@@ -48,7 +48,7 @@ how far the talk has run, and how long until it starts.
 
 ## 2. The list
 
-One talk at a time, by title, with its start time under it. The line at the top states what
+Two talks a page, by title, each with its start time under it. The line at the top states what
 you are looking at — the day if one is set, then the track, then the start time of the row the
 cursor is on:
 `All tracks 11:35`, `D3 All 00:25`, or `SAVED All tracks` when the saved set is on. `All` is

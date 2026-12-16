@@ -4,9 +4,9 @@ WHY THIS FILE EXISTS
 --------------------
 Halfnarp (https://halfnarp.events.ccc.de/) is the CCC's pre-scheduling helper: it
 carries a congress's talks before - and independently of - the official Fahrplan feed.
-For 40C3 the official feed
-(https://fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json)
-is HTTP 404, while Halfnarp is live and has the real programme.
+It is the last source tried. For 40C3 the programme is published as the v2 export
+(https://fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json, see
+DATA-SOURCE.md), while the older pretalx export path answers HTTP 404.
 
 HOW THE PAGE ACTUALLY WORKS (measured 2026-12-08)
 -------------------------------------------------
@@ -39,8 +39,8 @@ manufacture one:
   two different talks would hash to one guid and silently merge their saved state - the
   exact failure the saved-by-identity design exists to prevent.
 
-So a Halfnarp talk carries NO guid (an empty one), and the app keys a Halfnarp save on
-the talk's TITLE instead (see the app's SavedTitle / SavedMigration). The `event_id` is
+So a Halfnarp talk carries NO guid (an empty one), and the watch cannot save it: a save
+is keyed on the guid, and a talk without one is refused rather than guessed at. The `event_id` is
 carried in the TALK line's `code` field only as a non-primary FALLBACK, never as the key.
 
 ROOMS
@@ -201,8 +201,8 @@ def parse_halfnarp(document: str | bytes | List[Dict[str, Any]],
             track = ""
         out.talks.append(
             Talk(
-                # No identity: Halfnarp gives none and we must not invent one. The app
-                # keys a Halfnarp save on the title; see SavedTitle/SavedMigration.
+                # No identity: Halfnarp gives none and we must not invent one. A save is
+                # keyed on the guid, so these talks cannot be saved on the watch.
                 guid="",
                 # The event id, as a FALLBACK identifier only - never the key. It is not
                 # assumed to equal the feed's `code`, and the feed's code is reused across

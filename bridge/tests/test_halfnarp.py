@@ -3,8 +3,8 @@
 The fixture is the real payload (the page and its `/-/talkpreferences` JSON, both
 fetched 2026-12-08), so the parse is checked against data the CCC actually serves. The
 last tests walk the committed fixture through the real emitter, which is the only thing
-that proves a Halfnarp programme carries NO identity - the property the title-keyed save
-model rests on.
+that proves a Halfnarp programme carries NO identity - the property that makes its talks
+unsaveable on the watch.
 """
 
 from __future__ import annotations
@@ -125,8 +125,8 @@ class TestRoundTripThroughTheWire(unittest.TestCase):
         self.assertEqual(len(self._lines("TALK")), 204)
 
     def test_no_guid_records_are_emitted(self):
-        # The signal the app reads to switch to title-keyed saves: a programme with no
-        # identities at all. One guid record here and the app would try to save by guid.
+        # No identity at all: every TALK line carries an empty guid, so the watch refuses
+        # to save any of them. One GUID record here and the app would try to save by guid.
         self.assertEqual(self._lines("GUID"), [])
 
     def test_no_room_records_and_talks_point_at_no_room(self):

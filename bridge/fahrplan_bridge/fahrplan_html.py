@@ -47,8 +47,9 @@ cards). The app cannot save a talk without a guid, so one is derived:
 
 That is the same UUID-v5 construction the pretalx feed used, and it is stable as long
 as the slug is - the slug comes from the title, so a RETITLED talk becomes a different
-talk. That is the honest cost of a feed without identity, and it is why the app still
-offers its title-keyed migration once instead of silently forgetting saves.
+talk. That is the honest cost of a feed without identity: a talk saved before it was
+retitled is a different talk afterwards, and the old save stays in the set as
+`N saved, gone`.
 
 `code` is a parser token, not an identity: the wire format's TALK line has a code field
 and the watch's tokeniser cannot skip an empty one without swallowing the first word of

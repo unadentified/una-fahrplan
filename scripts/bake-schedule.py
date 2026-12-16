@@ -24,10 +24,9 @@ The adapters, best first:
 wins and a downgrade is printed rather than silently taken. The v2 JSON first; the page
 only when nothing else is published.
 
-The app decides how to key a save from whether the talks carry identities at all. A
-programme the feed supplies is guid-keyed; a Halfnarp programme is title-keyed; and when
-a guid-keyed programme arrives after title-keyed saves exist, the app OFFERS to carry
-them over (see SavedMigration). Nothing migrates silently.
+A save is keyed on the talk's guid and nothing else, so a source that carries no identity
+produces talks the watch cannot save. Halfnarp is that source, and it is the last one
+tried; the v2 export carries guids, and the ICS adapter carries real UIDs.
 
 Not published is a NORMAL outcome, not a failure. The 40C3 feed returned 404 for weeks
 before the event, and DATA-SOURCE.md records that the client must treat it that way. So
@@ -72,8 +71,8 @@ class BakeFailure(RuntimeError):
 
     Not the same thing as "this source is not published", which is a normal outcome and a
     reason to keep the committed programme. This one STOPS the bake: falling through to the
-    next source would replace a guid-keyed programme with a title-keyed one, or ship talks
-    whose speakers were never read, and both of those look like success in CI.
+    next source would replace a programme with real identities by one without any, or ship
+    talks whose speakers were never read, and both of those look like success in CI.
     """
 
 
@@ -100,7 +99,7 @@ def _from_events_json(args):
     `reason` starting with a 404 means the programme is not published yet, which is a
     normal pre-event state. A body that ARRIVES and cannot be parsed is not that: it is a
     rewrite of the export or a defect in the adapter, and falling through to the next
-    source would quietly replace a guid-keyed programme with a title-keyed one. So it
+    source would quietly replace a programme with real identities by one without any. So it
     raises BakeFailure, exactly like an unreadable Fahrplan page does in _from_ics.
     """
     from fahrplan_bridge import events_json   # local: sys.path is set up in main()
@@ -417,7 +416,7 @@ def main(argv=None) -> int:
                 published = True
     except BakeFailure as exc:
         # A source READ and its programme would be wrong. Loud, non-zero, and no fallback:
-        # the next source down is a different programme (title-keyed, no identities).
+        # the next source down is a different programme, with no identities at all.
         print(f"bake-schedule: FAILED: {exc}", file=sys.stderr)
         return 1
 

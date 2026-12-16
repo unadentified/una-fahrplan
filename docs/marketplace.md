@@ -64,12 +64,13 @@ Events / Reference
 
 ## Buttons, in one place
 
-The case prints `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Each screen
-also prints these beside the button they refer to.
+The case prints `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. Most screens
+print these beside the button they refer to; List leaves it to the lit arcs and the row text,
+and Boot has a single act and prints nothing for it.
 
 | Button | Home | List | Talk | Filter |
 | --- | --- | --- | --- | --- |
-| UP | filter | scroll | speakers | scroll |
+| UP | filter | scroll | previous page of text | scroll |
 | DOWN | next day | scroll | text or page on; next day (hold) | scroll / next day (hold) |
 | SELECT | whole programme | open | save / unsave | pick |
 | BACK | leave | back | back | back |

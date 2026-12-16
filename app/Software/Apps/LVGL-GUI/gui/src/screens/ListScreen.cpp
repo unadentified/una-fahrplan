@@ -240,7 +240,7 @@ void ListScreen::ensureMenu()
     mMenu->setBackground(Palette::kDark);
     // Not circular: the ends must be visible, because that is where the page flip is.
     mMenu->setCircular(false);
-    // NO LEFT RAIL. It counts rows WITHIN the three-row page, so it jumps back to the bottom
+    // NO LEFT RAIL. It counts rows WITHIN the two-row page, so it jumps back to the bottom
     // at every page flip while the programme has barely moved - the user called this "what
     // makes the paging most confusing". The wheel's centre slot already says which row is
     // selected, so the rail carried no information the app does not show twice.

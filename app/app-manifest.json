@@ -9,7 +9,7 @@
   "appVersion": "1.1.41",
   "minKernelVersion": "1.4.0",
   "requiredHardware": [],
-  "description": "The 40C3 programme on your wrist, offline: all 204 talks of the 40th Chaos Communication Congress, filtered by track or room, each with its stage, its slot and the people behind it.",
+  "description": "The 40C3 programme on your wrist, offline: all 204 talks of the 40th Chaos Communication Congress, filtered by track or day, each with its room, its slot and the people behind it.",
   "stravaExport": false,
   "id": "390AAE237CD87A65",
   "supportsLaps": false,
