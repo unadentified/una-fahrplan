@@ -267,10 +267,12 @@ python3 tools/walkthrough.py --depth 2 --out render/walk
 Or run `bash render/release-check.sh`, which does 1–3 and then the arm build and the packaging,
 and prints what each step did, including the steps it could not run and why.
 
-The walkthrough runs in CI as its own job, after the build, at depth 2, and `release` waits for
-it — so a tag does not publish an artifact whose every button nobody pressed. It is a separate
-job rather than a step in the gate because it needs a simulator build and SDL2, which the arm
-container has not.
+The walkthrough runs in CI as its own job, after the build, and `release` waits for it — so a tag
+does not publish an artifact whose every button nobody pressed. The gate is depth 1: every button
+once, no dead step and no crash. Depth 2 runs in the same job and its report is attached, not
+enforced: it currently finds 24 two-step sequences whose second press changes nothing, and that
+list is work to do rather than a reason to ship blind. The job is separate because it needs a
+simulator build and SDL2, which the arm container has not.
 
 Run it by hand the same way. The default runs the simulator in the `una-sim` container; `--native`
 runs a simulator built on your own machine instead, which is what CI does:
