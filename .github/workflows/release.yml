@@ -25,9 +25,12 @@ permissions:
   contents: read
 
 env:
-  # The SDK is public, so CI clones it rather than vendoring it. Pin the ref: an SDK that
-  # moves under a release build is how a rebuild stops reproducing.
-  UNA_SDK_REF: main
+  # The SDK is public, so CI clones it rather than vendoring it - and pins it by commit, not
+  # by branch: the host suite reads the SDK's test support, and the arm build reads its
+  # cmake, so "main" would make two rebuilds of one tag produce two different packages.
+  # Verified 2026-12-16. Bump deliberately, in its own commit, so the diff says which
+  # upstream changes the build is now compiled against.
+  UNA_SDK_REF: 15b0306e50d19e1fd97de60fb482c53af685c1cd
 
 jobs:
   # ---------------------------------------------------------------- tests
@@ -70,6 +73,11 @@ jobs:
   build:
     needs: test
     if: github.event_name != 'pull_request'
+    # Which programme this run compiled in. Empty when the feed was not published, in
+    # which case the release says nothing rather than naming a hash it did not use.
+    outputs:
+      schedule_sha: ${{ steps.schedule.outputs.sha }}
+      schedule_bytes: ${{ steps.schedule.outputs.bytes }}
     runs-on: ubuntu-latest
     container: xanderhendriks/stm32cubeide:16.0
     # A backstop, not a budget - the SDK sets 30 minutes for the same reason.
@@ -148,16 +156,49 @@ jobs:
         run: |
           python3 -m pip freeze | python3 scripts/check-dep-age.py --min-age-days 5
 
-      - name: Bake the programme into the app
-        # Fetch the congress feed, compact it, and compile it in - so the artifact carries
-        # the programme and nobody sideloads anything. A 404 (the congress has not
-        # published yet) leaves the committed programme alone and exits 0, deliberately:
-        # a build that went red for most of the year would train everyone to ignore it.
-        #
-        # This is also the update mechanism. Nothing delivers a schedule to the watch at
-        # run time, so a feed change reaches the wearer by producing a new version here.
+      - name: Pin the programme bytes
+        # The bake is the one input that changes without this repository. Fetch the feed
+        # once, hash exactly the bytes that will be compiled in, and hand the same file to
+        # the bake - so the release records which programme it shipped rather than which
+        # URL it asked. A 404 leaves both empty and the committed programme stays in place,
+        # deliberately: a build that went red for most of the year trains everyone to
+        # ignore it.
+        id: schedule
         run: |
-          python3 scripts/bake-schedule.py --year "${CONGRESS_YEAR:-2026}"
+          FEED="https://fahrplan.events.ccc.de/congress/${CONGRESS_YEAR:-2026}/schedules/fahrplan.v2.json"
+          if curl -fsSL --max-time 60 "$FEED" -o "$RUNNER_TEMP/fahrplan.v2.json"; then
+            BYTES=$(wc -c < "$RUNNER_TEMP/fahrplan.v2.json")
+            SHA=$(sha256sum "$RUNNER_TEMP/fahrplan.v2.json" | cut -d' ' -f1)
+            echo "SCHEDULE_FILE=$RUNNER_TEMP/fahrplan.v2.json" >> "$GITHUB_ENV"
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+            echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+            echo "feed: $BYTES bytes, sha256:$SHA"
+          else
+            echo "feed not published or not reachable; the committed programme stays"
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            echo "bytes=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Bake the programme into the app
+        # Compact the pinned feed and compile it in - so the artifact carries the programme
+        # and nobody sideloads anything. This is also the update mechanism: nothing delivers
+        # a schedule to the watch at run time, so a feed change reaches the wearer by
+        # producing a new version here.
+        run: |
+          if [ -n "${SCHEDULE_FILE:-}" ]; then
+            python3 scripts/bake-schedule.py --source events-json \
+              --events "$SCHEDULE_FILE" --year "${CONGRESS_YEAR:-2026}"
+          else
+            python3 scripts/bake-schedule.py --year "${CONGRESS_YEAR:-2026}"
+          fi
+
+      - name: Smoke the freshly baked programme
+        # The test job ran these suites against the committed programme. This runs them
+        # against the one this build just baked - detailtitles_test reads
+        # Generated/ScheduleData.c, "the programme that ships" - so a readable feed that
+        # compacts into something the parser cannot use fails before packaging instead of
+        # on a wrist.
+        run: bash render/release-check.sh --only host
 
       - name: Arm build, then the package
         # The same script again, the two steps that need the toolchain - and --strict, so
@@ -219,6 +260,20 @@ jobs:
             echo "Download the zip from this release, then upload it at" >> "$GITHUB_STEP_SUMMARY"
             echo "https://apps.unawatch.com on the app's **Version** tab." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Record the programme this build compiled in
+        # A release is reproducible from its tag only when its inputs are named. The SDK is
+        # pinned in the workflow; the feed is not part of the repository, so its hash goes
+        # into the release itself - a rebuild can then be compared with what shipped.
+        if: needs.build.outputs.schedule_sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json body -q .body > "$RUNNER_TEMP/body.md"
+          printf '\n**Programme**\n\n`fahrplan.v2.json`, %s bytes, sha256 `%s`\n' \
+            "${{ needs.build.outputs.schedule_bytes }}" \
+            "${{ needs.build.outputs.schedule_sha }}" >> "$RUNNER_TEMP/body.md"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/body.md"
 
   # ---------------------------------------------------------------- publish
   # Opt-in once, for the repository rather than for each run: set the variable
