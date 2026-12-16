@@ -227,17 +227,26 @@ The build fetches the programme, compacts it, and `scripts/embed-schedule.py` wr
 the binary as C. The watch reads its own copy: nothing to push, nothing to sideload, no
 network stack at run time.
 
-The watch does implement a **BLE File Transfer Service**, so a companion app *could* push a
-file at run time. For the programme it would buy nothing: the programme is fixed for the run,
-and a transferred copy is a filesystem write the app has to trust, parse and keep in step —
-on flash that wears with cycles and can be caught mid-write by a power cut. Compiling the
-bytes in skips the filesystem entirely and makes the app useful on first launch with no user
-action at all.
+The watch can receive files whatever app is running: the SDK's
+[BLE file transfer service](https://github.com/UNAWatch/una-sdk/blob/main/Docs/BLE-File-Transfer-Service.md)
+is a watch-wide feature — it is what moves recordings off the watch — so a companion app could
+push a programme file just as easily. That this app does not is therefore a decision about the
+programme, not about the watch:
 
-The trade-off, stated plainly: **a programme update is an app update.** Nothing fetches a
-newer schedule at run time, so the CI job that re-bakes the feed and republishes is the
-update mechanism. The file channel stays available for the day the programme needs to change
-without a release — not before.
+- **A transfer would not be fresher.** The programme changes when a new one is published — before
+  the congress, not during it — so a transfer would deliver the same bytes the build already has.
+- **A file can arrive half-written.** The write goes to flash, and a flat battery or a power cut
+  in the middle leaves part of a programme there. The app would then have to notice that, refuse
+  it, and fall back to the copy it had — code that a compiled-in programme never needs.
+- **Every write spends flash.** The part tolerates a finite number of write cycles, and a
+  programme written from a phone spends some of them for no gain.
+
+With the programme compiled in, none of that exists: there is no file to check, nothing to parse
+at start-up, and the app works on first launch before the wearer touches a button.
+
+**The trade-off, stated plainly: a new programme is a new release.** The workflow that re-bakes
+the feed and publishes is the update mechanism, and the Bluetooth channel stays unused until a day
+arrives when the programme has to change without one.
 
 ### Two processes, one message protocol
 
