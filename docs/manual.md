@@ -146,10 +146,11 @@ the app, and it is not undoable.
 ## 6. About
 
 Two pages. Page 1 says what the app is, and where the programme data comes from (`Data:
-c3voc/pretalx`). Page 2 is a QR code that opens GFF e.V.'s support page — it is where the
-programme data does **not** come from; it is the body behind the talk archive's licence.
-`UP` turns the page, and `BACK` returns to the filter. It is one row away: `About` is the
-last row of the filter wheel, and `SELECT` on it opens this screen directly.
+c3voc/pretalx`). Page 2 is a QR code to the Gesellschaft für Freiheitsrechte, which defends
+fundamental rights in court; it is the maintainer's choice rather than the congress's, and the
+watch makes no request to draw it — the link opens only if you scan it. `UP` turns the page, and
+`BACK` returns to the filter. It is one row away: `About` is the last row of the filter wheel,
+and `SELECT` on it opens this screen directly.
 
 ## If something looks wrong
 

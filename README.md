@@ -25,6 +25,7 @@ wrist, without a phone.
 - [Repository layout](#repository-layout)
 - [Licence](#licence)
 - [Contributing](#contributing)
+- [The congress, and GFF](#the-congress-and-gff)
 
 </details>
 
@@ -295,6 +296,19 @@ test and bake rules; [`SECURITY.md`](SECURITY.md) says how to report a vulnerabi
 privately. The programme is baked into the binary, so a schedule
 correction means re-running the bake (`scripts/bake-schedule.py`) rather than editing data by
 hand.
+
+## The congress, and GFF
+
+The app is built for the [40th Chaos Communication Congress](https://events.ccc.de/congress/2026/),
+and the programme it carries is the congress's own: this repository claims nothing of it.
+
+The second page of **About** is a QR to the
+[Gesellschaft für Freiheitsrechte](https://freiheitsrechte.org/) (GFF). GFF takes fundamental
+rights to court — its digital-age work is the part that touches a project like this one:
+surveillance, data retention, the claim that a device should talk only to whom its wearer chose.
+A watch app can make that point in miniature; GFF makes it where it binds. The link is the
+maintainer's choice, not the congress's, and the watch itself makes no request — it opens only
+if someone scans the code.
 
 [licence-badge]: https://img.shields.io/badge/licence-MIT-green.svg
 [release-badge]: https://img.shields.io/github/v/release/unadentified/una-fahrplan.svg
