@@ -8,12 +8,15 @@ the screen CHANGED - a step that yields a pixel-identical frame is a defect nobo
 Run from the repo root, with UNA_SDK pointing at an SDK checkout:
     UNA_SDK=../una-sdk python3 tools/walkthrough.py --depth 2 --out render/walk
 
+`--native` runs a simulator built on this host instead of the `una-sim` container - fewer
+moving parts, and what CI does, because its job builds the simulator itself.
+
 `--out` takes any directory: a relative one is under the repo root, an absolute one may be
 anywhere (`--out /tmp/walk`), and it is created if missing. A directory outside the repo is
 mounted into the container at /out rather than reached through /work.
 
 Exit code 1 on any dead step or crash, so it works as a gate; 2 when it cannot run at all
-(no simulator binary, no docker, no frames) - that is not a pass either.
+(no simulator binary, no docker where it is needed, no frames) - that is not a pass either.
 """
 import argparse
 import hashlib
@@ -63,8 +66,41 @@ def container_paths(root, out_dir):
         return "/out", ["-v", f"{out_dir}:/out"]
 
 
-def run_all(specs, root, out_dir, sim_dir, binary):
+def run_native(specs, root, out_dir, sim_dir, binary):
+    """Run the simulator on this host, one sequence at a time.
+
+    For CI, where the simulator is built in the job and SDL2 is installed there: a container
+    would add an image to maintain for no isolation the runner does not already give.
+    """
+    specs_dir = out_dir / "specs"
+    shutil.rmtree(specs_dir, ignore_errors=True)
+    specs_dir.mkdir(parents=True)
+    index = []
+    for i, seq in enumerate(specs):
+        (specs_dir / f"{i:03d}.txt").write_text(spec_for(seq))
+        index.append({"id": f"{i:03d}", "seq": seq})
+
+    env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    exe = root / sim_dir / "build" / "bin" / binary
+    exits = {}
+    for entry in index:
+        i = entry["id"]
+        frames = out_dir / "frames" / i
+        frames.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(
+            [str(exe), "--script", str(specs_dir / f"{i}.txt"), "--headless",
+             "--out", str(frames)],
+            cwd=str(root / sim_dir), env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        exits[i] = result.returncode
+    (out_dir / "exits.txt").write_text("".join(f"{k} {v}\n" for k, v in exits.items()))
+    return index, exits
+
+
+def run_all(specs, root, out_dir, sim_dir, binary, native=False):
     """One container for every sequence - docker start-up would otherwise dominate."""
+    if native:
+        return run_native(specs, root, out_dir, sim_dir, binary)
     sdk = os.environ.get("UNA_SDK")
     if not sdk:
         print("FAIL: set UNA_SDK to the SDK checkout (it is mounted read-only at /una-sdk)")
@@ -145,6 +181,9 @@ def main():
                     help="simulator binary in build/bin; auto-detected when omitted")
     ap.add_argument("--depth", type=int, default=2)
     ap.add_argument("--out", default="render/walk")
+    ap.add_argument("--native", action="store_true",
+                    help="run the simulator on this host instead of in the una-sim container; "
+                         "CI uses this, because the job builds the simulator itself")
     args = ap.parse_args()
 
     root = pathlib.Path(args.root).resolve()
@@ -169,7 +208,7 @@ def main():
     specs = [list(s) for d in range(1, args.depth + 1) for s in itertools.product(steps, repeat=d)]
     print(f"{len(specs)} sequences, {len(steps)} step kinds, depth <= {args.depth}")
 
-    index, exits = run_all(specs, root, out_dir, args.sim_dir, args.binary)
+    index, exits = run_all(specs, root, out_dir, args.sim_dir, args.binary, native=args.native)
     if index is None:
         return 2
     if exits and all(code == 127 for code in exits.values()):

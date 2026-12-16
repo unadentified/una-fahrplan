@@ -232,9 +232,57 @@ jobs:
           path: dist/*.zip
           if-no-files-found: error
 
-  # ---------------------------------------------------------------- release
-  release:
+  # ---------------------------------------------------------------- walkthrough
+  # Every button at every depth, in the simulator, against the app this build produced.
+  # Its own job rather than a step in `build`: the arm container has no SDL2 and the sim
+  # wants a host toolchain, and a separate job keeps a walkthrough failure readable
+  # instead of buried in a packaging log. `release` waits for it, so a tag does not ship
+  # without one.
+  walkthrough:
     needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+
+      - name: Toolchain and SDL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake g++ libsdl2-dev
+
+      - name: SDK at the pinned commit, and its LVGL submodule
+        run: |
+          git init -q "$RUNNER_TEMP/una-sdk"
+          git -C "$RUNNER_TEMP/una-sdk" remote add origin https://github.com/UNAWatch/una-sdk.git
+          git -C "$RUNNER_TEMP/una-sdk" fetch -q --depth 1 origin "$UNA_SDK_REF"
+          git -C "$RUNNER_TEMP/una-sdk" checkout -q --detach FETCH_HEAD
+          git -C "$RUNNER_TEMP/una-sdk" submodule update --init --depth 1 ThirdParty/lvgl
+          echo "UNA_SDK=$RUNNER_TEMP/una-sdk" >> "$GITHUB_ENV"
+
+      - name: Build the simulator
+        run: |
+          SIM=app/Software/Apps/LVGL-GUI/simulator
+          cmake -S "$SIM" -B "$SIM/build"
+          cmake --build "$SIM/build" -j"$(nproc)"
+
+      - name: Walk every button
+        # --native: the job just built the simulator here, so there is no image to pull.
+        run: python3 tools/walkthrough.py --native --depth 2 --out "$RUNNER_TEMP/walk"
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        with:
+          name: walkthrough
+          path: ${{ runner.temp }}/walk/report.md
+          if-no-files-found: warn
+
+  # ---------------------------------------------------------------- release
+  # Waits for the build and for the walkthrough: a tag does not publish an artifact whose
+  # every button nobody pressed.
+  release:
+    needs: [build, walkthrough]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
