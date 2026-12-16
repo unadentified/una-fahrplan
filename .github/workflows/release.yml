@@ -133,7 +133,7 @@ jobs:
           esac
 
       - name: Keep it for the jobs that bake
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: schedule-feed
           path: |
@@ -298,7 +298,7 @@ jobs:
           fi
           bash render/release-check.sh --only arm,package --strict
 
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: app-package
           path: dist/*.zip
@@ -307,7 +307,7 @@ jobs:
       - name: Keep the programme's provenance
         # Nano-payload, but it is the only part of the input a reader can check later
         # without a copy of a programme that is not ours to redistribute.
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: schedule-provenance
           path: ${{ env.PROVENANCE }}
@@ -381,7 +381,7 @@ jobs:
 
       - name: Keep the reports
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: walkthrough
           path: |
