@@ -177,18 +177,26 @@ jobs:
         id: schedule
         run: |
           FEED="https://fahrplan.events.ccc.de/congress/${CONGRESS_YEAR:-2026}/schedules/fahrplan.v2.json"
+          PROV="$RUNNER_TEMP/schedule-provenance.json"
           if curl -fsSL --max-time 60 "$FEED" -o "$RUNNER_TEMP/fahrplan.v2.json"; then
             BYTES=$(wc -c < "$RUNNER_TEMP/fahrplan.v2.json")
             SHA=$(sha256sum "$RUNNER_TEMP/fahrplan.v2.json" | cut -d' ' -f1)
             echo "SCHEDULE_FILE=$RUNNER_TEMP/fahrplan.v2.json" >> "$GITHUB_ENV"
             echo "sha=$SHA" >> "$GITHUB_OUTPUT"
             echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+            printf '{"url":"%s","bytes":%s,"sha256":"%s","fetched_at":"%s"}\n' \
+              "$FEED" "$BYTES" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROV"
             echo "feed: $BYTES bytes, sha256:$SHA"
           else
+            # The programme belongs to the congress (see DATA-SOURCE.md), so a release does
+            # not redistribute a copy of it. What it can do is name the bytes it used, so a
+            # later reader can tell whether their copy is the one that shipped.
             echo "feed not published or not reachable; the committed programme stays"
             echo "sha=" >> "$GITHUB_OUTPUT"
             echo "bytes=" >> "$GITHUB_OUTPUT"
+            printf '{"url":"%s","bytes":null,"sha256":null,"fetched_at":null}\n' "$FEED" > "$PROV"
           fi
+          echo "PROVENANCE=$PROV" >> "$GITHUB_ENV"
 
       - name: Bake the programme into the app
         # Compact the pinned feed and compile it in - so the artifact carries the programme
@@ -230,6 +238,15 @@ jobs:
         with:
           name: app-package
           path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Keep the programme's provenance
+        # Nano-payload, but it is the only part of the input a reader can check later
+        # without a copy of a programme that is not ours to redistribute.
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        with:
+          name: schedule-provenance
+          path: ${{ env.PROVENANCE }}
           if-no-files-found: error
 
   # ---------------------------------------------------------------- walkthrough
@@ -303,6 +320,11 @@ jobs:
           name: app-package
           path: dist
 
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5
+        with:
+          name: schedule-provenance
+          path: provenance
+
       - name: Attach the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -310,6 +332,9 @@ jobs:
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
             || gh release create "$GITHUB_REF_NAME" --generate-notes
           gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+          # The programme's identity travels with the release; the programme itself stays
+          # with the congress.
+          gh release upload "$GITHUB_REF_NAME" provenance/schedule-provenance.json --clobber
           echo "### Package ready" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           if [ "${{ vars.UNASTORE_PUBLISH }}" = "true" ]; then
