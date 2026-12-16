@@ -75,11 +75,56 @@ jobs:
         # gate and the script's behaviour drifted apart in the first place.
         run: bash render/release-check.sh --only host,scripts,bridge
 
+  # ---------------------------------------------------------------- programme
+  # One fetch for the whole run: `build` bakes these bytes into the zip, and `walkthrough`
+  # bakes the same bytes into the simulator, so the buttons are pressed against the talks
+  # that ship rather than against whatever was committed. A 404 is not a failure - the
+  # committed programme stays - but the artifact then says so, with nulls, and every job
+  # downstream can tell the difference between "these bytes" and "no bytes".
+  schedule:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.fetch.outputs.sha }}
+      bytes: ${{ steps.fetch.outputs.bytes }}
+    steps:
+      - name: Fetch the programme
+        id: fetch
+        run: |
+          FEED="https://fahrplan.events.ccc.de/congress/${CONGRESS_YEAR:-2026}/schedules/fahrplan.v2.json"
+          PROV="$RUNNER_TEMP/schedule-provenance.json"
+          if curl -fsSL --max-time 60 "$FEED" -o "$RUNNER_TEMP/fahrplan.v2.json"; then
+            BYTES=$(wc -c < "$RUNNER_TEMP/fahrplan.v2.json")
+            SHA=$(sha256sum "$RUNNER_TEMP/fahrplan.v2.json" | cut -d' ' -f1)
+            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+            echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+            printf '{"url":"%s","bytes":%s,"sha256":"%s","fetched_at":"%s"}\n' \
+              "$FEED" "$BYTES" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROV"
+            echo "programme: $BYTES bytes, sha256:$SHA"
+          else
+            # The programme belongs to the congress (DATA-SOURCE.md), so a release does not
+            # redistribute a copy of it. What it can do is name the bytes it used, so a
+            # later reader can tell whether their copy is the one that shipped.
+            echo "feed not published or not reachable; the committed programme stays"
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            echo "bytes=" >> "$GITHUB_OUTPUT"
+            printf '{"url":"%s","bytes":null,"sha256":null,"fetched_at":null}\n' "$FEED" > "$PROV"
+          fi
+
+      - name: Keep it for the jobs that bake
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
+        with:
+          name: schedule-feed
+          path: |
+            ${{ runner.temp }}/fahrplan.v2.json
+            ${{ runner.temp }}/schedule-provenance.json
+          if-no-files-found: ignore
+
   # ---------------------------------------------------------------- packaging
   # The container the SDK's own apps-ci.yml uses: the ST toolchain is preinstalled, and a
   # distro gcc-arm-none-eabi package is explicitly not supported by this SDK.
   build:
-    needs: test
+    needs: [test, schedule]
     if: github.event_name != 'pull_request'
     # Which programme this run compiled in. Empty when the feed was not published, in
     # which case the release says nothing rather than naming a hash it did not use.
@@ -167,36 +212,32 @@ jobs:
         run: |
           python3 -m pip freeze | python3 scripts/check-dep-age.py --min-age-days 5
 
-      - name: Pin the programme bytes
-        # The bake is the one input that changes without this repository. Fetch the feed
-        # once, hash exactly the bytes that will be compiled in, and hand the same file to
-        # the bake - so the release records which programme it shipped rather than which
-        # URL it asked. A 404 leaves both empty and the committed programme stays in place,
-        # deliberately: a build that went red for most of the year trains everyone to
-        # ignore it.
+      - name: Take the programme the run fetched
+        # The schedule job fetched it once, for every job in this run. This job bakes those
+        # bytes - the talks that ship - and hashes the same file it hands to the bake, so
+        # the release names what it compiled in rather than what URL it asked.
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5
+        with:
+          name: schedule-feed
+          path: ${{ runner.temp }}/feed
+
+      - name: Hash the programme the bake will use
         id: schedule
         run: |
-          FEED="https://fahrplan.events.ccc.de/congress/${CONGRESS_YEAR:-2026}/schedules/fahrplan.v2.json"
-          PROV="$RUNNER_TEMP/schedule-provenance.json"
-          if curl -fsSL --max-time 60 "$FEED" -o "$RUNNER_TEMP/fahrplan.v2.json"; then
-            BYTES=$(wc -c < "$RUNNER_TEMP/fahrplan.v2.json")
-            SHA=$(sha256sum "$RUNNER_TEMP/fahrplan.v2.json" | cut -d' ' -f1)
-            echo "SCHEDULE_FILE=$RUNNER_TEMP/fahrplan.v2.json" >> "$GITHUB_ENV"
+          F="$RUNNER_TEMP/feed/fahrplan.v2.json"
+          if [ -f "$F" ]; then
+            BYTES=$(wc -c < "$F")
+            SHA=$(sha256sum "$F" | cut -d' ' -f1)
+            echo "SCHEDULE_FILE=$F" >> "$GITHUB_ENV"
             echo "sha=$SHA" >> "$GITHUB_OUTPUT"
             echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
-            printf '{"url":"%s","bytes":%s,"sha256":"%s","fetched_at":"%s"}\n' \
-              "$FEED" "$BYTES" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROV"
-            echo "feed: $BYTES bytes, sha256:$SHA"
+            echo "programme: $BYTES bytes, sha256:$SHA"
           else
-            # The programme belongs to the congress (see DATA-SOURCE.md), so a release does
-            # not redistribute a copy of it. What it can do is name the bytes it used, so a
-            # later reader can tell whether their copy is the one that shipped.
-            echo "feed not published or not reachable; the committed programme stays"
+            echo "no fetched programme in this run; the committed programme stays"
             echo "sha=" >> "$GITHUB_OUTPUT"
             echo "bytes=" >> "$GITHUB_OUTPUT"
-            printf '{"url":"%s","bytes":null,"sha256":null,"fetched_at":null}\n' "$FEED" > "$PROV"
           fi
-          echo "PROVENANCE=$PROV" >> "$GITHUB_ENV"
+          echo "PROVENANCE=$RUNNER_TEMP/feed/schedule-provenance.json" >> "$GITHUB_ENV"
 
       - name: Bake the programme into the app
         # Compact the pinned feed and compile it in - so the artifact carries the programme
@@ -276,6 +317,25 @@ jobs:
           git -C "$RUNNER_TEMP/una-sdk" checkout -q --detach FETCH_HEAD
           git -C "$RUNNER_TEMP/una-sdk" submodule update --init --depth 1 ThirdParty/lvgl
           echo "UNA_SDK=$RUNNER_TEMP/una-sdk" >> "$GITHUB_ENV"
+
+      - name: Bake the talks that ship
+        # The simulator compiles the same Generated/ files the arm build does, so walking it
+        # against the committed programme would press buttons on talks nobody downloads.
+        # Same bytes as the zip, because the schedule job fetched them once for the run.
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5
+        with:
+          name: schedule-feed
+          path: ${{ runner.temp }}/feed
+
+      - name: Bake it in
+        run: |
+          F="$RUNNER_TEMP/feed/fahrplan.v2.json"
+          if [ -f "$F" ]; then
+            python3 scripts/bake-schedule.py --source events-json \
+              --events "$F" --year "${CONGRESS_YEAR:-2026}"
+          else
+            echo "no fetched programme in this run; the committed one stays"
+          fi
 
       - name: Build the simulator
         run: |
