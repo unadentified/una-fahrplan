@@ -1,4 +1,4 @@
-# DATA-SOURCE.md — the Fahrplan schedule feed
+# Fahrplan schedule feed
 
 Everything here was verified against the live host on **2026-12-07**, corrected on
 **2026-12-12**, re-checked on **2026-12-14**, and corrected again on **2026-12-15** —
@@ -8,7 +8,7 @@ every row below has a measured status.
 > **2026-12-15: the v2 JSON export IS the feed, and it is the primary source.** The
 > programme has been published all along at a path the 2026-12-12 pass never tried:
 >
-> ```
+> ```text
 > …/congress/2026/schedules/fahrplan.v2.json   200, 1,046,924 B
 > ```
 >
@@ -38,7 +38,7 @@ every row below has a measured status.
 
 Base pattern (case matters — `fahrplan`, lowercase):
 
-```
+```text
 https://fahrplan.events.ccc.de/congress/<YEAR>/schedules/fahrplan.v2.json      <- the feed
 https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.json
 https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.xml
@@ -78,7 +78,7 @@ programme came to say `26C3`.
 
 ## Shape of the v2 JSON (the feed since 40C3)
 
-```
+```text
 { "$schema", "schedule": { "version", "baseUrl", "conference", "events"[…], "persons"[…] } }
 
 conference = { acronym, title, start, end, url,
@@ -116,7 +116,7 @@ are credited across the programme.
 
 ## Shape of the pretalx JSON (pre-2026 years)
 
-```
+```text
 { "$schema", "generator", "schedule": { url, version, base_url, conference } }
 
 conference = {
@@ -133,7 +133,7 @@ name*** whose values are the talk lists. A talk does not repeat its room under
 
 A talk:
 
-```
+```text
 { guid, code, id, logo, date, start, duration, room, slug, url, title, subtitle,
   track, type, language, abstract, description, recording_license, do_not_record,
   persons: [ {public_name, …} ], links, feedback_url, origin_url, attachments }
@@ -186,3 +186,8 @@ build. A source that answers **200 and cannot be parsed** is the opposite — it
 bake with exit 1 and writes nothing, because the next source down is a different
 programme (and, at the bottom of the list, one with no identities at all).
 
+## See also
+
+- [README.md](README.md) — the app, its screens and the way the programme is baked in
+- [app/ARCHITECTURE.md](app/ARCHITECTURE.md) — how the bridge output becomes the compiled programme
+- [app/SAVED-TALKS.md](app/SAVED-TALKS.md) — what a save is keyed on, and why identity matters

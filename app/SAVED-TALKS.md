@@ -49,7 +49,7 @@ predictor. Measured against the real thing, that is not where the time goes — 
 rows, the LVGL redraw costs orders of magnitude more than 400 16-byte compares, and
 `isSaved` runs once per row, not once per frame.
 
-```
+```text
 FILE   one 32-hex guid per line,  ~13 KB at 400    durable, shift-proof, human-readable
 RAM    Guid mSaved[kMaxSaved] + count              exact, no collision arithmetic
 ```
@@ -124,7 +124,7 @@ names its keys.
 
 ## Where the pieces live
 
-```
+```text
 Guid.hpp / Guid.cpp            the identity type, 16 bytes, parsing and formatting
 Schedule.hpp / Schedule.cpp    Talk.guid, Talk.hasGuid; GUID <i> <guid>
 UiSettings                     the saved set (guid-keyed), isSaved, clearSaved
@@ -134,3 +134,9 @@ Service / Message::ClearSaved  clears the set, persists, pushes a snapshot
 FilterScreen                   the Clear saved (N) row, its arming, and its count
 ListScreen                     the empty state's count, the gone state, and the press that clears the filter
 ```
+
+## See also
+
+- [README.md](../README.md#how-a-save-is-keyed) — the user-facing summary of a save
+- [ARCHITECTURE.md](ARCHITECTURE.md) — the service, the snapshot builder and the message protocol
+- [DATA-SOURCE.md](../DATA-SOURCE.md) — the feed whose `guid` keys a save

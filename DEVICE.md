@@ -34,9 +34,9 @@ px. Two circles matter, and they are not the same one:
 | 100 | 129 | 55 | 81 | 79 |
 
 So a full-width element belongs near the middle, and anything at the top or bottom must
-be inset hard. `scripts/designcheck.py` measures this rather than trusting the table: it
-fails nothing inside the glass, and reports ink between the two circles as the platform's
-rim band rather than as content sliding under the bezel.
+be inset hard. [`scripts/designcheck.py`](scripts/designcheck.py) measures this rather than
+trusting the table: it fails nothing inside the glass, and reports ink between the two
+circles as the platform's rim band rather than as content sliding under the bezel.
 
 ### Where these numbers come from
 
@@ -81,10 +81,17 @@ hold, which is why the list truncates by design and a detail screen shows the wh
 
 ## Colour
 
-The 40C3 palette, quantised — see `gui/include/gui/Palette.hpp` for the mapping and
-which of the guide's colours collapse into each other on this panel.
+The 40C3 palette, quantised — see
+[`gui/include/gui/Palette.hpp`](app/Software/Apps/LVGL-GUI/gui/include/gui/Palette.hpp) for
+the mapping and which of the guide's colours collapse into each other on this panel.
 
 ## Open
 
 - No audio hardware on the sim host (KVM), so anything audible is unverifiable locally.
 - Battery, wrist-detect and the sensor layer are simulated; their timing is not real.
+
+## See also
+
+- [README.md](README.md) — the app and the screens drawn against this device
+- [app/ARCHITECTURE.md](app/ARCHITECTURE.md) — the layers that turn these limits into layout
+- [docs/manual.md](docs/manual.md) — the user manual

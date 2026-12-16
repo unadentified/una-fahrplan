@@ -18,9 +18,10 @@ python3 scripts/make_support_qr.py --verify   # read the C back and check it is 
 The first command writes `assets/support/freiheitsrechte.png` and, through the SDK's
 `LVGLImage.py --cf A8`, `assets/images/img_support_qr.c`. **That C file is committed**,
 so a build needs neither the script nor the `qrcode` package - the same arrangement
-`assets/mascots/README.md` describes for the Citizens. Needs `UNA_SDK` set (or the
-SDK at `~/una-sdk`), `qrcode`, `pillow` and `pypng`; `LVGLImage.py` imports `lz4`
-at load even for A8, so the script puts a two-line stub on `PYTHONPATH`.
+[`assets/mascots/README.md`](../mascots/README.md) describes for the Citizens. Needs
+`UNA_SDK` set (or the SDK at `~/una-sdk`), `qrcode`, `pillow` and `pypng`;
+`LVGLImage.py` imports `lz4` at load even for A8, so the script puts a two-line stub on
+`PYTHONPATH`.
 
 ## Why the mask is inverted, and why that is the right way round
 
@@ -58,3 +59,7 @@ other scale would give modules of 3 and 4 px and blur the grid a scanner reads.
 - The rendered frame was decoded back to the URL with a real scanner (see the commit
   message of the commit that added it: the check that matters is a decoder reading what
   the panel actually draws, not the mask agreeing with itself.
+
+See also: [README](../../../../../../README.md) for the app as a whole, and
+[`docs/manual.md`](../../../../../../docs/manual.md#6-about) for the About screen that
+draws the QR.

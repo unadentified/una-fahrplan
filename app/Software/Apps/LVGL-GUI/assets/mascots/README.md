@@ -38,7 +38,7 @@ python3 $UNA_SDK/ThirdParty/lvgl/scripts/LVGLImage.py --ofmt C --cf A8 \
 ```
 
 The second command is what `Utilities/Scripts/lvgl_assets/lvgl_assets.py` issues
-for the `images` entry in `../assets.json`; running it directly keeps the fonts
+for the `images` entry in [`../assets.json`](../assets.json); running it directly keeps the fonts
 out of it, and `lvgl_assets.py` needs `npx` for those. `LVGLImage.py` imports
 `lz4` at module load even for A8, which never compresses - a two-line stub on
 `PYTHONPATH` is enough if the package is absent.
@@ -52,3 +52,6 @@ ink (2260 -> 4395 px) and closes the gaps between the hatch lines, so the figure
 being the guide's fine hatch and becomes a heavy solid shape. The artwork is official and
 CC0; the honest options were to render it as drawn or to redraw it, and redrawing it is
 not this app's call to make.
+
+See also: [README](../../../../../../README.md) for the app as a whole, and
+[`DEVICE.md`](../../../../../../DEVICE.md) for the panel the artwork is sized for.

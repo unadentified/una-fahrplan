@@ -1,0 +1,64 @@
+name: Bug report
+description: Something on the watch, in the simulator or in the build does not behave as documented
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem is not a public issue: report it through SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release tag, or the commit you built from
+      placeholder: v1.1.48
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happened
+      options:
+        - UNA Watch
+        - Simulator
+        - Watch build or packaging
+        - Bridge or bake scripts
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Press ...
+        3. See ...
+    validations:
+      required: true
+  - type: input
+    id: screen
+    attributes:
+      label: Screen
+      placeholder: Home, List, Talk, Filter, About or Boot
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched the existing issues for the same problem
+          required: true
+        - label: This is not a security report
+          required: true

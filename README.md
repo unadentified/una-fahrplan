@@ -1,10 +1,31 @@
 # 40C3 Fahrplan
 
+[![Licence: MIT][licence-badge]](LICENSE)
+[![Latest release][release-badge]](https://github.com/unadentified/una-fahrplan/releases)
+[![Release app workflow][workflow-badge]](https://github.com/unadentified/una-fahrplan/actions/workflows/release.yml)
+
 A congress schedule app for **UNA Watch** — built for **40C3**, the 40th Chaos Communication
 Congress, Hamburg, 27–30 December 2026.
 
 The whole programme — 204 talks across four days, seven tracks and five rooms — on your
 wrist, without a phone.
+
+<details>
+<summary>Contents</summary>
+
+- [What it does](#what-it-does)
+- [Screens](#screens)
+- [Install](#install)
+- [Requirements](#requirements)
+- [Build from source](#build-from-source)
+- [Tests](#tests)
+- [How it works](#how-it-works)
+- [Data sources](#data-sources)
+- [Repository layout](#repository-layout)
+- [Licence](#licence)
+- [Contributing](#contributing)
+
+</details>
 
 ## What it does
 
@@ -20,12 +41,15 @@ wrist, without a phone.
 
 | | |
 |---|---|
-| ![Home](docs/screens/home.png) | ![List](docs/screens/list.png) |
+| ![Home screen: a talk marked SAVED, its room, the countdown All - in 12 days](docs/screens/home.png) | ![List screen: the header All tracks with the time, and a talk with its start time under it](docs/screens/list.png) |
 | **Home** — now, next, and how long | **List** — one talk at a time, its start time under it, the time of day in the header |
-| ![Talk](docs/screens/talk.png) | ![Filter](docs/screens/filter.png) |
+| ![Talk screen: a NOT SAVED pill, Day 1, 11:35, the whole title and 40 min - inspect](docs/screens/talk.png) | ![Filter screen: the caption FILTER All tracks, the Saved only switch and the Day: all row](docs/screens/filter.png) |
 | **Talk** — the whole title; `DOWN` opens the talk's own text, plaintext, baked compressed, five lines a page with a page counter ([text view](docs/screens/summary.png)) | **Filter** — saved switch, day, track |
-| ![About](docs/screens/about.png) | ![Talk text](docs/screens/summary.png) |
-| **About** — the app and its data (page 1); a support QR for GFF e.V. (page 2), the filter's last row | **Talk text** — the abstract, paged with `UP`/`DOWN` |
+| ![About screen page 1: ABOUT, FAHRPLAN, the version and Data: c3voc/pretalx](docs/screens/about.png) | ![Talk text screen: a NOT SAVED pill, Day 1, 11:35 · 1/10, and five lines of the abstract](docs/screens/summary.png) |
+| **About** — the app and its data (page 1) | **Talk text** — the abstract, paged with `UP`/`DOWN` |
+
+Page 2 of **About** is a support QR for GFF e.V.; About is the last row of the filter, so it
+is reached from there.
 
 Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. The
 arcs light for the acts a screen offers, and most screens also print the act in words:
@@ -42,9 +66,22 @@ Releases carry the package the UNA app portal accepts: download the `.zip` from
 [Releases](https://github.com/unadentified/una-fahrplan/releases), then upload it at
 [apps.unawatch.com](https://apps.unawatch.com) on the app's **Version** tab.
 
+## Requirements
+
+- **git**, to clone this repository and the SDK.
+- **cmake 3.21 or newer** for the simulator and the watch package, which both call
+  `cmake_minimum_required(VERSION 3.21)`; the host suite configures with 3.10.
+- **A C++17 compiler** (`g++` or `clang++`) for the host suite and the simulator; both
+  projects set `CMAKE_CXX_STANDARD 17`.
+- **SDL2** (`libsdl2-dev` or equivalent) for the simulator.
+- **Python 3** for the bake, the embed scripts and the bridge; CI uses Python 3.11.
+- **arm-none-eabi** for the watch package, or **docker** to borrow the SDK's build image
+  (`xanderhendriks/stm32cubeide:16.0`) for it.
+
 ## Build from source
 
-The app builds against the [UNA SDK](https://github.com/UNAWatch/una-sdk).
+The app builds against the [UNA SDK](https://github.com/UNAWatch/una-sdk), and both the
+simulator and the watch build stop with a fatal error when `UNA_SDK` is unset.
 
 ```bash
 git clone --depth 1 https://github.com/UNAWatch/una-sdk.git
@@ -88,6 +125,30 @@ skipped rather than pretending they ran. [`release.yml`](.github/workflows/relea
 the same script — the three suites on every pull request, the build and the package on every
 tag — so there is one description of the gate rather than two that drift.
 
+## Tests
+
+Four layers. The first three are what CI runs on every pull request, and they are also what
+`render/release-check.sh` runs before it builds the watch package:
+
+```bash
+# 1. the parsers, against real-feed fixtures
+python3 -m unittest discover -s bridge/tests -t bridge
+
+# 2. the portable core: service, filters, saved sets, the message copy
+cmake -S app/Tests/Host -B app/Tests/Host/build
+cmake --build app/Tests/Host/build -j"$(nproc)"
+for t in app/Tests/Host/build/*_test; do ./"$t"; done
+
+# 3. the bake driver: the one component that can overwrite the shipped programme
+python3 -m unittest discover -s scripts/tests -t scripts
+
+# 4. every button at every depth, in the simulator (slow, needs the container)
+python3 tools/walkthrough.py --depth 2 --out render/walk
+```
+
+Or run `bash render/release-check.sh`, which does 1–3 and then the arm build and the
+packaging, and prints what each step did — including the steps it could not run and why.
+
 ## How it works
 
 ### The programme is compiled into the app
@@ -120,7 +181,7 @@ without a release — not before.
 
 The UNA SDK splits an app into a service process (the data) and one or more GUI processes (the
 pixels), exchanging fixed-size messages. The service owns the schedule, the filters and the
-saved set; the GUI owns eight screens. [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) is the map:
+saved set; the GUI owns six screens. [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) is the map:
 the layers, the message ids, and the recipe for adding a screen.
 
 The user's own state — saved talks, preferences — lives in `UiSettingsStore`, separately from
@@ -165,7 +226,7 @@ endpoint, its exact shape, and the date it was last verified against the live ho
 | `bridge/fahrplan_bridge/` | the parsers: the v2 JSON (primary), pretalx JSON, the server-rendered page, Halfnarp, ICS |
 | `scripts/` | the bake and the embed, plus the title and dependency checks |
 | `app/Software/Libs/` | the portable core: service, snapshot builder, schedule, saved talks |
-| `app/Software/Apps/LVGL-GUI/` | the eight screens, the model, the palette |
+| `app/Software/Apps/LVGL-GUI/` | the six screens, the model, the palette |
 | `app/Tests/Host/` | the host suite over the portable core |
 | `tools/walkthrough.py` | the exhaustive simulator walk: every button, every depth |
 | `render/` | the release gate and the canonical render script |
@@ -173,30 +234,6 @@ endpoint, its exact shape, and the date it was last verified against the live ho
 | `DEVICE.md` | the screen and input the UI is designed against |
 | `app/ARCHITECTURE.md` | how the two processes and the message protocol fit together |
 | `app/SAVED-TALKS.md` | the saved set: identity, storage, migration |
-
-## Tests
-
-Four layers. The first three are what CI runs on every pull request, and they are also what
-`render/release-check.sh` runs before it builds the watch package:
-
-```bash
-# 1. the parsers, against real-feed fixtures
-python3 -m unittest discover -s bridge/tests -t bridge
-
-# 2. the portable core: service, filters, saved sets, the message copy
-cmake -S app/Tests/Host -B app/Tests/Host/build
-cmake --build app/Tests/Host/build -j"$(nproc)"
-for t in app/Tests/Host/build/*_test; do ./"$t"; done
-
-# 3. the bake driver: the one component that can overwrite the shipped programme
-python3 -m unittest discover -s scripts/tests -t scripts
-
-# 4. every button at every depth, in the simulator (slow, needs the container)
-python3 tools/walkthrough.py --depth 2 --out render/walk
-```
-
-Or run `bash render/release-check.sh`, which does 1–3 and then the arm build and the
-packaging, and prints what each step did — including the steps it could not run and why.
 
 ## Licence
 
@@ -208,6 +245,12 @@ the fonts ([`Hack-LICENSE.md`](app/Software/Apps/LVGL-GUI/assets/Hack-LICENSE.md
 
 ## Contributing
 
-Issues and pull requests are welcome. The programme is baked into the binary, so a schedule
+Issues and pull requests are welcome. [`CONTRIBUTING.md`](CONTRIBUTING.md) has the build,
+test and bake rules; [`SECURITY.md`](SECURITY.md) says how to report a vulnerability
+privately. The programme is baked into the binary, so a schedule
 correction means re-running the bake (`scripts/bake-schedule.py`) rather than editing data by
 hand.
+
+[licence-badge]: https://img.shields.io/badge/licence-MIT-green.svg
+[release-badge]: https://img.shields.io/github/v/release/unadentified/una-fahrplan.svg
+[workflow-badge]: https://img.shields.io/github/actions/workflow/status/unadentified/una-fahrplan/release.yml

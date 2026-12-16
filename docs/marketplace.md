@@ -43,12 +43,14 @@ there is nothing to download or side-load.
 
 ## Screenshots
 
-- `docs/screens/home.png` — what is on now, and how long until the next one
-- `docs/screens/list.png` — the programme, with start times
-- `docs/screens/talk.png` — one talk in full
-- `docs/screens/filter.png` — saved switch, day and track in one wheel
-- `docs/screens/settings.png` — mascots, and the way to About
-- `docs/screens/about.png` — what the app is, and where the data comes from
+| Path | What it shows |
+|---|---|
+| [`screens/home.png`](screens/home.png) | what is on now, and how long until the next one |
+| [`screens/list.png`](screens/list.png) | the programme, with start times |
+| [`screens/talk.png`](screens/talk.png) | one talk in full |
+| [`screens/summary.png`](screens/summary.png) | a talk's text, paged |
+| [`screens/filter.png`](screens/filter.png) | saved switch, day and track in one wheel |
+| [`screens/about.png`](screens/about.png) | what the app is, and where the data comes from |
 
 ## Category
 
@@ -68,6 +70,12 @@ also prints these beside the button they refer to.
 | Button | Home | List | Talk | Filter |
 | --- | --- | --- | --- | --- |
 | UP | filter | scroll | speakers | scroll |
-| DOWN | next day | scroll | next day (hold) | scroll / next day (hold) |
+| DOWN | next day | scroll | text or page on; next day (hold) | scroll / next day (hold) |
 | SELECT | whole programme | open | save / unsave | pick |
 | BACK | leave | back | back | back |
+
+## See also
+
+- [README.md](../README.md) — what the app is, and how to install it
+- [manual.md](manual.md) — the user manual
+- [DEVICE.md](../DEVICE.md) — the screen the UI is designed against

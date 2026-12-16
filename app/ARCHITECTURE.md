@@ -1,18 +1,19 @@
-# app/ARCHITECTURE.md — how this app is put together
+# How this app is put together
 
 Two processes and a fixed set of messages between them. The service owns the data; the GUI
 owns the pixels; neither can reach into the other. This note is the map. The *why* of the
-app's behaviour lives in `../README.md` (the programme), `SAVED-TALKS.md` (the user's
-state) and `../DEVICE.md` (the screen it has to fit on).
+app's behaviour lives in [`../README.md`](../README.md) (the programme),
+[`SAVED-TALKS.md`](SAVED-TALKS.md) (the user's state) and [`../DEVICE.md`](../DEVICE.md)
+(the screen it has to fit on).
 
 ## The two processes
 
-```
+```text
 FahrplanSvc  (Libs/Sources)          the data: schedule, filters, saved set, storage
       ▲                    │
       │  SDK::send_msg<T>  │  fixed-size messages, ids in Libs/Header/Messages.hpp
       ▼                    ▲
-FahrplanGui  (Apps/LVGL-GUI)         the pixels: eight screens, one wheel, four buttons
+FahrplanGui  (Apps/LVGL-GUI)         the pixels: six screens, one wheel, four buttons
 ```
 
 The split is the SDK's, not ours: an app ships a service process and one or more GUI
@@ -58,7 +59,8 @@ face instead of truncating).
 `scripts/bake-schedule.py` fetches and compacts the feed, `scripts/embed-schedule.py` writes
 it as C into `ScheduleData.c`, and `ScheduleStore` reads that blob at startup. There is no
 file to install and no network at run time; a programme update is an app update. The source
-endpoints are `../DATA-SOURCE.md`; why the trade is worth making is `../README.md`.
+endpoints are [`../DATA-SOURCE.md`](../DATA-SOURCE.md); why the trade is worth making is
+[`../README.md`](../README.md).
 
 ### The talk's text, next to it
 
@@ -81,7 +83,7 @@ is 132 KB and leaves too little heap.
 
 `UiSettings` keeps **one** saved set, keyed on the talk's guid. A guid not in the current
 programme is kept, not discarded: the saved list reports `N saved, gone` and the filter's
-Clear saved row clears it. `SAVED-TALKS.md` is the full design.
+Clear saved row clears it. [`SAVED-TALKS.md`](SAVED-TALKS.md) is the full design.
 
 The filters (room, track, day) and the list mode (all / saved) are **session state**: they do
 not survive a restart. `UiSettingsStore` persists exactly three things — the mascot switch,
@@ -125,3 +127,11 @@ why. The walkthrough is separate because it is slower and needs the simulator im
 No logging framework beyond the SDK's, no JSON at run time, no dynamic allocation in the
 message path, no touch, no network, and no settings for anything the user cannot change.
 Each of those was considered and left out, not forgotten.
+
+## See also
+
+- [README.md](../README.md) — what the app is, its screens and how it is built
+- [SAVED-TALKS.md](SAVED-TALKS.md) — the saved set: identity, storage, clearing
+- [DATA-SOURCE.md](../DATA-SOURCE.md) — the feed, its endpoints and its fallbacks
+- [DEVICE.md](../DEVICE.md) — the screen and input the UI is designed against
+- [docs/manual.md](../docs/manual.md) — the user manual

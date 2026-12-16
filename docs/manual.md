@@ -1,5 +1,20 @@
 # 40C3 Fahrplan — how the app works
 
+<details>
+<summary>Contents</summary>
+
+- [The four buttons](#the-four-buttons)
+- [1. Home](#1-home)
+- [2. The list](#2-the-list)
+- [3. A talk](#3-a-talk)
+- [4. The filter](#4-the-filter)
+- [5. Your own selection](#5-your-own-selection)
+- [6. About](#6-about)
+- [If something looks wrong](#if-something-looks-wrong)
+- [See also](#see-also)
+
+</details>
+
 The whole programme of the 40th Chaos Communication Congress, on your wrist, without a
 phone: 204 talks, 5 rooms, 7 tracks, 4 days. Everything is baked into the app; it never
 needs a connection.
@@ -146,3 +161,8 @@ last row of the filter wheel, and `SELECT` on it opens this screen directly.
   watch. The save is kept in case it returns; `Clear saved (N)` in the filter forgets it.
 - **A title starts scrolling** — it is longer than the glass can show at once; it walks up,
   rests, and comes back.
+
+## See also
+
+- [README](../README.md) — what the app is, and how to build and test it
+- [DEVICE.md](../DEVICE.md) — the screen the layouts are designed against
