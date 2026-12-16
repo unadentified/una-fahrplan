@@ -273,6 +273,9 @@ jobs:
         # The digest the bake prints is a name for the RESULT, so somebody who fetched the
         # same bytes and ran the same script can compare one line with the release rather
         # than diffing generated C.
+        # The container job's default shell is sh, which has no pipefail; bash is what the
+        # tee below needs to keep the bake's exit code.
+        shell: bash
         run: |
           set -o pipefail
           if [ -n "${SCHEDULE_FILE:-}" ]; then
