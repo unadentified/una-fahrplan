@@ -274,6 +274,9 @@ enforced: it currently finds 24 two-step sequences whose second press changes no
 list is work to do rather than a reason to ship blind. The job is separate because it needs a
 simulator build and SDL2, which the arm container has not.
 
+The feed is fetched once per run, by a job of its own, and both the zip and the simulator are
+baked from that one download — so a release never walks one programme and ships another.
+
 Run it by hand the same way. The default runs the simulator in the `una-sim` container; `--native`
 runs a simulator built on your own machine instead, which is what CI does:
 
