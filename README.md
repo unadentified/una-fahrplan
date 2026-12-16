@@ -264,27 +264,29 @@ halfnarp.events.ccc.de ─┘                      │
                       embed-schedule.py ──> ScheduleData.c ──> .uapp
 ```
 
-The build fetches the feed, the bridge compacts it, and `scripts/embed-schedule.py` writes it
-into `ScheduleData.c`; `ScheduleStore` reads that blob at start-up. The watch reads its own copy:
-no programme file to install, nothing to parse from outside, no network code in the app.
+The work happens on the build machine: it fetches the feed, the bridge compacts it, and
+`scripts/embed-schedule.py` writes it into `ScheduleData.c`; `ScheduleStore` reads that blob at
+start-up. Nothing is fetched, parsed or installed on the watch.
 
-The SDK documents a [BLE file transfer
-service](https://github.com/UNAWatch/una-sdk/blob/main/Docs/BLE-File-Transfer-Service.md) that
-reads and writes files on the watch, so a companion app could push a programme file. This app
-does not, and the reasons are about the programme rather than the watch:
+This is the opposite of how a training app works, and deliberately. A workout library changes all
+the time — new plans, edits, personal targets — so loading a JSON at run time is the right shape
+there, and the app pays for parsing and validating whatever it is handed. A congress programme is
+published before the event, revised a few times, then fixed. Baking it in buys four things:
 
-- **A transfer would deliver the same document.** The congress publishes the feed and revises
-  it; the bake reads that feed, so a file pushed from a phone would carry the bytes the app
-  already has, and a revision reaches the watch as a new release either way.
-- **A file can arrive half-written.** The write goes to flash, and a flat battery or a power cut
-  in the middle leaves part of a programme there. The app would have to notice that, refuse it,
-  and fall back to the copy it had.
-- **Every write spends flash.** The part tolerates a finite number of erase cycles, and a
-  programme written from a phone spends some of them for no gain.
+- **The same programme for everyone.** Every install of a release carries identical bytes, so a
+  defect can be reproduced and a missing talk is a property of the build, not of someone's copy.
+- **Something testable.** The suites run against the bytes that ship; there is no untested path
+  from a file on flash into the list.
+- **A stable start.** No parse at launch, no half-written file after a power cut, no two versions
+  to keep in step, and no flash write cycles spent on a programme that will not change.
+- **Nothing for the wearer to do.** First launch works, before any phone or cable.
 
-The trade-off: a new programme is a new release. The release workflow re-bakes the feed and
-publishes it, and the Bluetooth channel stays unused until a day arrives when the programme has
-to change without one.
+The SDK's [BLE file transfer
+service](https://github.com/UNAWatch/una-sdk/blob/main/Docs/BLE-File-Transfer-Service.md) exists
+and a companion app could push a file; this app does not use it for the programme, because none
+of the four would improve and the app would gain the parsing path it exists without. A new
+programme is a new release: the workflow re-bakes the feed, and the Bluetooth channel stays
+unused until a day arrives when the programme has to change without one.
 
 ### Two processes, one message protocol
 
