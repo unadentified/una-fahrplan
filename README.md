@@ -14,6 +14,7 @@ wrist, without a phone.
 <summary>Contents</summary>
 
 - [What it does](#what-it-does)
+- [Privacy](#privacy)
 - [Screens](#screens)
 - [Install](#install)
 - [Requirements](#requirements)
@@ -37,6 +38,14 @@ wrist, without a phone.
 - **Works offline.** The programme is compiled into the app: nothing to download, no network
   at run time.
 
+## Privacy
+
+Nothing leaves the watch. The app makes no network requests at run time, has no account, and
+carries no analytics, no crash reporting and no identifiers. A saved talk is stored in the
+watch's own settings as a talk identity and a title; it is not uploaded anywhere. The programme
+the app ships with is a snapshot of the publicly published congress feed, baked into the binary
+when the build ran.
+
 ## Screens
 
 | | |
@@ -49,7 +58,9 @@ wrist, without a phone.
 | **About** — the app and its data (page 1) | **Talk text** — the abstract, paged with `UP`/`DOWN` |
 
 Page 2 of **About** is a support QR for GFF e.V.; About is the last row of the filter, so it
-is reached from there.
+is reached from there. It is the only external thing in the app, it is the maintainer's choice
+rather than the congress's, and the watch makes no request to draw it — the link opens only if
+someone scans the code.
 
 Four buttons, no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the right. The
 arcs light for the acts a screen offers, and most screens also print the act in words:
@@ -83,6 +94,10 @@ directory, the app is a folder holding its `.uapp`, and the watch finds it on th
 
 **From this repository.** Build it (below), then install the `.uapp` the build leaves in
 `app/OutputLVGL/` exactly as above.
+
+Each release asset carries a SHA-256 digest, shown next to the file on the release page; the zip
+is produced by [`.github/workflows/release.yml`](.github/workflows/release.yml) from the tagged
+commit after the suites passed, and rebuilding that tag runs the same gate.
 
 ## Requirements
 
@@ -238,6 +253,14 @@ alone and exits successfully, so a release before the programme is published is 
 while a source that answers **200 and does not parse** fails the build instead of baking a
 programme with talks or speakers missing. [`DATA-SOURCE.md`](DATA-SOURCE.md) documents every
 endpoint, its exact shape, and the date it was last verified against the live host.
+
+### Attribution
+
+Titles, abstracts, speaker names and room names are the congress's and the speakers', taken
+unchanged from that feed; the MIT licence here covers the code, not that text. The app names its
+source on the About screen. Nothing is invented to fill a gap: a talk the feed does not carry
+does not appear, and if a speaker withdraws an abstract upstream, the next bake drops it — this
+app is a snapshot, not a second copy of record.
 
 ## Repository layout
 

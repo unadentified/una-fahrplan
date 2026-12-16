@@ -186,6 +186,19 @@ build. A source that answers **200 and cannot be parsed** is the opposite — it
 bake with exit 1 and writes nothing, because the next source down is a different
 programme (and, at the bottom of the list, one with no identities at all).
 
+## Licence and attribution
+
+The feeds are published by the congress for its own programme; this repository claims no rights
+over their contents. What the app carries — titles, abstracts, speaker names, rooms, tracks — is
+reproduced unchanged from whichever feed the bake selected, and belongs to the congress and to
+the individual speakers. The MIT licence in this repository covers the code only.
+
+Consequences worth stating plainly: a talk missing from the feed is missing from the app, because
+nothing is written by hand to fill the gap; and a withdrawal upstream reaches the app at the next
+bake, which is also why the app ships the date and source of its programme rather than pretending
+to be live. The "40C3" name and the UNA Watch marks belong to their owners and are used
+descriptively.
+
 ## See also
 
 - [README.md](README.md) — the app, its screens and the way the programme is baked in
