@@ -131,6 +131,22 @@ way. Release tags are signed with the key in
   build and says so. The container is a fallback, not an equal alternative.
   [Why this compiler](#why-arm-none-eabi).
 
+### Dependencies: a delay, not a pin
+
+This repository pins nothing and ships no lockfile. The policy is a delay: use a version that
+has been published for at least five days, so a broken or compromised upload is found by someone
+else first. Apply it in your own environment, with whatever your resolver offers — for example
+`uv pip install --exclude-newer 2026-12-10`, or install as usual and then ask this repository's
+checker what is too new:
+
+```bash
+python3 scripts/check-dep-age.py --min-age-days 5
+```
+
+The release build applies the same rule rather than a pin, so what CI installs is recent but not
+brand new. Nothing here decides a version for you; a lockfile would reproduce one machine's
+choice and, worse, stop receiving fixes.
+
 ### Why Python 3.11 to 3.15
 
 The window is the set of CPython releases that still receive security fixes, not a claim that
@@ -249,8 +265,11 @@ python3 tools/walkthrough.py --depth 2 --out render/walk
 ```
 
 Or run `bash render/release-check.sh`, which does 1–3 and then the arm build and the packaging,
-and prints what each step did, including the steps it could not run and why. The walkthrough is
-separate because it is slower and needs the simulator build.
+and prints what each step did, including the steps it could not run and why.
+
+The walkthrough is *not* part of that gate, and CI does not run it: it needs a simulator build and
+a run at every depth, which is minutes rather than seconds. Run it by hand when the screens or the
+button handling change, and before a release you care about; nothing in the release claims it ran.
 
 ## How it works
 
