@@ -57,9 +57,11 @@ is added to the account; the check above does not depend on that, or on GitHub.
 - Dependabot alerts and security updates; `dependabot.yml` keeps the pinned actions current.
 - Private vulnerability reporting, through the advisory form above.
 - A ruleset on `main`: no deletion, no force push, linear history.
-- Commits are signed with the same key as the tags. GitHub shows them Verified once that key is
-  added at Settings → SSH and GPG keys; the branch rule does not *require* signatures until then,
-  because a rule cannot be satisfied by a signature the account has not published.
+- A ruleset on `v*` tags: no deletion, no update. A published release tag cannot be moved, so the
+  commit a release names stays the commit that was released.
+- Release tags verify on GitHub itself, because the signing key is on the account. Commits are
+  not signature-required yet: the machine's commits carry a second identity whose key and email
+  are not registered, and a rule that rejects every push is worse than no rule.
 - Workflow permissions are read-only by default; only the release job asks for `contents: write`.
 - Every action is pinned by commit SHA, and the Python build container is a fixed image.
 
