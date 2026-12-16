@@ -320,6 +320,24 @@ of the four would improve and the app would gain the parsing path it exists with
 programme is a new release: the workflow re-bakes the feed, and the Bluetooth channel stays
 unused until a day arrives when the programme has to change without one.
 
+#### Checking the talks against your own bake
+
+A release names two things, and they answer different questions.
+
+```bash
+curl -sSL -o fahrplan.v2.json \
+  https://fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json
+sha256sum fahrplan.v2.json
+python3 scripts/bake-schedule.py --source events-json --events fahrplan.v2.json \
+  --year 2026 --out /tmp/bake/ScheduleData.c
+```
+
+The feed hash says whether you have the same bytes the release was built from; the `programme
+digest` the bake prints says whether those bytes were turned into the same talks. If the feed hash
+differs, the feed has been revised and the release is older — that is expected. If the feed hash
+matches and the digest does not, the code that bakes differs from the tag, and that is the case
+worth chasing. Both are one line to compare, which is the point of printing them.
+
 ### Two processes, one message protocol
 
 The UNA SDK splits an app into a service process (the data) and one or more GUI processes (the

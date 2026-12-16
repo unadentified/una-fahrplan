@@ -51,6 +51,7 @@ is not a 404), 2 bad usage.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -305,7 +306,22 @@ def _bake(programme, label, args, wire, *, speakers_by_design: bool = False) -> 
         tmp.unlink(missing_ok=True)
     if rc != 0:
         return rc
-    return _bake_abstracts(programme, args, label)
+    rc = _bake_abstracts(programme, args, label)
+    if rc == 0:
+        # A NAME FOR THE BAKED PROGRAMME, not for the feed. Two people who fetched the same
+        # bytes and ran the same script get the same digest; a different one means either a
+        # different feed or a different tree, and the feed hash in the release tells them
+        # which. Printed last, so a reader can copy one line and compare it.
+        print(f"  programme digest: {_digest(args.out)}")
+    return rc
+
+
+def _digest(out: str) -> str:
+    """sha256 over the two files this bake writes, in a fixed order."""
+    h = hashlib.sha256()
+    for path in (Path(out), Path(out).with_name("AbstractData.c")):
+        h.update(path.read_bytes())
+    return h.hexdigest()[:16]
 
 
 def _bake_abstracts(programme, args, label: str) -> int:

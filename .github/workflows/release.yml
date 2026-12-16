@@ -154,6 +154,7 @@ jobs:
       schedule_sha: ${{ steps.schedule.outputs.sha }}
       schedule_bytes: ${{ steps.schedule.outputs.bytes }}
       schedule_outcome: ${{ needs.schedule.outputs.outcome }}
+      schedule_digest: ${{ steps.bake.outputs.digest }}
     runs-on: ubuntu-latest
     container: xanderhendriks/stm32cubeide:16.0
     # A backstop, not a budget - the SDK sets 30 minutes for the same reason.
@@ -263,17 +264,25 @@ jobs:
           echo "PROVENANCE=$RUNNER_TEMP/feed/schedule-provenance.json" >> "$GITHUB_ENV"
 
       - name: Bake the programme into the app
+        id: bake
         # Compact the pinned feed and compile it in - so the artifact carries the programme
         # and nobody sideloads anything. This is also the update mechanism: nothing delivers
         # a schedule to the watch at run time, so a feed change reaches the wearer by
         # producing a new version here.
+        #
+        # The digest the bake prints is a name for the RESULT, so somebody who fetched the
+        # same bytes and ran the same script can compare one line with the release rather
+        # than diffing generated C.
         run: |
+          set -o pipefail
           if [ -n "${SCHEDULE_FILE:-}" ]; then
             python3 scripts/bake-schedule.py --source events-json \
-              --events "$SCHEDULE_FILE" --year "${CONGRESS_YEAR:-2026}"
+              --events "$SCHEDULE_FILE" --year "${CONGRESS_YEAR:-2026}" | tee "$RUNNER_TEMP/bake.log"
           else
-            python3 scripts/bake-schedule.py --year "${CONGRESS_YEAR:-2026}"
+            python3 scripts/bake-schedule.py --year "${CONGRESS_YEAR:-2026}" | tee "$RUNNER_TEMP/bake.log"
           fi
+          D=$(sed -n 's/.*programme digest: //p' "$RUNNER_TEMP/bake.log" | tail -1)
+          echo "digest=$D" >> "$GITHUB_OUTPUT"
 
       - name: Smoke the freshly baked programme
         # The test job ran these suites against the committed programme. This runs them
@@ -453,9 +462,10 @@ jobs:
           gh release view "$GITHUB_REF_NAME" --json body -q .body > "$RUNNER_TEMP/body.md"
           case "${{ needs.build.outputs.schedule_outcome }}" in
             ok)
-              printf '\n**Programme**\n\n`fahrplan.v2.json`, %s bytes, sha256 `%s`\n' \
+              printf '\n**Programme**\n\n`fahrplan.v2.json`, %s bytes, sha256 `%s`\n\nBaked from those bytes: programme digest `%s`. Fetch the same feed, bake it, and your own digest is the comparison - no need to diff generated C.\n' \
                 "${{ needs.build.outputs.schedule_bytes }}" \
-                "${{ needs.build.outputs.schedule_sha }}" >> "$RUNNER_TEMP/body.md"
+                "${{ needs.build.outputs.schedule_sha }}" \
+                "${{ needs.build.outputs.schedule_digest }}" >> "$RUNNER_TEMP/body.md"
               ;;
             absent)
               printf '\n**Programme**\n\nThe feed answered 404 or 410 when this release was built, so the talks are the committed ones.\n' \
