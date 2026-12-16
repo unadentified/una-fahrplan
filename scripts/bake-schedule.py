@@ -106,9 +106,12 @@ def _from_events_json(args):
     from fahrplan_bridge import events_json   # local: sys.path is set up in main()
 
     if args.events:
-        label = args.events
-        print(f"bake-schedule: v2 JSON programme from {label}")
-        raw = Path(label).read_bytes()
+        # The header names the FEED, not the path the file happens to sit at: two people who
+        # downloaded the same export must bake the same bytes, or the digest that makes
+        # their bakes comparable would differ by a temp directory.
+        label = events_json.events_url(args.year)
+        print(f"bake-schedule: v2 JSON programme from {args.events} (source: {label})")
+        raw = Path(args.events).read_bytes()
     else:
         label = events_json.events_url(args.year)
         print(f"bake-schedule: fetching {label}")
