@@ -113,8 +113,10 @@ them.
 - **Python 3** for the bake, the embed scripts and the bridge. CI runs 3.13; the code follows
   the interpreters that still receive security fixes, which is 3.11 to 3.15 as of December 2026
   (3.11 is security-only until October 2027 — 3.12 or newer is the better choice).
-- **arm-none-eabi** for the watch package, or **docker** to borrow the SDK's build image
-  (`xanderhendriks/stm32cubeide:16.0`) for it.
+- **A bare-metal Arm compiler** for the watch package: `arm-none-eabi-gcc` 13.3, the one
+  STM32CubeIDE 16.0 ships. Without it on the host the gate borrows **docker** and runs the build
+  inside `xanderhendriks/stm32cubeide:16.0`, which carries the same compiler; it is a fallback,
+  not an alternative. [Why this compiler](#why-arm-none-eabi).
 
 ## Build from source
 
