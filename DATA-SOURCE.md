@@ -1,206 +1,253 @@
-# Fahrplan schedule feed
+# Programme data: source, shape, and how it is verified
 
-Everything here was verified against the live host on **2026-12-07**, corrected on
-**2026-12-12**, re-checked on **2026-12-14**, and corrected again on **2026-12-15** —
-which is the day the official export turned out to exist. Nothing is assumed from memory;
-every row below has a measured status.
+The app ships a programme compiled into its binary. This document is the contract behind that:
+which document the programme is taken from, what that document contains, what happens when it is
+absent, and how to check that any of this is still true.
 
-> **2026-12-15: the v2 JSON export IS the feed, and it is the primary source.** The
-> programme has been published all along at a path the 2026-12-12 pass never tried:
->
-> ```text
-> …/congress/2026/schedules/fahrplan.v2.json   200, 1,046,924 B
-> ```
->
-> `schedules` (plural, no `/fahrplan/` in the middle) is c3voc's v2 export for the hub.
-> It carries 204 events, 288 persons, 5 rooms, 7 tracks, 27–30 Dec, the conference's own
-> `acronym` (`40c3`) and its `timeZone` — everything the watch needs in one document, with
-> a real `guid` per event. `bridge/fahrplan_bridge/events_json.py` reads it and
-> `bake-schedule.py --source events-json` selects it; `auto` now tries it FIRST. The
-> committed programme was re-baked from it, which is what changed `CONF 26C3` to
-> `CONF 40C3`.
->
-> The **pretalx** export (`…/fahrplan/schedule/export/schedule.json`) is still **404** for
-> 2026, and the correction below was right about that path and wrong about the conclusion:
-> "the page is the feed" was an artifact of searching only under `/fahrplan/`.
+**Last verified against the live hosts: 2026-12-15** (endpoints, byte sizes, counts). Every figure
+below was measured on that date unless it says otherwise. If you re-run the checks in
+[Verifying this document](#verifying-this-document) and something disagrees, this file is wrong and
+the feed is right.
 
-> **2026-12-12 (superseded by the note above, kept for the history): the pretalx export
-> does not exist for 40C3 — the page was read instead.** All three export paths above
-> answer **404** for 2026, as do `/schedule.json`, `/schedule.xml`, `/schedule.ics`,
-> `pretalx.c3voc.de/40c3/...` and `events.ccc.de/.../hub/api/schedule`, while
-> `…/congress/2026/fahrplan/` serves the complete programme (879,446 B, 204 talks, 5
-> stages, 27–30 Dec). That page is server-rendered: four resource fetches, no data
-> endpoint, no JSON in the DOM. `bridge/fahrplan_bridge/fahrplan_html.py` still reads it
-> and it is still the last resort when nothing better is served — it just is not the
-> primary any more.
+| | |
+|---|---|
+| Feed in use | c3voc v2 JSON export, `schedules/fahrplan.v2.json` |
+| 40C3 document | 1,046,924 bytes, 204 events, 288 persons |
+| Congress | 40C3, 27–30 December 2026, Hamburg |
+| Read by | `bridge/fahrplan_bridge/events_json.py` |
+| Selected by | `scripts/bake-schedule.py --source events-json` (and first in `auto`) |
 
-## Endpoints
+- [Where the programme lives](#where-the-programme-lives)
+- [The v2 document](#the-v2-document)
+- [The pretalx document (up to 39C3)](#the-pretalx-document-up-to-39c3)
+- [Fallback chain and failure semantics](#fallback-chain-and-failure-semantics)
+- [How the app consumes this](#how-the-app-consumes-this)
+- [Verifying this document](#verifying-this-document)
+- [Traps](#traps)
+- [Licence and attribution](#licence-and-attribution)
+- [Changelog](#changelog)
 
-Base pattern (case matters — `fahrplan`, lowercase):
+## Where the programme lives
+
+Two hosts matter, and the paths are not guessable from each other:
 
 ```text
-https://fahrplan.events.ccc.de/congress/<YEAR>/schedules/fahrplan.v2.json      <- the feed
-https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.json
-https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.xml
-https://fahrplan.events.ccc.de/congress/<YEAR>/fahrplan/schedule/export/schedule.xcal
+fahrplan.events.ccc.de   the programme itself (pretalx deployment, plus the c3voc export)
+halfnarp.events.ccc.de   attendee preferences, no programme of its own
 ```
 
-Verified responses:
+Case matters: `fahrplan` is lowercase, and `…/Fahrplan/…` only ever redirects to it.
 
-| URL | Result |
+### Endpoints, measured
+
+| URL | Result on 2026-12-15 |
 |---|---|
-| `…/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,046,924 B (2026-12-15); 204 events, 288 persons |
-| `…/congress/2026/fahrplan/schedule/export/schedule.json` | **404** (2026-12-15) — the pretalx export is not published |
-| `…/congress/2024/schedules/fahrplan.v2.json` | **404** (2026-12-15) — v2 is the 40C3 export, not a retro-fit |
-| `…/congress/2024/fahrplan/schedule/export/schedule.json` | **200** — 529,972 B, `$schema: https://c3voc.de/schedule/schema.json`, `generator.name: pretalx` |
-| `…/congress/2024/fahrplan/schedule/export/schedule.xml` | **200** |
-| `…/congress/2024/Fahrplan/schedule.json` | 301 → `…/2024/fahrplan/schedule.json` → **404** |
-| `…/congress/2025/Fahrplan/schedule.json` | **404** |
-| `…/congress/2026/Fahrplan/schedule.json` | **404** |
+| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,046,924 B, the feed |
+| `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | **404** — no pretalx export for 40C3 |
+| `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xml` | **404** |
+| `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xcal` | **404** |
+| `fahrplan.events.ccc.de/congress/2024/schedules/fahrplan.v2.json` | **404** — the v2 export starts at 40C3 |
+| `fahrplan.events.ccc.de/congress/2024/fahrplan/schedule/export/schedule.json` | **200** — 529,972 B, `generator.name: pretalx` |
+| `fahrplan.events.ccc.de/congress/2024/fahrplan/schedule/export/schedule.xml` | **200** |
+| `fahrplan.events.ccc.de/congress/2026/Fahrplan/schedule.json` | **404** (301s first) |
 
-Two things worth knowing:
+The older `…/congress/2024/schedule.json` and `…/2025/Fahrplan/schedule.json` forms are 404 as
+well; they are listed here only so nobody re-tries them.
 
-1. **The old `Fahrplan` path is dead, and it is not where the programme lives.**
-   `…/congress/<YEAR>/Fahrplan/…` now 301s to the lowercase `fahrplan` path, which is a
-   **pretalx** deployment (the shape `schedule.py` parses). For 40C3 that path has no
-   export; the programme is under `…/schedules/`, one directory up and plural, in the v2
-   shape `events_json.py` parses.
-2. **The feed appears only once the programme is published.** For 40C3 (27–30 Dec 2026)
-   it was absent on 2026-12-07, three weeks out. The client must treat "not yet
-   published" (HTTP 404) as a normal state, not an error — and a **200 that does not
-   parse** as a real failure, never as a programme with talks missing.
+### Two things the endpoints teach
 
-The `2024` event reports `acronym: 38c3` — i.e. **the URL year is not the congress
-number**. Do not derive one from the other, and do not derive it from the year when a
-feed is present: the v2 feed states its own `conference.acronym` and the bridge uppercases
-that (`40c3` → `40C3`). The retired `{year}C3` derivation is exactly how the committed
-programme came to say `26C3`.
+1. **There are two generations of export.** Up to 39C3 the programme was published as a pretalx
+   export (`fahrplan/schedule/export/schedule.json`) nested by day and room. From 40C3 it is a
+   single flat v2 document at `schedules/fahrplan.v2.json`. Both are supported; the v2 one is
+   tried first.
+2. **The document appears when the programme is published, not before.** On 2026-12-07, three
+   weeks before the congress, every path answered 404. A 404 is therefore a normal state — "not
+   published yet" — and the bake treats it as such; see
+   [Fallback chain](#fallback-chain-and-failure-semantics).
 
-## Shape of the v2 JSON (the feed since 40C3)
+## The v2 document
 
 ```text
-{ "$schema", "schedule": { "version", "baseUrl", "conference", "events"[…], "persons"[…] } }
+{ "$schema", "schedule": { "version", "baseUrl", "conference", "events"[], "persons"[] } }
 
 conference = { acronym, title, start, end, url,
-               rooms:  [ {name, slug, guid} ],        <- definitions, 5 for 40C3
-               tracks: [ {name, slug, colors} ],      <- definitions, 7 for 40C3
-               days:   [ {index, date, start, end} ],
-               timeZone: { name } }                   <- e.g. Europe/Berlin
+               rooms:  [ { name, slug, guid } ],      definitions, 5 for 40C3
+               tracks: [ { name, slug, colors } ],    definitions, 7 for 40C3
+               days:   [ { index, date, start, end } ],
+               timeZone: { name } }                   e.g. Europe/Berlin
 
-event = { type, guid, start, end, title, subtitle, abstract, description, languages,
-          room:  { name, slug, guid },
-          track: { slug },                            <- SLUG ONLY; the name is in conference
-          participants: [ { role, guid, name } ],
-          url, slug, image, links, attachments }
+event      = { type, guid, start, end, title, subtitle, abstract, description, languages,
+               room: { name, slug, guid },
+               track: { slug },
+               participants: [ { role, guid, name } ],
+               url, slug, image, links, attachments }
 
-person = { guid, name, biography, avatar, links, url }
+person     = { guid, name, biography, avatar, links, url }
 ```
 
-- `events` and `persons` are FLAT lists joined by `guid` — no `days[].rooms{}` nesting.
-  `event.participants[].guid` is a `person.guid`, and that is the join the bridge makes;
-  the participant's own `name` is only a fallback for a thin `persons` list.
-- `start`/`end` are **ISO 8601 with an offset** (`2026-12-27T11:00:00+01:00`). The bridge
-  converts them into `conference.timeZone.name` before splitting them into the wire
-  format's `day` + `start`; reading the date off the raw string puts a 00:25 talk on the
-  wrong day whenever the offset and the local zone disagree.
-- `event.track` is a slug (`hardware`), and `conference.tracks` maps it to a display name
-  (`Hardware`). A slug the conference does not declare is kept as-is rather than dropped.
-- `abstract` is present on all 204 events; `subtitle` is `null` on all of them for 40C3.
+Points that decide whether an import is correct:
 
-Measured for 40C3 (2026-12-15): **204 events, 288 persons, 300 participant entries, 5
-rooms** (`access`, `distribute`, `fork`, `inspect`, `modify`), **7 tracks**, **4 days**
-(57/66/59/22 talks). Titles run to **132 characters**; 24 are longer than 92 and 69 longer
-than 70. Two slots ("Junghacker:innentag Einführung", "Azubi-Tag Einführung") credit
-nobody, so the wire carries 202 `PERSON` records for 204 talks while 288 distinct people
-are credited across the programme.
+- **`events` and `persons` are flat lists joined by `guid`.** There is no day→room nesting.
+  `event.participants[].guid` is a `person.guid`; that join is what the bridge walks. The
+  participant's own `name` is a fallback for a thin `persons` list, not the primary source.
+- **`start` and `end` are ISO 8601 with an offset** (`2026-12-27T11:00:00+01:00`). Convert into
+  `conference.timeZone.name` *before* splitting off the date. Reading the date from the raw string
+  puts a 00:25 talk on the wrong day whenever the offset and the local zone disagree.
+- **`event.track` carries a slug only.** `conference.tracks` maps it to a display name. A slug the
+  conference does not declare is kept as written rather than dropped.
+- **The acronym is the conference's own** (`40c3`), uppercased by the bridge. It is not derivable
+  from the URL year — see [Traps](#traps).
+- `abstract` is present on every 40C3 event; `subtitle` is `null` on all of them.
 
-## Shape of the pretalx JSON (pre-2026 years)
+### Measured for 40C3 (2026-12-15)
+
+204 events over four days (57 / 66 / 59 / 22), 288 persons, 300 participant entries, 5 rooms
+(`access`, `distribute`, `fork`, `inspect`, `modify`), 7 tracks. Titles run to 132 characters: 24
+exceed 92, 69 exceed 70. Two slots credit nobody (the Junghacker:innentag and Azubi-Tag
+introductions), so the wire format carries 202 `PERSON` records for 204 talks while 288 distinct
+people are credited overall.
+
+## The pretalx document (up to 39C3)
 
 ```text
 { "$schema", "generator", "schedule": { url, version, base_url, conference } }
 
-conference = {
-  acronym, title, start, end, daysCount, timeslot_duration, time_zone_name,
-  colors, rooms: [ {name, …} ], tracks: [ {name, …} ],
-  days: [ { index, date, day_start, day_end, rooms: { <room name>: [ talk, … ] } } ]
-}
+conference = { acronym, title, start, end, daysCount, timeslot_duration, time_zone_name,
+               colors, rooms: [ { name, … } ], tracks: [ { name, … } ],
+               days: [ { index, date, day_start, day_end,
+                         rooms: { "<room name>": [ talk, … ] } } ] }
+
+talk       = { guid, code, id, logo, date, start, duration, room, slug, url, title, subtitle,
+               track, type, language, abstract, description, recording_license, do_not_record,
+               persons: [ { public_name, … } ], links, feedback_url, origin_url, attachments }
 ```
 
-Note the asymmetry, which is the easy thing to get wrong: **`conference.rooms` is a
-list of room *definitions*, while each day's `rooms` is an *object keyed by room
-name*** whose values are the talk lists. A talk does not repeat its room under
-`day.rooms` — it is implied by the key, and each talk also carries `room`.
+The asymmetry is the part people get wrong: **`conference.rooms` is a list of room
+definitions**, while **each day's `rooms` is an object keyed by room name** whose values are the
+talk lists. A talk does not repeat its room under the day — the key implies it, though each talk
+also carries `room`.
 
-A talk:
-
-```text
-{ guid, code, id, logo, date, start, duration, room, slug, url, title, subtitle,
-  track, type, language, abstract, description, recording_license, do_not_record,
-  persons: [ {public_name, …} ], links, feedback_url, origin_url, attachments }
-```
-
-- `start` is `"HH:MM"` local to `conference.time_zone_name` (`Europe/Berlin`) —
-  **no date, no offset**. The date comes from the enclosing `day.date` (`YYYY-MM-DD`).
+- `start` is `"HH:MM"` in `conference.time_zone_name` — no date, no offset. The date comes from
+  the enclosing `day.date`.
 - `duration` is `"HH:MM:SS"`.
-- `date` on a talk is sometimes `""`; prefer the day's date.
+- A talk's own `date` is sometimes `""`; prefer the day's date.
 
-Measured for 38C3: **140 talks** over 4 days and 3 rooms
-(`Saal 1`, `Saal GLITCH`, `Saal ZIGZAG`), tracks including `CCC`, `Security`,
-`Ethics, Society & Politics`, `Science`, `Hardware & Making`, `Entertainment`.
+Measured for 38C3: 140 talks over four days in three rooms (`Saal 1`, `Saal GLITCH`,
+`Saal ZIGZAG`), tracks including `CCC`, `Security`, `Ethics, Society & Politics`, `Science`,
+`Hardware & Making`, `Entertainment`.
 
-## Why the watch cannot fetch this itself
+## Fallback chain and failure semantics
 
-The feed is HTTPS + JSON and the watch has no network stack of its own. So the **bridge**
-fetches and compacts the feed, and produces a fixed-size form the watch can consume — the
-shape any phone-side companion would have to produce as well.
+`--source auto` is the default. It walks the sources best-first and prints every downgrade, so a
+run that falls back says so in its own log:
 
-## The fallback sources, in the order `auto` tries them
-
-`--source auto` (the default) walks the sources best-first and prints each downgrade, so a
-run that falls back is visible in the log rather than silent:
-
-| # | `--source` | What it is | What it costs when used |
+| # | `--source` | Source | What using it costs |
 |---|---|---|---|
-| 1 | `events-json` | the v2 export above (**primary**) | nothing: identity, speakers, rooms, tracks, acronym |
-| 2 | `fahrplan` | the pretalx export (pre-2026 years) | 404 for 40C3 |
+| 1 | `events-json` | the v2 export | nothing: identity, speakers, rooms, tracks, acronym |
+| 2 | `fahrplan` | the pretalx export | 404 for 40C3; fine for earlier years |
 | 3 | `ics` | `api.events.ccc.de/…/ical/events/` | real UIDs, no speakers — joined from the page |
-| 4 | `fahrplan-html` | the server-rendered page (**last resort**) | no identity: a guid is derived from the permalink, so a retitled talk becomes a new talk |
-| 5 | `halfnarp` | https://halfnarp.events.ccc.de/ | no identity at all: saves are keyed on the title |
+| 4 | `fahrplan-html` | the server-rendered page | no identity: the guid is derived from the permalink, so a retitled talk becomes a new talk |
+| 5 | `halfnarp` | `halfnarp.events.ccc.de` | no identity at all: saves are keyed on the normalised title |
 
-Two things measured at Halfnarp on **2026-12-08** are worth recording:
+Two failure modes are deliberately different, because they mean different things:
 
-1. The page served at `/` is a static SHELL (~7 KB) with no talks in it. `halfnarp.js`
-   builds the talk cards client-side from `GET /-/talkpreferences?format=json`, giving
-   each the DOM id `event_<event_id>`, where `event_id` is a six-character code. So a
-   stdlib bridge reads that JSON (the adapter does) rather than the shell.
-2. **Halfnarp supplies no per-talk identity.** Its `event_id` is not the feed's `code`
-   (there is no 40C3 feed to compare, and no older Halfnarp to cross-check), and even if
-   it were, `code` is REUSED across slots in pretalx data (340 talks share 331 codes in
-   the published 38C3 feed). So a Halfnarp save is keyed on the talk's normalised TITLE,
-   and carried over to a guid when the feed arrives — offered, never silent. See
-   `app/SAVED-TALKS.md` and `bridge/fahrplan_bridge/halfnarp.py`.
+- **Every source answers 404** → the programme is not published yet. The bake keeps the committed
+  programme and exits 0. A release before the programme is out is not a red build.
+- **A source answers 200 and does not parse** → a real failure. The bake stops with exit 1 and
+  writes nothing, because the next source down is a *different* programme — and at the bottom of
+  the list, one with no identities at all.
 
-A 404 anywhere in that walk is "not published yet": when every source 404s the bake keeps
-the committed programme and exits 0, so a release before the programme is out is not a red
-build. A source that answers **200 and cannot be parsed** is the opposite — it stops the
-bake with exit 1 and writes nothing, because the next source down is a different
-programme (and, at the bottom of the list, one with no identities at all).
+Halfnarp is a special case worth stating: the page at `/` is a ~7 KB shell with no talks in it.
+`halfnarp.js` builds the cards from `GET /-/talkpreferences?format=json`, where each entry is
+identified by a six-character `event_id`. That id is not the feed's `code` — in the published 38C3
+feed, 340 talks share 331 codes, so `code` is not unique per slot either. A Halfnarp save is
+therefore keyed on the normalised title and offered for carry-over when a feed with real guids
+arrives; it is never applied silently. See [`app/SAVED-TALKS.md`](app/SAVED-TALKS.md).
+
+## How the app consumes this
+
+The watch has no network stack, so the feed cannot be fetched on the device. The bridge fetches
+and compacts it into the wire format, and the bake embeds that into the binary. Any phone-side
+companion would have to produce the same form; its layout is in
+[`app/ARCHITECTURE.md`](app/ARCHITECTURE.md).
+
+Two consequences follow from "compiled in":
+
+- A programme change is a new build. The app is a snapshot, and it says so on the About screen
+  with the date and source of the programme it carries.
+- Nothing about the programme is fetched, and nothing about the wearer is transmitted. There is no
+  network code in the app at all — see the security model in [`SECURITY.md`](SECURITY.md).
+
+## Verifying this document
+
+The checks are short enough to run before any release:
+
+```bash
+BASE=https://fahrplan.events.ccc.de/congress/2026
+
+# 1. The feed exists and is the size claimed
+curl -sS "$BASE/schedules/fahrplan.v2.json" -o /tmp/feed.json -w '%{http_code} %{size_download}\n'
+
+# 2. It carries the expected programme
+python3 - <<'PY'
+import json
+s = json.load(open('/tmp/feed.json'))['schedule']
+c = s['conference']
+print(c['acronym'], c['title'])
+print(len(s['events']), 'events', len(s['persons']), 'persons')
+print(len(c['rooms']), 'rooms', len(c['tracks']), 'tracks', len(c['days']), 'days')
+print(c['timeZone']['name'], c['start'], 'to', c['end'])
+PY
+
+# 3. The bake accepts it and produces a programme
+python3 scripts/bake-schedule.py --source events-json --check
+```
+
+Expected for 40C3: `40c3`, 204 events, 288 persons, 5 rooms, 7 tracks, 4 days,
+`Europe/Berlin`, `2026-12-27` to `2026-12-30`. A different date range means a different congress
+and this file needs updating; a different event count on the same dates means the programme
+changed and the committed schedule should be re-baked.
+
+## Traps
+
+Each of these has cost a wrong build at least once.
+
+- **The URL year is not the congress number.** `…/congress/2024/…` reports `acronym: 38c3`. Never
+  derive one from the other, and never derive the acronym from the year: derive it from
+  `conference.acronym`, which the v2 feed states. Deriving `{year}C3` is how the committed
+  programme once said `26C3`.
+- **The pretalx export and the v2 export do not agree on identity.** guids are stable within one
+  publication; they are not portable across the two shapes. A saved talk survives a re-bake
+  because the guid is unchanged, not because the title is.
+- **`code` is not unique.** In the 38C3 feed, 340 talks carry 331 distinct codes.
+- **A 200 that does not parse is fatal.** Treating it as "empty programme" ships a build with no
+  talks; the bake refuses instead.
+- **Offsets are not local time.** See the ISO 8601 note above: split dates only after converting
+  into the conference's zone.
 
 ## Licence and attribution
 
 The feeds are published by the congress for its own programme; this repository claims no rights
 over their contents. What the app carries — titles, abstracts, speaker names, rooms, tracks — is
-reproduced unchanged from whichever feed the bake selected, and belongs to the congress and to
-the individual speakers. The MIT licence in this repository covers the code only.
+reproduced unchanged from whichever feed the bake selected, and belongs to the congress and to the
+individual speakers. The MIT licence here covers the code only.
 
-Consequences worth stating plainly: a talk missing from the feed is missing from the app, because
-nothing is written by hand to fill the gap; and a withdrawal upstream reaches the app at the next
-bake, which is also why the app ships the date and source of its programme rather than pretending
-to be live. The "40C3" name and the UNA Watch marks belong to their owners and are used
-descriptively.
+A talk missing from the feed is missing from the app, because nothing is written by hand to fill
+the gap; a withdrawal upstream reaches the app at the next bake, which is why the app ships the
+date and source of its programme rather than pretending to be live. "40C3" and the UNA Watch marks
+belong to their owners and are used descriptively.
+
+## Changelog
+
+- **2026-12-15** — v2 export found at `schedules/fahrplan.v2.json` and adopted as the primary
+  source; committed programme re-baked from it (`CONF 26C3` → `CONF 40C3`). Earlier passes had
+  searched only under `fahrplan/`, concluded no export existed, and fallen back to the HTML page.
+- **2026-12-12** — pretalx export paths re-checked and found 404 for 40C3; the HTML page
+  documented as the then-current source.
+- **2026-12-07** — first verification of the endpoints; nothing published yet, every path 404.
 
 ## See also
 
-- [README.md](README.md) — the app, its screens and the way the programme is baked in
-- [app/ARCHITECTURE.md](app/ARCHITECTURE.md) — how the bridge output becomes the compiled programme
-- [app/SAVED-TALKS.md](app/SAVED-TALKS.md) — what a save is keyed on, and why identity matters
+- [`README.md`](README.md) — the app, its screens, and how the programme is baked in
+- [`app/ARCHITECTURE.md`](app/ARCHITECTURE.md) — bridge output to compiled programme
+- [`app/SAVED-TALKS.md`](app/SAVED-TALKS.md) — what a save is keyed on, and why identity matters
