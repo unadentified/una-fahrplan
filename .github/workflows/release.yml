@@ -87,29 +87,50 @@ jobs:
     outputs:
       sha: ${{ steps.fetch.outputs.sha }}
       bytes: ${{ steps.fetch.outputs.bytes }}
+      outcome: ${{ steps.fetch.outputs.outcome }}
     steps:
       - name: Fetch the programme
         id: fetch
         run: |
           FEED="https://fahrplan.events.ccc.de/congress/${CONGRESS_YEAR:-2026}/schedules/fahrplan.v2.json"
           PROV="$RUNNER_TEMP/schedule-provenance.json"
-          if curl -fsSL --max-time 60 "$FEED" -o "$RUNNER_TEMP/fahrplan.v2.json"; then
-            BYTES=$(wc -c < "$RUNNER_TEMP/fahrplan.v2.json")
-            SHA=$(sha256sum "$RUNNER_TEMP/fahrplan.v2.json" | cut -d' ' -f1)
-            echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-            echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
-            printf '{"url":"%s","bytes":%s,"sha256":"%s","fetched_at":"%s"}\n' \
-              "$FEED" "$BYTES" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROV"
-            echo "programme: $BYTES bytes, sha256:$SHA"
-          else
-            # The programme belongs to the congress (DATA-SOURCE.md), so a release does not
-            # redistribute a copy of it. What it can do is name the bytes it used, so a
-            # later reader can tell whether their copy is the one that shipped.
-            echo "feed not published or not reachable; the committed programme stays"
-            echo "sha=" >> "$GITHUB_OUTPUT"
-            echo "bytes=" >> "$GITHUB_OUTPUT"
-            printf '{"url":"%s","bytes":null,"sha256":null,"fetched_at":null}\n' "$FEED" > "$PROV"
-          fi
+          F="$RUNNER_TEMP/fahrplan.v2.json"
+          # -f would fold "the feed is gone" and "this runner cannot reach it" into one
+          # failure. Ask for the status instead and keep them apart: 404/410 is the
+          # off-season answer, anything else means we do not know, and those are different
+          # claims about the release.
+          HTTP=$(curl -sSL --max-time 60 -o "$F" -w '%{http_code}' "$FEED" 2>/dev/null) || HTTP=000
+          case "$HTTP" in
+            200)
+              BYTES=$(wc -c < "$F")
+              SHA=$(sha256sum "$F" | cut -d' ' -f1)
+              printf '{"url":"%s","bytes":%s,"sha256":"%s","fetched_at":"%s","outcome":"ok"}\n' \
+                "$FEED" "$BYTES" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PROV"
+              echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+              echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+              echo "outcome=ok" >> "$GITHUB_OUTPUT"
+              echo "programme: $BYTES bytes, sha256:$SHA"
+              ;;
+            404|410)
+              echo "feed answers $HTTP; the committed programme stays"
+              printf '{"url":"%s","bytes":null,"sha256":null,"fetched_at":null,"outcome":"absent","detail":"HTTP %s"}\n' \
+                "$FEED" "$HTTP" > "$PROV"
+              echo "sha=" >> "$GITHUB_OUTPUT"
+              echo "bytes=" >> "$GITHUB_OUTPUT"
+              echo "outcome=absent" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              # 403, 429, a 5xx, DNS, a timeout: this runner could not ask. Usually the feed
+              # is fine and someone should know before the release is trusted, so this is a
+              # warning rather than a red build - but it is recorded as its own outcome.
+              echo "::warning::could not fetch the feed from this runner (HTTP $HTTP); the committed programme is used"
+              printf '{"url":"%s","bytes":null,"sha256":null,"fetched_at":null,"outcome":"unreachable","detail":"HTTP %s"}\n' \
+                "$FEED" "$HTTP" > "$PROV"
+              echo "sha=" >> "$GITHUB_OUTPUT"
+              echo "bytes=" >> "$GITHUB_OUTPUT"
+              echo "outcome=unreachable" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
 
       - name: Keep it for the jobs that bake
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f  # v6
@@ -126,11 +147,13 @@ jobs:
   build:
     needs: [test, schedule]
     if: github.event_name != 'pull_request'
-    # Which programme this run compiled in. Empty when the feed was not published, in
-    # which case the release says nothing rather than naming a hash it did not use.
+    # Which programme this run compiled in, as the schedule job found it: a hash, absent
+    # (404/410 - off-season), or unreachable (this runner could not ask). The release says
+    # which of the three it is rather than leaving a blank hash to be read as a mistake.
     outputs:
       schedule_sha: ${{ steps.schedule.outputs.sha }}
       schedule_bytes: ${{ steps.schedule.outputs.bytes }}
+      schedule_outcome: ${{ needs.schedule.outputs.outcome }}
     runs-on: ubuntu-latest
     container: xanderhendriks/stm32cubeide:16.0
     # A backstop, not a budget - the SDK sets 30 minutes for the same reason.
@@ -416,18 +439,33 @@ jobs:
             echo "https://apps.unawatch.com on the app's **Version** tab." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: Record the programme this build compiled in
+      - name: Say which programme this release carries
         # A release is reproducible from its tag only when its inputs are named. The SDK is
         # pinned in the workflow; the feed is not part of the repository, so its hash goes
         # into the release itself - a rebuild can then be compared with what shipped.
-        if: needs.build.outputs.schedule_sha != ''
+        #
+        # Three answers, because two would hide the interesting one: bytes named, feed
+        # absent (off-season), or this runner could not reach the feed. The last is not a
+        # statement about the feed and a reader should not have to guess which they hold.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" --json body -q .body > "$RUNNER_TEMP/body.md"
-          printf '\n**Programme**\n\n`fahrplan.v2.json`, %s bytes, sha256 `%s`\n' \
-            "${{ needs.build.outputs.schedule_bytes }}" \
-            "${{ needs.build.outputs.schedule_sha }}" >> "$RUNNER_TEMP/body.md"
+          case "${{ needs.build.outputs.schedule_outcome }}" in
+            ok)
+              printf '\n**Programme**\n\n`fahrplan.v2.json`, %s bytes, sha256 `%s`\n' \
+                "${{ needs.build.outputs.schedule_bytes }}" \
+                "${{ needs.build.outputs.schedule_sha }}" >> "$RUNNER_TEMP/body.md"
+              ;;
+            absent)
+              printf '\n**Programme**\n\nThe feed answered 404 or 410 when this release was built, so the talks are the committed ones.\n' \
+                >> "$RUNNER_TEMP/body.md"
+              ;;
+            *)
+              printf '\n**Programme**\n\nThe build runner could not reach the feed, so the talks are the committed ones. That is a network answer, not an off-season one: rerun the build before relying on this release.\n' \
+                >> "$RUNNER_TEMP/body.md"
+              ;;
+          esac
           gh release edit "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/body.md"
 
   # ---------------------------------------------------------------- publish
