@@ -1,10 +1,8 @@
 # Support QR: the About screen's second page
 
-`freiheitsrechte.png` is generated, not drawn by hand, from the one URL the owner
-supplied (OpenTodo, 2026-12-07):
-
-> Maybe I just gonna do a 'support Freiheitsrechte' and send them to
-> https://freiheitsrechte.org/wehrhafte-demokratie
+`freiheitsrechte.png` is generated, not drawn by hand, from the one URL the project
+chose to put behind the support QR - https://freiheitsrechte.org/wehrhafte-demokratie -
+and not from a URL invented here.
 
 A QR is the only form a link can take on this device - the panel has no touch and no
 keyboard - and a QR has to encode a real URL, so nothing was drawn until the owner
@@ -58,5 +56,5 @@ other scale would give modules of 3 and 4 px and blur the grid a scanner reads.
   an exact 3x3 block of a single value (alpha 0 or 255), matching the encoder's matrix.
   That is what proves the chain matrix -> PNG -> `LVGLImage.py` -> C changed nothing.
 - The rendered frame was decoded back to the URL with a real scanner (see the commit
-  message and the OpenTodo task): the check that matters is a decoder reading what the
-  panel actually draws, not the mask agreeing with itself.
+  message of the commit that added it: the check that matters is a decoder reading what
+  the panel actually draws, not the mask agreeing with itself.
