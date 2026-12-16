@@ -74,6 +74,58 @@ also prints these beside the button they refer to.
 | SELECT | whole programme | open | save / unsave | pick |
 | BACK | leave | back | back | back |
 
+## Publishing a new version
+
+Three steps, of which the last is a person's.
+
+| Step | Who does it |
+| --- | --- |
+| Build, package, attach the zip to a GitHub release | `.github/workflows/release.yml`, on a `v*` tag |
+| Upload the zip to the portal, request its release | the same workflow's `publish` job, if it is switched on |
+| Approve the release | an administrator at apps.unawatch.com; there is no API for it |
+
+### Switching the upload on
+
+Off by default. Two repository settings turn it on, and the `publish` job does nothing until
+both exist:
+
+- secrets `UNASTORE_EMAIL` and `UNASTORE_PASSWORD` — the developer account's, because the portal
+  issues no API key and no app-scoped token;
+- variable `UNASTORE_PUBLISH` set to `true`.
+
+With them in place, a `v*` tag builds, releases on GitHub, uploads `scripts/publish-store.py`'s
+package to the portal and requests the release. Without them the zip sits on the GitHub release
+and nothing is uploaded, which is the default state.
+
+### What the script talks to
+
+| Request | Purpose |
+| --- | --- |
+| `POST /developer/auth/login` | email and password in, access token out |
+| `POST /developer/app/390AAE237CD87A65/upload` | multipart: the zip as `file`, a description as `description` |
+| `PUT /developer/app/390AAE237CD87A65/versions/<id>/release` | asks for the release |
+| `…/release/approve` | **not called**: this is the administrator's act |
+
+`390AAE237CD87A65` is this app's portal id; it is also `APP_ID` in
+`app/Software/Apps/FahrplanLVGL-CMake/CMakeLists.txt`. The upload and release routes are the ones
+the portal's own client calls; the host and the login route were confirmed without an account
+(a wrong password answers 401), and the first real run confirms the rest.
+
+### Running it by hand
+
+```bash
+UNASTORE_EMAIL=… UNASTORE_PASSWORD=… python3 scripts/publish-store.py dist/*.zip --release
+```
+
+`--dry-run` prints what it would send and sends nothing. The password comes from the environment
+and never from an argument, so it does not appear in the process list; the script does not print
+it, and it is used for nothing but the login.
+
+Exit codes, in the order a failure can happen: `2` credentials missing (nothing attempted),
+`3` login rejected, `4` upload refused or answered without a version id, `5` uploaded but the
+release request was refused. On `5` the version exists in the portal and can be released there by
+hand; re-running the script would upload a second copy.
+
 ## See also
 
 - [README.md](../README.md) — what the app is, and how to install it

@@ -4,10 +4,12 @@ name: Release app
 # release. Push a tag (`v1.2.3`) to run it; `workflow_dispatch` runs it by hand without
 # publishing, which is what you want for a pre-release check.
 #
-# The last step is MANUAL and cannot be automated away: apps.unawatch.com is a web
-# portal, and the SDK's own deploy doc describes uploading the zip on the app's Version
-# tab. This workflow produces exactly that zip and parks it on the release, so publishing
-# is "download, upload, done" rather than "remember how to build it".
+# Publishing to apps.unawatch.com has one step this workflow cannot take. The portal
+# issues no API key, and a release request is routed to an administrator, so the last act
+# is a person clicking approve. Everything before it can run here: with the repository
+# variable UNASTORE_PUBLISH set to `true`, the `publish` job uploads the zip and requests
+# the release through scripts/publish-store.py. With the variable unset — the default —
+# the zip is attached to the release and nothing else happens.
 
 on:
   push:
@@ -210,5 +212,46 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
           echo "### Package ready" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Download the zip from this release, then upload it at" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ vars.UNASTORE_PUBLISH }}" = "true" ]; then
+            echo "The \`publish\` job uploads this zip and requests its release." >> "$GITHUB_STEP_SUMMARY"
+            echo "Approval in the portal stays with an administrator." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Download the zip from this release, then upload it at" >> "$GITHUB_STEP_SUMMARY"
+            echo "https://apps.unawatch.com on the app's **Version** tab." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # ---------------------------------------------------------------- publish
+  # Opt-in once, for the repository rather than for each run: set the variable
+  # UNASTORE_PUBLISH=true and the secrets UNASTORE_EMAIL / UNASTORE_PASSWORD. Unset, this
+  # job never starts and the zip stays on the GitHub release, which is the default.
+  #
+  # The credentials are the developer account's, not an app-scoped token, because the
+  # portal has none. They are passed to the script through the environment and never on a
+  # command line, never printed, and never used for anything but this upload.
+  publish:
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v') && vars.UNASTORE_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0  # v5
+        with:
+          name: app-package
+          path: dist
+
+      - name: Upload, and request the release
+        env:
+          UNASTORE_EMAIL: ${{ secrets.UNASTORE_EMAIL }}
+          UNASTORE_PASSWORD: ${{ secrets.UNASTORE_PASSWORD }}
+        run: |
+          python3 scripts/publish-store.py dist/*.zip --release \
+            --notes "Release ${GITHUB_REF_NAME}"
+
+      - name: Say what remains
+        if: always()
+        run: |
+          echo "### One click left" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "An administrator still approves the release at" >> "$GITHUB_STEP_SUMMARY"
           echo "https://apps.unawatch.com on the app's **Version** tab." >> "$GITHUB_STEP_SUMMARY"
