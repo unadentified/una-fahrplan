@@ -163,6 +163,28 @@ skipped rather than pretending they ran. [`release.yml`](.github/workflows/relea
 the same script — the three suites on every pull request, the build and the package on every
 tag — so there is one description of the gate rather than two that drift.
 
+### Why `arm-none-eabi`
+
+None of this is specific to the app, and none of it is a fork. `arm-none-eabi` is the GNU Arm
+Embedded toolchain — the compiler the STM32 ecosystem, and STM32CubeIDE itself, is built around.
+Each part of the triplet says what the watch is:
+
+- **`arm`** — 32-bit Arm, the instruction set the watch's Cortex-M33 executes. The build asks for
+  it explicitly: `-mcpu=cortex-m33 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard`.
+- **`none`** — no operating system to link against. There is no libc to make syscalls into and no
+  dynamic loader; the app is linked under `-nostdlib` with the SDK's `Sections.ld` and its own
+  `libstdc++.a`, with exceptions and RTTI switched off, because it is loaded into a kernel that
+  already runs.
+- **`eabi`** — the Arm embedded ABI, which is what the kernel, the app loader and the rest of the
+  firmware are compiled for.
+
+A hosted triplet (`arm-linux-gnueabihf`) would assume Linux underneath and pull in the wrong ABI;
+clang could compile the sources, but the SDK's startup code, linker scripts and prebuilt
+`libstdc++.a` are GCC's, so mixing them is how a `.uapp` ends up loading and then faulting. The
+version matters for the same reason: the build container pins STM32CubeIDE 16.0, whose compiler
+reports `GNU Tools for STM32 13.3.rel1.20240926-1715` (GCC 13.3.1). Use a different one and the
+package may build, but it is no longer the package this repository tested.
+
 ## Tests
 
 Four layers. The first three are what CI runs on every pull request, and they are also what
