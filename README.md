@@ -62,9 +62,27 @@ user manual is [`docs/manual.md`](docs/manual.md).
 
 ## Install
 
-Releases carry the package the UNA app portal accepts: download the `.zip` from
-[Releases](https://github.com/unadentified/una-fahrplan/releases), then upload it at
-[apps.unawatch.com](https://apps.unawatch.com) on the app's **Version** tab.
+**On a watch, from a release.** Each [release](https://github.com/unadentified/una-fahrplan/releases)
+carries `40C3_Fahrplan_<version>.zip`: the `.uapp` the watch runs, its manifest and its icon.
+Unzip it and install the `.uapp` over USB with the SDK's own tool:
+
+```bash
+pip install pyserial
+python3 una_watch.py install 40C3_Fahrplan_<version>.uapp
+```
+
+`una_watch.py` is one script in the SDK, at `Utilities/Scripts/una_watch/`. It copies the app
+over the watch's USB drive into `Apps/<name>/`, reads the copy back, and restarts the watch so
+it finds the app. Turn on **Developer** on the watch first (Settings → Device → Developer);
+with it on, anything plugged into the port can drive the watch, so unplug what you do not
+trust. The SDK's [`Docs/watch-automation.md`](https://github.com/UNAWatch/una-sdk/blob/main/Docs/watch-automation.md)
+covers the whole tool.
+
+Without the tool, the same install is a file copy: the watch's USB drive has an `Apps/`
+directory, the app is a folder holding its `.uapp`, and the watch finds it on the next start.
+
+**From this repository.** Build it (below), then install the `.uapp` the build leaves in
+`app/OutputLVGL/` exactly as above.
 
 ## Requirements
 
