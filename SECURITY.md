@@ -48,20 +48,35 @@ git verify-tag v1.1.48
 
 The key's fingerprint is
 `B378 883A 69E5 1AAD 9CA4 2259 CC34 1A1E 949F EBB6`. A good signature means the tag was made
-with that key and names the commit that was released. GitHub shows "Verified" once the same key
-is added to the account; the check above does not depend on that, or on GitHub.
+with that key and names the commit that was released.
+
+Commits are signed with a second key, the machine's own identity
+(`hermes <hermes@unadentified.art>`), whose public half is
+`.github/keys/hermes-signing.asc` and whose fingerprint is
+`77A2 6124 857D C82F 3155 43B0 42B5 20C3 6B0A 35A0`. Both keys are registered on the account, so
+GitHub verifies both without being trusted for it:
+
+```bash
+gpg --import .github/keys/hermes-signing.asc
+git verify-commit HEAD
+```
+
+A signature says which key made a commit, not who read the change before it landed, and not that
+the signer is the person whose name the identity borrows. The review is this project's own
+process; the signature is the part a third party can check.
 
 ## What the repository enforces
 
 - Secret scanning and push protection, including non-provider patterns and validity checks.
 - Dependabot alerts and security updates; `dependabot.yml` keeps the pinned actions current.
 - Private vulnerability reporting, through the advisory form above.
-- A ruleset on `main`: no deletion, no force push, linear history.
+- A ruleset on `main`: no deletion, no force push, linear history, and every commit signed.
 - A ruleset on `v*` tags: no deletion, no update. A published release tag cannot be moved, so the
   commit a release names stays the commit that was released.
-- Release tags verify on GitHub itself, because the signing key is on the account. Commits are
-  not signature-required yet: the machine's commits carry a second identity whose key and email
-  are not registered, and a rule that rejects every push is worse than no rule.
+- Every commit and every release tag carries a signature that GitHub verifies, because both keys
+  are registered on the account. The tags stay verifiable without GitHub, from the keys in this
+  repository; the commits are GitHub's word unless you import the machine key and run
+  `git verify-commit`.
 - Workflow permissions are read-only by default; only the release job asks for `contents: write`.
 - Every action is pinned by commit SHA, and the Python build container is a fixed image.
 
