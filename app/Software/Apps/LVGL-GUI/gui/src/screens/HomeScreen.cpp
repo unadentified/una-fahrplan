@@ -282,11 +282,39 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
         std::snprintf(mTimeBuf, sizeof mTimeBuf, "not published yet");
     } else if (nothingNow) {
         pillColor = Palette::kSurface;
-        if (snap.flags & FLAG_CONF_OVER) {
+        const bool allDays = (snap.dayFilter == fahrplan::Message::kAllDays);
+        if ((snap.flags & FLAG_CONF_OVER) && allDays) {
             std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
             std::snprintf(mTitleBuf, sizeof mTitleBuf, "See you next year");
             std::snprintf(mTimeBuf, sizeof mTimeBuf, "%u talks this year",
                           static_cast<unsigned>(snap.talkCount));
+        } else if (snap.next < 0 || snap.nextTitle[0] == '\0') {
+            // A filtered day with no talk on now and none ahead. Before this branch the
+            // hero stayed EMPTY and the countdown read "starting now" - which is the state
+            // that made stepping the day look like the screen had stopped working. Name
+            // the state and the day: a day whose talks are all over says "Nothing more on
+            // D3", a day the current filters admit no talks for says "No talks on D3".
+            // (A day that has not started yet still has a talk ahead, so it is handled by
+            // the NEXT branch below and never reaches here.)
+            const unsigned day = static_cast<unsigned>(snap.dayFilter);
+            if (!allDays) {
+                if (snap.dayTalkCount == 0) {
+                    std::snprintf(mPillBuf, sizeof mPillBuf, "NONE");
+                    std::snprintf(mTitleBuf, sizeof mTitleBuf, "No talks on D%u", day);
+                    std::snprintf(mTimeBuf, sizeof mTimeBuf, "none today");
+                } else {
+                    std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
+                    std::snprintf(mTitleBuf, sizeof mTitleBuf, "Nothing more on D%u", day);
+                    std::snprintf(mTimeBuf, sizeof mTimeBuf, "no talks left");
+                }
+            } else {
+                // All days, nothing on and nothing ahead, but the conference window has
+                // not closed yet (the gap after the last talk): say so rather than show a
+                // blank headline over "starting now".
+                std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
+                std::snprintf(mTitleBuf, sizeof mTitleBuf, "No more talks");
+                std::snprintf(mTimeBuf, sizeof mTimeBuf, "none left");
+            }
         } else {
             // In a gap, or before the conference: lead with what is coming, because an
             // empty headline reads as "nothing is happening".

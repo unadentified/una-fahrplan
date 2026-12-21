@@ -125,6 +125,8 @@ private:
         uint8_t  progressPct;
         uint8_t  runningNow;
         uint8_t  roomFilter;
+        uint8_t  dayFilter;
+        uint8_t  dayTalkCount;
     };
 
     static Visible visibleOf(const fahrplan::Message::Snapshot& s);

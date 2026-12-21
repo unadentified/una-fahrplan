@@ -116,6 +116,8 @@ void buildSnapshot(const Schedule& s,
     out.rev            = rev;
     out.generatedEpoch = static_cast<uint32_t>(nowEpoch);
     out.roomFilter     = roomFilter;
+    out.dayFilter      = dayFilter;
+    out.dayTalkCount   = 0;
     out.current        = -1;
     out.next           = -1;
     out.talkCount      = static_cast<uint16_t>(s.talkCount() > 0xFFFF ? 0xFFFF : s.talkCount());
@@ -138,6 +140,20 @@ void buildSnapshot(const Schedule& s,
     // for "day 255" and find nothing.
     const int day = (dayFilter == kAllDays) ? -1 : static_cast<int>(dayFilter);
     const NowNext n = computeNowNext(s, nowEpoch, filter, track, day);
+
+    // How many talks the filters admit at all, ignoring the clock. The hero needs it when
+    // current and next are both empty: a filtered day with talks says "Nothing more on D3",
+    // one with none says "No talks on D3". A separate loop because computeNowNext only
+    // reports what is running or upcoming.
+    int matched = 0;
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const Talk& t = s.talk(i);
+        if (filter >= 0 && t.roomIdx != filter) continue;
+        if (track  >= 0 && t.trackIdx != track)  continue;
+        if (day    >= 0 && static_cast<int>(t.day) != day) continue;
+        ++matched;
+    }
+    out.dayTalkCount = static_cast<uint8_t>(matched > 255 ? 255 : matched);
 
     if (n.empty)          out.flags |= FLAG_EMPTY;
     if (n.nothingNow)     out.flags |= FLAG_NOTHING_NOW;

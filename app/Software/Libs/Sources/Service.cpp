@@ -96,6 +96,8 @@ Service::Visible Service::visibleOf(const fahrplan::Message::Snapshot& s)
     v.progressPct  = s.progressPct;
     v.runningNow   = s.runningNow;
     v.roomFilter   = s.roomFilter;
+    v.dayFilter    = s.dayFilter;
+    v.dayTalkCount = s.dayTalkCount;
     return v;
 }
 
@@ -109,7 +111,9 @@ bool Service::sameVisible(const Visible& a, const Visible& b)
         && a.flags == b.flags
         && a.progressPct == b.progressPct
         && a.runningNow == b.runningNow
-        && a.roomFilter == b.roomFilter;
+        && a.roomFilter == b.roomFilter
+        && a.dayFilter == b.dayFilter
+        && a.dayTalkCount == b.dayTalkCount;
 }
 
 void Service::run()

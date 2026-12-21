@@ -527,6 +527,17 @@ struct Snapshot : public SDK::MessageBase {
     int16_t remainingMin;
     uint8_t roomFilter;
     uint8_t trackFilter;
+    // Which day this snapshot was built for: kAllDays, or 1..N. The day filter was already
+    // applied to current/next when this message was made, but it did not travel with them:
+    // Home took the active day from the separate Status stream, which can arrive a message
+    // later. A snapshot that states its own day lets the hero decide between a talk and
+    // the "nothing more on D3" state without racing the Status that names the day.
+    uint8_t dayFilter;
+    // How many talks pass the room, track and day filters, IGNORING the clock (clamped to
+    // 255). With no current and no next talk on a filtered day, this tells an empty day
+    // ("No talks on D3") from one whose talks have all finished ("Nothing more on D3").
+    // Without it the screen can only draw an empty headline and "starting now".
+    uint8_t dayTalkCount;
     uint8_t flags;
     uint8_t progressPct;
     uint8_t runningNow;
@@ -550,7 +561,8 @@ struct Snapshot : public SDK::MessageBase {
     Snapshot()
         : SDK::MessageBase(SNAPSHOT)
         , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
-        , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), flags(0)
+        , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), dayFilter(kAllDays)
+        , dayTalkCount(0), flags(0)
         , progressPct(0), runningNow(0), currentDay(0), nextDay(0), savedCount(0)
     {
         currentTitle[0] = '\0';

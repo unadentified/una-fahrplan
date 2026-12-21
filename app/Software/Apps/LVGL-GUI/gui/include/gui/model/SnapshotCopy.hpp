@@ -39,6 +39,11 @@ inline void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Messa
     // filtering. See the note on the items loop in Model.cpp's copyListPage: wholesale
     // assignment is the cure.
     dst.trackFilter    = src.trackFilter;
+    // The day the snapshot belongs to, and how many talks that filtered day holds. Home
+    // decides the "nothing more on D3" state from these; a missing line here would leave
+    // the GUI reading the defaults and calling every day empty.
+    dst.dayFilter      = src.dayFilter;
+    dst.dayTalkCount   = src.dayTalkCount;
     dst.flags          = src.flags;
     dst.progressPct    = src.progressPct;
     dst.runningNow     = src.runningNow;
