@@ -508,7 +508,13 @@ void ListScreen::onListPage(const ListPage& page)
         // hole in the first version of this: 159 of the 204 titles need a third line at
         // the bold face, so most rows on screen lost their time, not just the cursor's.
         mItems[i].tip        = (centerLines <= 2) ? mTips[i] : nullptr;
-        mItems[i].itemTip    = mTips[i];
+        // The rows AROUND the cursor draw no row text (itemText = "" above), so they get no
+        // tip either. `tip` is the CURSOR row's hint; WheelMenu draws `itemTip` for a row
+        // that is NOT selected, and falls back to `tip` when itemTip is nullptr. Setting
+        // itemTip = mTips[i] put a lone "11:35" at the bottom of every unselected slot with
+        // no title above it, which read as a rendering fault. Empty (not nullptr) keeps it
+        // off: the widget treats an empty hint as Simple and draws nothing for that slot.
+        mItems[i].itemTip    = "";
         // The hint line is the only row text whose colour the app chooses. White on black
         // is 21:1, and the selected row now says "I am the cursor" in ITS TYPE (bold 16)
         // rather than in a band, so the hint keeps the same colour on both and the panel
