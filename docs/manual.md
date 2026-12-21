@@ -39,6 +39,9 @@ What you see: the talk that is on now, or the next one, in large letters. Above 
 saying `SAVED` when you have saved that talk, and the room it is in. Below it a bar for
 how far the talk has run, and how long until it starts.
 
+The headline is always the next talk that starts, saved or not; saving a later talk never
+moves it, and the pill only says whether that next talk is one of yours.
+
 - `UP` — **filter** (tracks and days)
 - `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
   shown in front of the countdown, e.g. `D1 - in 14 days`.

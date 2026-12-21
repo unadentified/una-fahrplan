@@ -409,7 +409,7 @@ void DetailScreen::onHide()
     showSummary(false);
 }
 
-void DetailScreen::showSummary(bool on)
+void DetailScreen::showSummary(bool on, bool keepPage)
 {
     if (!mHasSummary && mRead[0] == '\0') {
         on = false;
@@ -420,7 +420,17 @@ void DetailScreen::showSummary(bool on)
         // The band is shared with the title page, so its furniture gives way. The duration
         // and room row sits at y=178 INSIDE the reading box: leaving it printed "45 min -
         // fork" across the third line of the first German abstract.
-        mReadPage = 0;
+        //
+        // `keepPage` is the save-reply path: the talk, the text and the wearer's place all
+        // stay put, and only the SAVED pill changes. Without it the reply to SELECT
+        // snapped the reader back to page 1 of a 10-page abstract (and to the title when
+        // the offset was 0) for a mark that has nothing to do with where they were.
+        if (!keepPage) {
+            mReadPage = 0;
+        } else if (mReadPages > 0 && mReadPage >= mReadPages) {
+            // Clamp to the pages of the text as it is now.
+            mReadPage = static_cast<uint16_t>(mReadPages - 1);
+        }
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
@@ -644,6 +654,10 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     } else if (d.talkIdx != mTalkIdx) {
         return;
     }
+    // A reply for the talk already on screen is the answer to a SAVE, not a new talk: the
+    // screen keeps the page the wearer is reading and only the pill flips.
+    const bool sameTalk = (mTalkIdx != fahrplan::Message::kNotInSequence
+                           && d.talkIdx == mTalkIdx);
     mTalkIdx = d.talkIdx;
 
     if (d.title[0] == '\0') {
@@ -690,8 +704,19 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         }
         mReadLineCount = stats.lines;
         mReadPages = (stats.pages == 0u) ? 1u : stats.pages;
-        mReadPage = 0;
-        showSummary(false);
+        // Where the wearer is reading survives a save. The Detail message is re-sent when
+        // SELECT flips the mark (the service answers SET_SAVED with pushDetailAt), and
+        // that reply used to reset the page and call showSummary(false): saving from
+        // page 4 of an abstract threw the reader back to the title. Keep the page
+        // when the reply is for the same talk and the text is open; a talk with no
+        // abstract still falls back to the title.
+        const bool keepReading = sameTalk && mSummaryShown && mHasSummary;
+        if (keepReading) {
+            showSummary(true, true);
+        } else {
+            mReadPage = 0;
+            showSummary(false);
+        }
         updatePager();
     }
 
@@ -768,9 +793,14 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
             lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
         } else {
         // Back to the two-face geometry: the screen object is reused for the next talk, and a
-        // title that took the whole band must not leave it where it was.
-        lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        // title that took the whole band must not leave it where it was. The room row stays
+        // hidden while the abstract is open: the save reply re-runs this title block for the
+        // talk being read, and clearing the flag here printed "40 min - inspect" across the
+        // bottom of the reading box (the room sits at y=178, inside the text band).
         lv_obj_set_y(mTrackLabel, kTrackY);
+        if (!mSummaryShown) {
+            lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        }
         lv_obj_set_pos(mTitleBox, (240 - lineWidthAt(148, 16)) / 2, 116);
         lv_obj_set_size(mTitleBox, lineWidthAt(148, 16), kTitleViewH);
         lv_obj_set_pos(mTitleRest, 0, 0);

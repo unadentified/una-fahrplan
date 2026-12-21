@@ -33,9 +33,10 @@ public:
 private:
     void onStartGUI();
 
-    /// Replace the snapshot's "next" with the next SAVED talk when there is one ahead, and
-    /// mark it - see kFlagNextSaved.
-    void preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now);
+    /// Mark the snapshot when the next UPCOMING talk is one the wearer saved
+    /// (FLAG_NEXT_SAVED). Home's hero is always the next upcoming talk - this never
+    /// reorders it: saving a later talk must not displace an earlier unsaved one.
+    void markNextSaved(fahrplan::Message::Snapshot& msg);
 
     /// Ask the kernel to light the panel. 30 s, re-armed on GUI start and on every state
     /// request: `timeout = 0` would mean "never dim", which is a battery drain the user

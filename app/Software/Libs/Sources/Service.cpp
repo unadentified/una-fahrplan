@@ -384,60 +384,30 @@ void Service::load(const char* why)
     LOG_WARNING("load failed: %s (%s)\n", mStore.lastError(), why);
 }
 
-void Service::preferNextSaved(fahrplan::Message::Snapshot& msg, int64_t now)
+void Service::markNextSaved(fahrplan::Message::Snapshot& msg)
 {
-    // With saved talks in hand, "next" means the next one the user cares about. Chosen by
-    // the EARLIEST start among saved talks still ahead - not by list order, which is the
-    // whole programme's order and would jump to the first saved talk of the week.
-    if (mUi.savedCount() <= 0) {
+    // THE HOME HERO RULE: "next" is the next upcoming talk - the earliest start after now
+    // among the talks the filters admit - whether or not it is saved.
+    //
+    // Saving must not rearrange the schedule under the wearer. The previous rule replaced
+    // "next" with the earliest SAVED talk ahead, so saving a later talk made Home's hero
+    // jump from the earlier Opening Ceremony to that saved talk, ahead of a talk that
+    // starts sooner. That read as a bug in every walkthrough: the countdown changed for a
+    // mark that says nothing about timing. Now the flag only tells the GUI that the talk
+    // Home is already showing happens to be saved, so the pill reads SAVED instead of NEXT.
+    msg.flags = static_cast<uint8_t>(msg.flags & ~fahrplan::Message::kFlagNextSaved);
+    if (msg.next < 0) {
         return;
     }
     const auto& s = mStore.schedule();
-    const uint8_t dayNow = fahrplan::dayFilter();
-    int best = -1;
-    int64_t bestStart = 0;
-    for (int i = 0; i < s.talkCount(); ++i) {
-        const fahrplan::Talk& t = s.talk(i);
-        if (!mUi.isSaved(t.guid)) {
-            continue;
-        }
-        // A saved talk is a favourite, not an exemption from the filters. Without these three
-        // lines the earliest saved talk won every time, so a user who picked Day 3 was shown
-        // their Day 1 favourite and told "D1" - the report that Home ignores the day.
-        if (dayNow != fahrplan::Message::kAllDays && t.day != dayNow) {
-            continue;
-        }
-        if (mRoomFilter != fahrplan::Message::kAllRooms && t.roomIdx != mRoomFilter) {
-            continue;
-        }
-        if (mTrackFilter != fahrplan::Message::kAllTracks && t.trackIdx != mTrackFilter) {
-            continue;
-        }
-        if (t.startEpoch <= now) {
-            continue;                      // already started: "next" must be ahead
-        }
-        if (best < 0 || t.startEpoch < bestStart) {
-            best = i;
-            bestStart = t.startEpoch;
-        }
+    if (msg.next >= s.talkCount()) {
+        return;
     }
-    if (best < 0) {
-        return;                            // nothing saved is still ahead
+    // Filters are already applied by buildSnapshot/computeNowNext, so the talk named by
+    // `next` is the hero; it is saved iff the wearer marked this exact identity.
+    if (mUi.isSaved(s.talk(msg.next).guid)) {
+        msg.flags |= fahrplan::Message::kFlagNextSaved;
     }
-
-    const fahrplan::Talk& t = s.talk(best);
-    msg.next = static_cast<int16_t>(best);
-    msg.nextDay = t.day;
-    std::snprintf(msg.nextTitle, sizeof msg.nextTitle, "%s", t.title);
-    if (t.roomIdx >= 0) {
-        std::snprintf(msg.nextRoom, sizeof msg.nextRoom, "%s", s.roomName(t.roomIdx));
-    } else {
-        msg.nextRoom[0] = '\0';
-    }
-    // Same 32-bit field as buildSnapshot fills: the saved-next path must not reintroduce
-    // the 16-bit wrap at 45.5 days (t.startEpoch > now is guaranteed above).
-    msg.startsInMin = static_cast<uint32_t>((t.startEpoch - now) / 60);
-    msg.flags |= fahrplan::Message::kFlagNextSaved;
 }
 
 void Service::pushSnapshot(bool force)
@@ -450,6 +420,9 @@ void Service::pushSnapshot(bool force)
                       mStore.inputTruncated(), mStale, mRev + 1, mScratch, mTrackFilter,
                       fahrplan::dayFilter());
         applyUiFlags(mScratch);
+        // The comparison copy must carry the same saved flag as the sent message, or a
+        // saved hero makes every tick look changed and pushes a duplicate snapshot.
+        markNextSaved(mScratch);
         if (sameVisible(mPushed, visibleOf(mScratch))) {
             return;
         }
@@ -469,7 +442,7 @@ void Service::pushSnapshot(bool force)
     // through for a single count would change a signature every test calls.
     msg->savedCount = static_cast<uint16_t>(mUi.savedCount());
     applyUiFlags(*msg);
-    preferNextSaved(*msg, nowEpoch());
+    markNextSaved(*msg);
 
     // Remember what the GUI is now showing BEFORE releasing: `msg` is dead after the
     // release call, and reading its fields then is a use-after-free.

@@ -38,6 +38,7 @@
 #include "SDK/Timer/Timer.hpp"
 #include "Messages.hpp"
 #include "ScheduleStore.hpp"
+#include "SnapshotBuilder.hpp"
 #include "UiSettings.hpp"
 #include "UiSettingsStore.hpp"
 
@@ -300,4 +301,91 @@ TEST(service, the_aligned_first_row_credits_the_right_speakers) {
     EXPECT_EQ(fixture().comm.lastTalkIdx, 0);
     EXPECT_STR_EQ(fixture().comm.lastTitle, "Alpha");
     EXPECT_STR_EQ(fixture().comm.lastSpeakers, "...");
+}
+
+// --- Home's hero: the next upcoming talk, never a saved one pulled forward -------------
+//
+// THE HOME HERO RULE: buildSnapshot picks the earliest talk that has not started yet (under
+// the active room/track/day filters), whether or not it is saved. markNextSaved only labels
+// that talk: FLAG_NEXT_SAVED is set when it is in the saved set, and a saved talk further
+// down the programme never moves the hero. Saving must not rearrange the schedule under
+// the wearer - a mark says nothing about when a talk starts.
+
+namespace {
+
+// Build the snapshot the service would send at `now`, then apply the saved label the way
+// pushSnapshot does.
+void buildMarkedSnapshot(Service& svc, int64_t now, fahrplan::Message::Snapshot& out) {
+    fahrplan::setDayFilter(fahrplan::Message::kAllDays);
+    fahrplan::buildSnapshot(svc.mStore.schedule(), now, fahrplan::Message::kAllRooms,
+                            false, false, 1, out, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kAllDays);
+    svc.markNextSaved(out);
+}
+
+}  // namespace
+
+TEST(service, a_saved_later_talk_does_not_move_home_hero_off_the_earlier_talk) {
+    // The programme is 2000/4000/6000/8000/10000; at 1500 the next upcoming talk is 0
+    // (Alpha). Saving talk 3 must not make Home show Delta instead.
+    Service& svc = loadedService();
+    saveTalks(svc, {3});
+
+    fahrplan::Message::Snapshot snap;
+    buildMarkedSnapshot(svc, 1500, snap);
+
+    EXPECT_EQ(snap.next, 0);
+    EXPECT_STR_EQ(snap.nextTitle, "Alpha");
+    EXPECT_TRUE((snap.flags & fahrplan::Message::kFlagNextSaved) == 0);
+}
+
+TEST(service, the_saved_flag_names_the_next_talk_only_when_it_is_saved) {
+    Service& svc = loadedService();
+    saveTalks(svc, {0});
+
+    fahrplan::Message::Snapshot snap;
+    buildMarkedSnapshot(svc, 1500, snap);
+
+    EXPECT_EQ(snap.next, 0);
+    EXPECT_STR_EQ(snap.nextTitle, "Alpha");
+    EXPECT_TRUE((snap.flags & fahrplan::Message::kFlagNextSaved) != 0);
+}
+
+TEST(service, the_saved_flag_is_cleared_again_when_the_next_talk_is_unsaved) {
+    Service& svc = loadedService();
+    saveTalks(svc, {0});
+
+    fahrplan::Message::Snapshot saved;
+    buildMarkedSnapshot(svc, 1500, saved);
+    EXPECT_TRUE((saved.flags & fahrplan::Message::kFlagNextSaved) != 0);
+
+    svc.mUi.setSaved(svc.mStore.schedule().talk(0).guid, false);
+    fahrplan::Message::Snapshot unsaved;
+    buildMarkedSnapshot(svc, 1500, unsaved);
+    EXPECT_TRUE((unsaved.flags & fahrplan::Message::kFlagNextSaved) == 0);
+
+    // And re-saving it puts the label back without moving the hero.
+    svc.mUi.setSaved(svc.mStore.schedule().talk(0).guid, true);
+    fahrplan::Message::Snapshot resaved;
+    buildMarkedSnapshot(svc, 1500, resaved);
+    EXPECT_TRUE((resaved.flags & fahrplan::Message::kFlagNextSaved) != 0);
+    EXPECT_EQ(resaved.next, 0);
+}
+
+TEST(service, with_no_upcoming_talk_left_the_saved_flag_is_cleared) {
+    // After the last talk has started (all five are 60 minutes, the last starts at 10000),
+    // there is no `next`; a saved flag left on a reused message must not survive.
+    Service& svc = loadedService();
+    saveTalks(svc, {4});
+
+    fahrplan::Message::Snapshot snap;
+    snap.flags = static_cast<uint8_t>(snap.flags | fahrplan::Message::kFlagNextSaved);
+    fahrplan::setDayFilter(fahrplan::Message::kAllDays);
+    fahrplan::buildSnapshot(svc.mStore.schedule(), 20000, fahrplan::Message::kAllRooms,
+                            false, false, 1, snap, fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kAllDays);
+    svc.markNextSaved(snap);
+
+    EXPECT_EQ(snap.next, -1);
+    EXPECT_TRUE((snap.flags & fahrplan::Message::kFlagNextSaved) == 0);
 }

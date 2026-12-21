@@ -101,9 +101,14 @@ enum SnapshotFlags : uint8_t {
     FLAG_INPUT_TRUNCATED  = 1 << 4,
     FLAG_STALE            = 1 << 5,  // showing a previous load after a failed one
     FLAG_MASCOTS_OFF      = 1 << 6,  // the user turned the boot-screen mascots off
-    // The "next" shown is the next SAVED talk, not the next talk at all. The user asked for
-    // that priority ("Prio auf den nächsten saved wenn wir haben"), and the GUI has to say
-    // which one it is showing - a title alone would look like a schedule clash.
+    // The "next" talk shown on Home is one the wearer saved, so the pill reads SAVED.
+    //
+    // IT IS A LABEL, NOT A SELECTION RULE. Home's hero is always the next UPCOMING talk -
+    // the earliest start after now among the filtered talks, saved or not. It used to be
+    // replaced by the earliest SAVED talk ahead, which made saving a later talk displace an
+    // earlier unsaved one (the opening ceremony vanished from Home the moment a later talk
+    // was saved). Saving must not reorder the schedule under the wearer; it only changes
+    // what the mark says about the talk already there.
     //
     // BIT 7 IS THE ONLY ONE LEFT, and it is the right one only because 0..6 are taken. This
     // flag used to live OUTSIDE this enum, as `constexpr uint8_t kFlagNextSaved = 0x02` -
@@ -212,8 +217,14 @@ inline void copyTruncMarked(char* dst, std::size_t cap, const char* src)
 /// LV_LABEL_LONG_CLIP, and the label is 240 px wide inside a 216 px circle - so the overflow
 /// lands off-panel entirely. An explicit '\n' is honoured even under CLIP, which is why the
 /// break is computed here rather than left to the widget.
+///
+/// `suffix` (optional, e.g. " saved") is appended to the LAST line and the last line gives
+/// up `strlen(suffix)` characters of its budget to make room for it, so the whole line still
+/// fits the same glass width. The row uses this to carry a mark when the tip line beneath
+/// the title is dropped (a three-line title has no room for the tip).
 inline std::size_t wrapRowTitle(char* dst, std::size_t cap, const char* src,
-                                std::size_t perLine, int maxLines)
+                                std::size_t perLine, int maxLines,
+                                const char* suffix = nullptr)
 {
     if (dst == nullptr || cap == 0) {
         return 0;
@@ -223,14 +234,24 @@ inline std::size_t wrapRowTitle(char* dst, std::size_t cap, const char* src,
         return 0;
     }
 
+    const std::size_t suffixLen = (suffix != nullptr) ? std::strlen(suffix) : 0;
+
     std::size_t out = 0;
     std::size_t pos = 0;
     int lines = 0;
     const std::size_t len = std::strlen(src);
 
     for (int line = 0; line < maxLines && pos < len; ++line) {
+        std::size_t budget = perLine;
+        // The last line carries the suffix, so it also pays for it. Keep at least one
+        // character of title (plus the "..." that may mark a cut) so a long suffix can
+        // never collapse the line.
+        if (suffixLen > 0 && line == maxLines - 1 && budget > suffixLen + 4) {
+            budget -= suffixLen;
+        }
+
         const std::size_t remaining = len - pos;
-        std::size_t take = (remaining <= perLine) ? remaining : perLine;
+        std::size_t take = (remaining <= budget) ? remaining : budget;
         ++lines;
 
         // Back up to a space if this line is not taking the whole remainder. A word longer
@@ -281,7 +302,40 @@ inline std::size_t wrapRowTitle(char* dst, std::size_t cap, const char* src,
             dst[out] = '\0';
         }
     }
+
+    if (suffixLen > 0 && lines > 0 && out > 0) {
+        const std::size_t now = std::strlen(dst);
+        if (now + suffixLen < cap) {
+            std::memcpy(dst + now, suffix, suffixLen + 1);
+        }
+    }
     return static_cast<std::size_t>(lines);
+}
+
+/// Wrap the CURSOR row's title the way ListScreen draws it, including the saved mark.
+///
+/// A title that fits in one or two lines shows its time (and " - saved") in the tip line
+/// beneath it. A title that needs the THIRD line has no room for the tip line at all -
+/// the wheel puts the tip where the third line already sits - so the saved mark used to
+/// vanish with it (a three-line saved talk looked unsaved on the list). Here the mark moves
+/// into the title instead: " saved" is appended to the last line, and that line's budget is
+/// reduced by the same amount so the row still fits the glass.
+///
+/// `savedMark` is the row's ITEM_SAVED flag in programme mode (false in "my day", where
+/// every row is saved and the header already says so).
+inline std::size_t wrapCursorRowTitle(char* dst, std::size_t cap, const char* src,
+                                      std::size_t perLine, bool savedMark)
+{
+    if (dst == nullptr || cap == 0) {
+        return 0;
+    }
+    dst[0] = '\0';
+    std::size_t lines = wrapRowTitle(dst, cap, src, perLine, 3);
+    if (savedMark && lines > 2) {
+        dst[0] = '\0';
+        lines = wrapRowTitle(dst, cap, src, perLine, 3, " saved");
+    }
+    return lines;
 }
 
 /// The Detail's title field. Bigger than kTitleChars because there is room: the Detail
@@ -425,9 +479,9 @@ static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
 
 // The whole "what is happening" answer, pre-computed. Everything the main screen
 // draws is in here, so drawing never has to consult a clock or the schedule.
-//: Snapshot.flags bit: the "next" shown is the next SAVED talk, not the next talk at all.
-/// The user asked for that priority ("Prio auf den nächsten saved wenn wir haben"), and the
-/// GUI has to say which one it is showing - a title alone would look like a schedule clash.
+//: Snapshot.flags bit: the next upcoming talk shown on Home is one the wearer saved.
+/// The hero is always the next upcoming talk, saved or not - this bit only names it, so
+/// Home can show SAVED instead of NEXT (see SnapshotFlags::FLAG_NEXT_SAVED).
 ///
 /// An ALIAS of SnapshotFlags::FLAG_NEXT_SAVED, not a value of its own: this constant used to
 /// be `0x02`, which is FLAG_BEFORE_CONF, so every wearer read "SAVED" over a talk they had
@@ -663,6 +717,7 @@ static_assert(sizeof(Status) <= 216, "Status exceeds the message pool");
 // still one definition - the row wrap and the field copy cannot drift apart.
 using Message::copyTruncMarked;
 using Message::wrapRowTitle;
+using Message::wrapCursorRowTitle;
 
 }  // namespace fahrplan
 

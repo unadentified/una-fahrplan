@@ -139,7 +139,10 @@ private:
 
     /// Put the abstract in the band and hide the title (it shares the space), or the
     /// reverse. Decode happens in onDetail, not here.
-    void showSummary(bool on);
+    /// `keepPage` keeps the page/offset the wearer is on: the reply to a save re-sends the
+    /// Detail message for the talk already on screen, and the wearer must stay where they
+    /// were reading - only the pill changes. Ignored when turning the summary off.
+    void showSummary(bool on, bool keepPage = false);
     /// Scroll by one page, clamped to the text's own length.
     void scrollSummary(int direction);
 

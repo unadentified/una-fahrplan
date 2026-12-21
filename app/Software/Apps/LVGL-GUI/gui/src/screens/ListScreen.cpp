@@ -474,7 +474,8 @@ void ListScreen::onListPage(const ListPage& page)
         // prints, and appending " - saved" there made the fitter spend the header's budget
         // on the mark and ellipsise the clock instead. ("All tracks 11:00" became
         // "All tracks 11:..." the moment the row under the cursor was saved.)
-        if (!savedMode && (it.flags & fahrplan::Message::ITEM_SAVED) != 0) {
+        const bool savedMark = !savedMode && (it.flags & fahrplan::Message::ITEM_SAVED) != 0;
+        if (savedMark) {
             std::snprintf(mTips[i], sizeof mTips[i], "%s - saved", when);
         } else {
             std::snprintf(mTips[i], sizeof mTips[i], "%s", when);
@@ -483,8 +484,13 @@ void ListScreen::onListPage(const ListPage& page)
         // The title, twice: three lines for the cursor row (bold 16: 21 characters to the
         // glass) and two for the rows around it (italic 14: 24 characters), because those
         // two lines are what leave the row's own time line room to exist.
-        const std::size_t centerLines = wrapTitle(mTexts[i], sizeof mTexts[i], it.title,
-                                                  kCenterChars, 3);
+        //
+        // A three-line title has no room for the tip beneath it, so the tip is dropped
+        // (see below) - and with it went the " - saved" mark: a saved talk with a 3-line
+        // title read as unsaved on the list. wrapCursorRowTitle carries the mark as a
+        // suffix on the last title line in that case, inside the same glass budget.
+        const std::size_t centerLines = fahrplan::wrapCursorRowTitle(
+            mTexts[i], sizeof mTexts[i], it.title, kCenterChars, savedMark);
         wrapTitle(mAltTexts[i], sizeof mAltTexts[i], it.title, kItemChars, 2);
         mItems[i].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
         mItems[i].text       = mTexts[i];
