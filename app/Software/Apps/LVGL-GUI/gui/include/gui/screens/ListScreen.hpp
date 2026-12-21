@@ -23,6 +23,7 @@
 
 
 #include "SDK/GUI/LVGL/Buttons.hpp"
+#include "SDK/GUI/LVGL/TimerRing.hpp"
 #include "SDK/GUI/LVGL/WheelMenu.hpp"
 
 class ListScreen : public Screen
@@ -61,7 +62,9 @@ private:
     void requestAround(uint16_t filteredIndex);
     /// The one named constant for the hold-to-save gesture: 3 seconds of held SELECT.
     static constexpr uint32_t kHoldSaveMs = 3000;
-    /// Draw or hide the hold ring (a full track plus its progress arc).
+    /// Show or hide the hold ring (the SDK's full-edge TimerRing band) and reset its
+    /// progress. A hidden host container is what hides the ring, because TimerRing's
+    /// track has no visibility setter of its own.
     void showHoldRing(bool show);
     /// The wheel's selection lens is an opaque disc drawn over the ring. Make that
     /// disc transparent so the ring shows through the selection band while the
@@ -139,12 +142,12 @@ private:
     /// count is simply wrong (see TextFit.hpp), and the track names are long.
     gui::TextFit mFit;
 
-    /// The hold-to-save ring: a full dim track and a teal progress arc, both created on
-    /// the root BEFORE mWheelHost so the selected row's title stays on top of the ring
-    /// (the ring never covers a glyph). Centred at (120, 120); geometry constants live in
-    /// the .cpp beside the other list measurements.
-    lv_obj_t* mHoldTrack = nullptr;
-    lv_obj_t* mHoldProgress = nullptr;
+    /// The hold-to-save ring: the SDK's full-edge TimerRing band (the UNA workout apps'
+    /// countdown ring), hosted in a container created on the root BEFORE mWheelHost so the
+    /// wheel labels and button arcs stay on top of it (the ring never covers a glyph).
+    /// Hidden at rest; the container is hidden because TimerRing has no hide of its own.
+    lv_obj_t* mHoldRingHost = nullptr;
+    std::unique_ptr<SDK::LVGL::TimerRing> mHoldRing;
     /// What the hold that is filling/complete targets: the filtered row index at press
     /// time and the state to write (!saved at press). Captured once so a page that
     /// redraws mid-hold cannot retarget the action.

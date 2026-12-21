@@ -91,17 +91,13 @@ std::size_t wrapTitle(char* dst, std::size_t cap, const char* src,
 // this budget, with the teal lens - not the type size - showing which is selected.
 constexpr int32_t kItemBudget = 205;
 
-// Hold-to-save ring geometry. The ring is centred on the screen (120, 120) and its
-// Ø96 exterior sits inside the visible glass (the free band is y 64..176, clear of the
-// header at 39..49 and the footer at 207..216). It is created on the ROOT BEFORE the
-// wheel host, so the selected talk's title is drawn OVER the ring: the ring frames the
-// title during the hold without hiding a single glyph, which is what lets it stay big
-// enough to read as a filling circle at 4 fps. 4 px stroke, teal progress on a dim grey
-// track - the two colours the panel already uses for "live" and "surface".
-constexpr int32_t kHoldRingOuterDiameter = 96;
-constexpr int32_t kHoldRingWidth         = 4;
-constexpr int32_t kHoldRingRadius =
-    kHoldRingOuterDiameter / 2 - (kHoldRingWidth + 1) / 2;
+// Hold-to-save ring: the SDK's full-edge TimerRing band, exactly as the UNA workout
+// apps draw a countdown / hold-to-confirm prompt. SDK::LVGL::TimerRing owns the
+// geometry (radius 112, stroke 9, 138 -> 402 TouchGFX degrees, dark grey track); ListScreen
+// only hosts it, so the constants are not repeated here. The ring is created on the ROOT
+// BEFORE the wheel host and the button arcs, so the wheel's labels draw OVER it (the ring
+// never hides a glyph) and the button arcs remain on top of it, as in the TrackRun
+// hold-confirm screen.
 
 }  // namespace
 
@@ -121,17 +117,21 @@ void ListScreen::build()
 {
     Draw::applyScreen(mRoot);
 
-    // The hold ring is created FIRST, before the wheel host, so the wheel's labels draw
-    // on top of it: the ring never covers the title it is timing. The wheel's opaque
-    // selection lens would hide the part of the ring inside the lens band, so
-    // clearWheelLensFill() makes that lens transparent after each wheel build (see
-    // ensureMenu). It stays hidden until a timed hold starts on a real talk row.
-    mHoldTrack = Draw::arc(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy, kHoldRingRadius,
-                           kHoldRingWidth, 0, 360, Palette::kSurface, true);
-    mHoldProgress = Draw::arc(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy, kHoldRingRadius,
-                              kHoldRingWidth, 0, 0, Palette::kNow, true);
-    Draw::setHidden(mHoldTrack, true);
-    Draw::setHidden(mHoldProgress, true);
+    // The hold ring is created FIRST, before the wheel host and the button arcs, so the
+    // wheel's labels draw on top of it: the ring never covers the title it is timing, and
+    // the button arcs stay visible over the band. The wheel's opaque selection lens would
+    // hide the part of the ring inside the lens band, so clearWheelLensFill() makes that
+    // lens transparent after each wheel build (see ensureMenu).
+    //
+    // TimerRing has no visibility setter for its dark track (construction creates it
+    // visible), so the widget is hosted in a transparent container that is hidden at
+    // rest and shown for the length of a hold. The container is 240 x 240 at (0, 0), so
+    // the arc's full box (outer radius 116.5 -> 234 px, at 3..237) is inside it.
+    mHoldRingHost = Draw::container(mRoot, 0, 0, 240, 240);
+    mHoldRing = std::make_unique<SDK::LVGL::TimerRing>(mHoldRingHost);
+    mHoldRing->setColor(Palette::kNow);
+    mHoldRing->setProgress(0);
+    Draw::setHidden(mHoldRingHost, true);
 
     // The wheel is built into a host of its own, created HERE and before the arcs, so
     // that a wheel built later - which a page of a different length needs - cannot put
@@ -296,6 +296,10 @@ void ListScreen::onShow()
 
 void ListScreen::onHide()
 {
+    // Leaving the list clears any hold indicator that was on the glass, so a cached
+    // screen cannot come back with a stale arc (the screen is usually destroyed, but
+    // this keeps the state honest either way).
+    showHoldRing(false);
 }
 
 void ListScreen::onKey(uint8_t code)
@@ -838,11 +842,11 @@ void ListScreen::clearWheelLensFill()
 
 void ListScreen::showHoldRing(bool show)
 {
-    if (mHoldTrack != nullptr) {
-        Draw::setHidden(mHoldTrack, !show);
+    if (mHoldRingHost != nullptr) {
+        Draw::setHidden(mHoldRingHost, !show);
     }
-    if (mHoldProgress != nullptr) {
-        Draw::setHidden(mHoldProgress, true);
+    if (mHoldRing) {
+        mHoldRing->setProgress(0);
     }
 }
 
@@ -874,12 +878,7 @@ void ListScreen::onTimedHoldStart(uint8_t clickCode, uint32_t durationMs)
     // pushing a fresh page, and a page that arrives mid-hold must not retarget the act.
     mHoldRow = static_cast<uint16_t>(mFirst + sel);
     mHoldOn  = !mRowSaved[sel];
-    if (mHoldTrack != nullptr) {
-        Draw::setHidden(mHoldTrack, false);
-    }
-    if (mHoldProgress != nullptr) {
-        Draw::setHidden(mHoldProgress, true);
-    }
+    showHoldRing(true);
     LOG_INFO("hold-save start row %u on %d (%u ms)\n",
              static_cast<unsigned>(mHoldRow), mHoldOn ? 1 : 0,
              static_cast<unsigned>(durationMs));
@@ -887,16 +886,16 @@ void ListScreen::onTimedHoldStart(uint8_t clickCode, uint32_t durationMs)
 
 void ListScreen::onTimedHoldProgress(uint8_t clickCode, uint32_t heldMs, uint32_t durationMs)
 {
-    if (clickCode != Btn::R1 || mHoldProgress == nullptr) {
+    if (clickCode != Btn::R1 || !mHoldRing) {
         return;
     }
+    // TimedHold owns the timing rule and reports the sweep as degrees of a full turn;
+    // TimerRing's band covers 264 of those degrees (138 -> 402), so scale the sweep into
+    // the band's per-mille (0..1000). TimerRing rounds degrees itself and hides the
+    // progress arc at zero, so half the hold fills half the 264 degree span.
     const uint32_t deg = fahrplan::TimedHold::progressDegreesAt(heldMs, durationMs);
-    if (deg == 0) {
-        Draw::setHidden(mHoldProgress, true);
-        return;
-    }
-    Draw::setArc(mHoldProgress, 0, static_cast<int32_t>(deg));
-    Draw::setHidden(mHoldProgress, false);
+    const uint32_t permille = (deg * 1000u) / 360u;
+    mHoldRing->setProgress(permille);
 }
 
 void ListScreen::onTimedHoldFire(uint8_t clickCode)
