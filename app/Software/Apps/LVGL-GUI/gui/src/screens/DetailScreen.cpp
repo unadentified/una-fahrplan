@@ -8,6 +8,7 @@
 #include "gui/screens/DetailScreen.hpp"
 
 #include "TitleSplit.hpp"
+#include "ProseWrap.hpp"
 
 #include <cmath>
 
@@ -51,7 +52,7 @@ void animTitleY(void* var, int32_t value)
     lv_obj_set_y(static_cast<lv_obj_t*>(var), static_cast<lv_coord_t>(value));
 }
 
-inline lv_coord_t lineWidthAt(int y, int h)
+inline lv_coord_t lineWidthAtMargin(int y, int h, int marginPerSide)
 {
     const int dyTop = (y > kScreenMid) ? (y - kScreenMid) : (kScreenMid - y);
     const int dyBot = ((y + h) > kScreenMid) ? ((y + h) - kScreenMid) : (kScreenMid - (y + h));
@@ -59,9 +60,20 @@ inline lv_coord_t lineWidthAt(int y, int h)
     if (dy >= kCircleR) {
         return 40;                     // degenerate slot: something narrow rather than none
     }
-    // 4 px of breathing room per side so glyph edges do not touch the curve.
     return static_cast<lv_coord_t>(2 * static_cast<int>(std::sqrt(
-        static_cast<double>(kCircleR * kCircleR - dy * dy))) - 8);
+        static_cast<double>(kCircleR * kCircleR - dy * dy))) - 2 * marginPerSide);
+}
+
+inline lv_coord_t lineWidthAt(int y, int h)
+{
+    // 4 px of breathing room per side so glyph edges do not touch the curve.
+    return lineWidthAtMargin(y, h, 4);
+}
+
+/// Measure a wrap candidate in the body face.
+int32_t measureProse(void* ctx, const char* text)
+{
+    return static_cast<gui::TextFit*>(ctx)->widthOf(text);
 }
 
 constexpr lv_coord_t kMetaW = 150;     // kept for the room/time rows' default
@@ -84,19 +96,34 @@ constexpr lv_coord_t kLongH     = 118;   // 84..202: eight 14 px lines
 /// where the circle still gives 122 px - enough for the room and nothing more.
 constexpr lv_coord_t kLongHintY = 206;
 
-/// The reading column. Not the title band's 169 px: that width was computed from the chord at
-/// y=168 and then used down to y=202, where the circle is only 83 px wide, so a full line at
-/// the bottom of the band lost its first and last glyph on hardware. 154 px is the chord at
-/// y=191 - the last line this column can draw - at x=43.
-///
-/// Pitch is 21 px, not the font's own 19: at 19 the block reads as a grey mesh, and the eye
-/// lands on the wrong line. Five lines a page, so the step is exactly 105 px and a page never
-/// starts or ends inside a glyph.
-constexpr lv_coord_t kReadX    = 43;     // (240 - 154) / 2
-constexpr lv_coord_t kReadY    = 86;     // below the time line
-constexpr lv_coord_t kReadW    = 154;
-constexpr lv_coord_t kReadH    = 105;    // five 21 px lines
-constexpr lv_coord_t kReadStep = 105;
+/// The reading band: SIX lines on the circle's own chords instead of five in a 154 px
+/// column. The column used to pay for a rectangle inside a circle, cutting ~50 px off the
+/// middle rows; now every line gets its own width (190 / 204 / 210 / 200 / 180 / 146 px at
+/// y = 73..178), still with 2 px of margin each side inside the Ø216 content circle. The
+/// 1 px less margin than the other rows buys the 190 px top row its 19th monospace glyph
+/// (hack_regular_16 advances 10 px a glyph), and that is what takes the 555-byte abstract
+/// from ten pages to six. Pitch stays 21 px so the block does not read as a grey mesh.
+constexpr lv_coord_t kReadY      = 73;
+constexpr lv_coord_t kReadLineH  = 19;  // hack_regular_16 line height
+constexpr int        kReadPitch  = 21;  // 19 px line + 2 px leading
+constexpr int        kReadSlots  = 6;
+constexpr lv_coord_t kReadH      = kReadPitch * (kReadSlots - 1) + kReadLineH;  // 124
+constexpr int        kReadMargin = 2;   // px each side inside the content circle
+/// While reading, the hint steps 4 px down: the six-line band ends at y=197 (the title
+/// page's "DOWN text" keeps kTrackY=194). At y=198 the 18 px italic line still sits inside
+/// the circle's bottom chord (corners at radius ~107 < 108).
+constexpr lv_coord_t kReadHintY = 198;
+/// The compact pager (n/N) in the free band above the SAVE pill. The day/time header is
+/// kept on the title page, where it identifies the talk; repeating it on every page cost
+/// room the text can use.
+constexpr lv_coord_t kPagerY = 20;
+
+/// The pixel width of one reading slot, derived from the content circle.
+inline lv_coord_t readSlotWidth(int slot)
+{
+    return lineWidthAtMargin(kReadY + slot * kReadPitch, kReadLineH, kReadMargin);
+}
+
 // Below this much overflow the marquee is not used: a two- or ten-pixel shuffle reads as a
 // glitch, not as scrolling. One line is the smallest move that carries meaning.
 constexpr lv_coord_t kMinScrollTravel = 17;
@@ -248,6 +275,7 @@ void DetailScreen::build()
     // LVGL resolved a content height of 59 px and cut the fourth line mid-glyph.
     lv_obj_set_height(mTitleRest, 240);
     mFit.init(mRoot, &jersey10_24);
+    mProseFit.init(mRoot, &hack_regular_16);
 
     // Duration and room. The room NAME only exists on this message - the list page has no
     // room for it and carries an index instead.
@@ -285,27 +313,27 @@ void DetailScreen::build()
     // clips it, so the two cannot both have this row. A title over 96 characters is the one
     // exception - it puts the room here and the hint steps aside (see updateChrome).
 
-    // The abstract: the same band the long title uses, because the two never appear at
-    // once. Body face, not the hero face - this is prose to read, and a 24 px display face
-    // at 169 px would give about eight characters a line. Height is CONTENT so LVGL can
-    // say how tall the text really is; that height is what the scroll clamps against, and
-    // the BOX is what clips it.
+    // The abstract: one label per line slot, because the circle gives each of the six
+    // lines a different width (see kRead* above). The text is wrapped once in onDetail
+    // into lines no wider than their slot and paged by line; the BOX hides all six.
     {
         mSummaryBox = lv_obj_create(mRoot);
         lv_obj_remove_style_all(mSummaryBox);
-        lv_obj_set_size(mSummaryBox, kReadW, kReadH);
-        lv_obj_set_pos(mSummaryBox, kReadX, kReadY);
+        lv_obj_set_size(mSummaryBox, 240, kReadH);
+        lv_obj_set_pos(mSummaryBox, 0, kReadY);
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
     }
-    mSummaryLabel = Draw::label(mSummaryBox, &hack_regular_16, "", 0, 0, kReadW,
-                                LV_TEXT_ALIGN_LEFT, Palette::kText);
-    lv_label_set_long_mode(mSummaryLabel, LV_LABEL_LONG_MODE_WRAP);
-    // 19 px line box + 2 = 21 px pitch (1.31 em). Measured: the reviewer counted 17 px on a
-    // 16 px face in the old frames, which with only a 3-tone ramp read as one grey block.
-    lv_obj_set_style_text_line_space(mSummaryLabel, 2, 0);
-    lv_obj_set_height(mSummaryLabel, LV_SIZE_CONTENT);
+    static_assert(kReadSlots == DetailScreen::kReadSlots, "slot count must match DetailScreen");
+    for (int s = 0; s < kReadSlots; ++s) {
+        const lv_coord_t w = readSlotWidth(s);
+        mReadLines[s] = Draw::label(mSummaryBox, &hack_regular_16, "",
+                                    (240 - w) / 2, s * kReadPitch, w,
+                                    LV_TEXT_ALIGN_CENTER, Palette::kText);
+        lv_label_set_long_mode(mReadLines[s], LV_LABEL_LONG_MODE_CLIP);
+        lv_obj_set_height(mReadLines[s], kReadLineH);
+    }
 
     // The arcs and the hint are set by updateChrome(), not here: they depend on whether the
     // title or the text is on screen, and a lit arc must mean "this button does something" in
@@ -331,6 +359,7 @@ void DetailScreen::onShow()
 
     // The previous talk's text must not stand over this one while the answer is in flight.
     mHasSummary = false;
+    mWhenTitle[0] = '\0';
     showSummary(false);
 
 
@@ -391,19 +420,24 @@ void DetailScreen::showSummary(bool on)
         // The band is shared with the title page, so its furniture gives way. The duration
         // and room row sits at y=178 INSIDE the reading box: leaving it printed "45 min -
         // fork" across the third line of the first German abstract.
-        mSummaryOffset = 0;
-        mReadPage      = 0;
-        lv_obj_set_y(mSummaryLabel, 0);
+        mReadPage = 0;
         lv_obj_clear_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mTrackLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        if (mHintLabel != nullptr) {
+            lv_obj_set_y(mHintLabel, kReadHintY);
+        }
+        renderSummaryPage();
     } else {
         lv_obj_add_flag(mSummaryBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mTitleBox, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+        if (mHintLabel != nullptr) {
+            lv_obj_set_y(mHintLabel, kTrackY);
+        }
         // The track word keeps the bottom row only for a long title, where the hint is the
         // thing that gives way; in the normal case the hint owns that row.
         if (mLongTitle) {
@@ -414,29 +448,69 @@ void DetailScreen::showSummary(bool on)
     updateChrome();
 }
 
+void DetailScreen::renderSummaryPage()
+{
+    if (mReadLines[0] == nullptr) {
+        return;
+    }
+    const unsigned start = fahrplan::prosePageStartLine(mReadPage, mReadLineCount, kReadSlots);
+    const unsigned count = fahrplan::prosePageLineCount(mReadPage, mReadLineCount, kReadSlots);
+
+    const char* p = mRead;
+    for (unsigned skipped = 0; skipped < start && *p != '\0'; ++skipped) {
+        while (*p != '\0' && *p != '\n') {
+            ++p;
+        }
+        if (*p == '\n') {
+            ++p;
+        }
+    }
+
+    for (int s = 0; s < kReadSlots; ++s) {
+        if (static_cast<unsigned>(s) < count) {
+            const char* e = p;
+            while (*e != '\0' && *e != '\n') {
+                ++e;
+            }
+            char line[96];
+            std::size_t len = static_cast<std::size_t>(e - p);
+            if (len >= sizeof line) {
+                len = sizeof line - 1u;
+            }
+            std::memcpy(line, p, len);
+            line[len] = '\0';
+            lv_label_set_text(mReadLines[s], line);
+            p = (*e == '\n') ? e + 1 : e;
+        } else {
+            lv_label_set_text(mReadLines[s], "");
+        }
+    }
+}
+
 void DetailScreen::scrollSummary(int direction)
 {
-    if (!mSummaryShown || mSummaryLabel == nullptr) {
+    if (!mSummaryShown) {
         return;
     }
 
-    lv_obj_update_layout(mSummaryLabel);
-    const lv_coord_t total  = lv_obj_get_height(mSummaryLabel);
-    const lv_coord_t maxOff = (total > kReadH) ? (total - kReadH) : 0;
-
-    lv_coord_t next = mSummaryOffset + (direction > 0 ? kReadStep : -kReadStep);
-    if (next < 0) {
-        // Above the first page is the talk itself: a state, not an empty page.
-        showSummary(false);
+    if (direction < 0) {
+        if (mReadPage == 0) {
+            // Above the first page is the talk itself: a state, not an empty page.
+            showSummary(false);
+            return;
+        }
+        --mReadPage;
+    } else if (direction > 0) {
+        // Stop at the end; wrapping reads as "the text restarted".
+        if (static_cast<unsigned>(mReadPage) + 1u >= mReadPages) {
+            return;
+        }
+        ++mReadPage;
+    } else {
         return;
     }
-    if (next > maxOff) {
-        next = maxOff;   // stop at the end; wrapping reads as "the text restarted"
-    }
-    mSummaryOffset = next;
-    lv_obj_set_y(mSummaryLabel, -next);
 
-    mReadPage = static_cast<uint16_t>((next + kReadStep - 1) / kReadStep);
+    renderSummaryPage();
     updatePager();
 }
 
@@ -445,21 +519,24 @@ void DetailScreen::updatePager()
     if (mWhenLabel == nullptr) {
         return;
     }
+    const lv_coord_t titleW = lineWidthAt(68, 14);
     if (!mSummaryShown) {
-        lv_label_set_text(mWhenLabel, mWhenBase);
+        // Restore the title-page header (possibly moved for the compact pager).
+        lv_obj_set_pos(mWhenLabel, (240 - titleW) / 2, 68);
+        lv_obj_set_width(mWhenLabel, titleW);
+        lv_label_set_text(mWhenLabel, (mWhenTitle[0] != '\0') ? mWhenTitle : mWhenBase);
         return;
     }
 
-    lv_obj_update_layout(mSummaryLabel);
-    const lv_coord_t total = lv_obj_get_height(mSummaryLabel);
-    unsigned pages = static_cast<unsigned>((total + kReadStep - 1) / kReadStep);
-    if (pages == 0) {
-        pages = 1;
-    }
-    // The page count rides in the time line: the one row that is always on screen. A 25-page
-    // abstract with no marker is most of what made reading feel broken.
-    std::snprintf(mWhenBuf, sizeof mWhenBuf, "%s · %u/%u", mWhenBase,
-                  static_cast<unsigned>(mReadPage + 1u), pages);
+    // While reading: compact pager only. The day/time identified the talk on the title
+    // page; repeating it on every page cost vertical space the abstract needs. n/N rides
+    // in the free band above the SAVE pill.
+    const unsigned pages = (mReadPages == 0u) ? 1u : mReadPages;
+    std::snprintf(mWhenBuf, sizeof mWhenBuf, "%u/%u",
+                  static_cast<unsigned>(mReadPage) + 1u, pages);
+    const lv_coord_t w = lineWidthAt(kPagerY, 14);
+    lv_obj_set_pos(mWhenLabel, (240 - w) / 2, kPagerY);
+    lv_obj_set_width(mWhenLabel, w);
     lv_label_set_text(mWhenLabel, mWhenBuf);
 }
 
@@ -582,9 +659,10 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         return;
     }
 
-    // The abstract, decoded ONCE per talk and kept in the store's buffer: scrolling must
-    // not pay for an inflate, and this screen shows one talk at a time. A talk the feed had
-    // no text for simply has none - the band is not offered, and nothing says "empty".
+    // The abstract, decoded ONCE per talk and kept in the store's buffer, then wrapped
+    // ONCE into mRead: paging must not pay for either, and the line breaks are fixed for
+    // the screen's six circle-derived slots (see wrapProse). A talk the feed had no text
+    // for simply has none - the band is not offered.
     {
         const auto summary = mAbstracts.text(d.talkIdx);
         mHasSummary = (summary.status == fahrplan::AbstractStore::Status::Ok);
@@ -596,14 +674,22 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
         // a screen change. The separate Speakers screen is gone for the same reason: it had
         // nothing real to show either.
         mRead[0] = '\0';
-        if (mHasSummary) {
-            std::snprintf(mRead, sizeof mRead, "%s", summary.data);
-        } else {
-            std::snprintf(mRead, sizeof mRead, "No description in the programme");
+        int32_t widths[kReadSlots];
+        for (int s = 0; s < kReadSlots; ++s) {
+            widths[s] = readSlotWidth(s);
         }
-        lv_label_set_text(mSummaryLabel, mRead);
-        mSummaryOffset = 0;
-        lv_obj_set_y(mSummaryLabel, 0);
+        const char* src = mHasSummary ? summary.data : "No description in the programme";
+        fahrplan::ProseWrapStats stats{};
+        if (!fahrplan::wrapProse(src, widths, kReadSlots, &measureProse, &mProseFit,
+                                 mRead, sizeof mRead, &stats)) {
+            // Only possible if a feed record outgrew mRead; show the plain text rather
+            // than nothing, with one page and the clamped text visible.
+            std::snprintf(mRead, sizeof mRead, "%s", src);
+            stats.lines = 0;
+            stats.pages = 1;
+        }
+        mReadLineCount = stats.lines;
+        mReadPages = (stats.pages == 0u) ? 1u : stats.pages;
         mReadPage = 0;
         showSummary(false);
         updatePager();
@@ -624,6 +710,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
     // The pager is composed from this, so the time is kept on its own before anything adds
     // to it; the summary block above ran before this line and re-renders here.
     std::snprintf(mWhenBase, sizeof mWhenBase, "%s", mWhenBuf);
+    std::snprintf(mWhenTitle, sizeof mWhenTitle, "%s", mWhenBuf);
     lv_label_set_text(mWhenLabel, mWhenBuf);
     updatePager();
 
@@ -670,6 +757,7 @@ void DetailScreen::onDetail(const fahrplan::Message::Detail& d)
             // silently dropped "45 min" - the reviewer caught frames 1 and 5 disagreeing.
             std::snprintf(mWhenBuf, sizeof mWhenBuf, "%s · %u min", mWhenBase,
                           static_cast<unsigned>(d.durMin));
+            std::snprintf(mWhenTitle, sizeof mWhenTitle, "%s", mWhenBuf);
             lv_label_set_text(mWhenLabel, mWhenBuf);
             // The room, not the track, in the bottom row: the room says where to go, and on
             // this path it is the fact with no other home. The colour goes dim so the row does

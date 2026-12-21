@@ -113,20 +113,29 @@ private:
     /// abstract; the day filter is still on the filter screen's DAY row, which is where a
     /// day is chosen for a LIST, and a talk's own day is stated on the line above.
     lv_obj_t* mSummaryBox   = nullptr;
-    lv_obj_t* mSummaryLabel = nullptr;
+    /// The abstract, one label per line slot: the band is inside a circle, so the six
+    /// lines on a page have six different pixel widths. Lines are wrapped once in onDetail
+    /// and shown six at a time; each label is centred in its own chord-derived slot.
+    static constexpr int kReadSlots = 6;
+    lv_obj_t* mReadLines[kReadSlots] {};
+    /// Transparent probe in hack_regular_16, used only while wrapping the abstract.
+    gui::TextFit mProseFit;
     bool mHasSummary        = false;   ///< the feed had text for this talk
     /// The title took the whole band (over 96 characters), so the room holds the bottom row
     /// and the hint steps aside.
     bool mLongTitle         = false;
     bool mSummaryShown      = false;   ///< the band is showing it
     uint16_t mReadPage      = 0;       ///< page counter for the pager, 0-based
-    lv_coord_t mSummaryOffset = 0;     ///< px scrolled into the text
+    unsigned mReadLineCount = 0;       ///< wrapped lines in mRead
+    unsigned mReadPages     = 1;       ///< pages for the pager: n/N
     fahrplan::AbstractStore mAbstracts;
-    /// The text as it is drawn: the speakers first, then the abstract (or a sentence saying
-    /// the programme has none). One buffer, because LVGL keeps the pointer it is handed.
+    /// The wrapped abstract (or a sentence saying the programme has none), lines joined
+    /// with '\n'. One buffer, because LVGL keeps the pointer it is handed.
     char mRead[4096] {};
     /// Writes the pager into the time line, or restores the plain time on the title page.
     void updatePager();
+    /// Fill the six line labels with the lines belonging to mReadPage.
+    void renderSummaryPage();
 
     /// Put the abstract in the band and hide the title (it shares the space), or the
     /// reverse. Decode happens in onDetail, not here.
@@ -152,6 +161,7 @@ private:
 
     char mWhenBuf[40] {};   ///< time, and the pager while reading
     char mWhenBase[24] {};  ///< the time alone: "Day 3, 13:25"
+    char mWhenTitle[40] {}; ///< the title page's full header (time, plus duration for a long title)
     char mRoomBuf[48] {};
 };
 

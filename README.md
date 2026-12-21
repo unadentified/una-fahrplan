@@ -54,8 +54,8 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
 | **Home**: the talk on now or next, its room, and the time to the start or the time left | **List**: two rows a page, start times under the titles, the active filter and the cursor's time in the header |
 | ![Talk screen: a NOT SAVED pill, Day 1, 11:35, a two-line title and 40 min - inspect](docs/screens/talk.png) | ![Filter screen: the caption FILTER All tracks, the Saved only switch and the Day: all row](docs/screens/filter.png) |
 | **Talk**: the whole title across two faces, the day and time, the length and the room | **Filter**: Saved only, the day, All tracks, the seven tracks, Clear saved and About in one wheel |
-| ![About screen page 1: ABOUT, FAHRPLAN, the version and Data: c3voc/pretalx](docs/screens/about.png) | ![Talk text screen: a NOT SAVED pill, Day 1, 11:35 · 1/10, and five lines of the abstract](docs/screens/summary.png) |
-| **About**: what the app is, its version and its data source; page 2 is the [support QR](#the-support-qr) | **Talk text**: the abstract, five lines a page, with the page count beside the day and time |
+| ![About screen page 1: ABOUT, FAHRPLAN, the version and Data: c3voc/pretalx](docs/screens/about.png) | ![Talk text screen: a NOT SAVED pill, 1/6 pager and six lines of the abstract](docs/screens/summary.png) |
+| **About**: what the app is, its version and its data source; page 2 is the [support QR](#the-support-qr) | **Talk text**: the abstract, six lines a page, with the page count alone at the top |
 
 ### Buttons and hints
 

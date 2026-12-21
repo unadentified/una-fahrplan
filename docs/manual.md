@@ -74,9 +74,11 @@ Long titles are set in a smaller face so they fit; only a title that is still to
 the glass starts to scroll slowly up and down by itself.
 
 `DOWN` opens the talk's own text — what it is about, in the organisers' words, as plain text
-(the feed's Markdown is stripped when the programme is baked). It takes the title's place and
-keeps the day and time above it; the page count rides in that same line (`Day 1, 11:35 ·
-3/10`), because a long abstract with no marker is unreadable at five lines a page. `UP` goes
+(the feed's Markdown is stripped when the programme is baked). It takes the title's place, and
+the header shrinks to the page count (`3/6`) so the abstract gets six lines a page, each as
+wide as the round glass allows at that row. Lines break between words and after an existing
+hyphen; only a single word wider than the whole line is split, and a page never ends with one
+orphan line. The day and time stay on the title page. `UP` goes
 back a page and, from the first page, back to the title; `BACK` leaves for the list. The text
 is compiled into the app (deflated, one record per talk), so it is there with no connection
 and no waiting.

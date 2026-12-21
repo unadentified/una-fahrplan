@@ -51,6 +51,17 @@ target_include_directories(abstractstore_test PRIVATE
     ${TEST_INCLUDE_DIRS}
     ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib)
 
+add_executable(prosewrap_test prosewrap_test.cpp
+    ${LIBS_SOURCES}/ProseWrap.cpp
+    ${LIBS_SOURCES}/AbstractStore.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/Libs/Sources/Generated/AbstractData.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib/tinflate.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib/crc32.c
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib/adler32.c)
+target_include_directories(prosewrap_test PRIVATE
+    ${TEST_INCLUDE_DIRS}
+    ${CMAKE_CURRENT_LIST_DIR}/../../Software/ThirdParty/uzlib)
+
 add_executable(guid_test guid_test.cpp ${LIBS_SOURCES}/Guid.cpp)
 target_include_directories(guid_test PRIVATE ${TEST_INCLUDE_DIRS})
 
