@@ -61,7 +61,9 @@ not fit, and the fitter used to drop the time instead.
 - `UP` / `DOWN` — scroll; at either end of a page it turns the page. Their arcs light while
   there are talks further in that direction and go dark at the top and the bottom of the
   whole list, so the list says "this is the end" before you press to find out.
-- `SELECT` — open the selected talk
+- `SELECT` — open the selected talk. Hold it for three seconds instead to save or unsave the
+  talk under the cursor: a circle centred on the glass fills while you hold, and at the full
+  circle the save toggles. Let go sooner and the ring disappears and the talk opens as usual.
 - `UP` + `BACK` together — jump to whatever is running right now. Only meaningful while the
   congress is on; before it starts, the list stays where it is.
 - `BACK` — back to Home
@@ -125,6 +127,12 @@ D2`). It is a caption, not a row: it does not move when you scroll.
 
 Saving a talk is your own curation, separate from the programme: the switch at the top of the
 filter puts the list on the talks you marked, and the caption then says `SAVED …`.
+
+A talk is saved either from its own screen (`SELECT`, which flips the `SAVED` / `NOT SAVED`
+pill) or straight from the list: press and hold `SELECT` on a row for three seconds. A ring
+centred on the glass fills as you hold; at three seconds the save toggles — a second hold
+un-saves — and the row shows its state. Let go before three seconds and the ring vanishes and
+the talk opens as a normal tap.
 
 The switch lives on the filter, so the filter is where the saved set is opened: with `Saved only`
 ON, `SELECT` on `All tracks` — or on one track — takes you to the list of your talks, headed

@@ -243,6 +243,12 @@ void Service::run()
                     break;
                 }
 
+                case fahrplan::Message::SET_SAVED_AT: {
+                    const auto* saved = static_cast<fahrplan::Message::SetSavedAt*>(msg);
+                    setSavedAt(saved->index, saved->on != 0);
+                    break;
+                }
+
                 case fahrplan::Message::CLEAR_SAVED: {
                     // The user asked twice on the filter screen; this is the second ask
                     // arriving. Nothing is pushed per talk: the whole set goes, and the
@@ -463,6 +469,37 @@ void Service::pushListPage(uint16_t first)
     buildListPage(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, first, mRev, *msg);
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
+}
+
+void Service::setSavedAt(uint16_t filteredIndex, bool on)
+{
+    // Resolve the row BEFORE changing the saved set: in SAVED mode an unsave would
+    // remove the row from the sequence it is being looked up in, so the lookup must see
+    // the page as it was built. talkIndexAt() is the same rule buildListPage used, so
+    // the row the wearer held is the talk that changes.
+    const int talkIdx = fahrplan::talkIndexAt(mStore.schedule(), mUi, mRoomFilter,
+                                              mTrackFilter, mListMode, filteredIndex);
+    if (talkIdx < 0) {
+        LOG_WARNING("save by row %u: no talk at that row\n", static_cast<unsigned>(filteredIndex));
+        return;
+    }
+
+    mUi.setSaved(mStore.schedule().talk(talkIdx).guid, on);
+    if (!mUiStore.save(mKernel.fs, mUi)) {
+        LOG_WARNING("could not save the preferences\n");
+    }
+    LOG_INFO("talk %d %s by row %u (day now holds %d)\n",
+             talkIdx, on ? "saved" : "unsaved",
+             static_cast<unsigned>(filteredIndex), mUi.savedCount());
+
+    pushSnapshot(true);
+    // The page the operated row lives on, page-aligned exactly as requestAround() asks.
+    // In SAVED mode an unsave can empty the last page; the GUI then steps back to the
+    // page that still holds talks rather than showing an empty placeholder.
+    const uint16_t first = static_cast<uint16_t>(
+        (filteredIndex / fahrplan::Message::kListPageItems) *
+        fahrplan::Message::kListPageItems);
+    pushListPage(first);
 }
 
 void Service::pushDetailId(uint16_t talkIdx, const fahrplan::Guid& guid)

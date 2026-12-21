@@ -38,6 +38,15 @@ public:
     void onHide() override;
     void onKey(uint8_t code) override;
 
+    // Hold SELECT for 3 s on a talk row to toggle it saved. Only a talk row opts in:
+    // loading, empty states and placeholders return 0 and never draw the ring.
+    uint32_t timedHoldMs(uint8_t clickCode) override;
+    void onTimedHoldStart(uint8_t clickCode, uint32_t durationMs) override;
+    void onTimedHoldProgress(uint8_t clickCode, uint32_t heldMs, uint32_t durationMs) override;
+    void onTimedHoldFire(uint8_t clickCode) override;
+    void onTimedHoldCancel(uint8_t clickCode) override;
+    void onTimedHoldRelease(uint8_t clickCode) override;
+
     void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
     void onListPage(const fahrplan::Message::ListPage& page) override;
     void onStatus(const fahrplan::Message::Status& st) override;
@@ -50,6 +59,15 @@ private:
     void rebuild();
     /// Ask the service for the page containing this filtered index.
     void requestAround(uint16_t filteredIndex);
+    /// The one named constant for the hold-to-save gesture: 3 seconds of held SELECT.
+    static constexpr uint32_t kHoldSaveMs = 3000;
+    /// Draw or hide the hold ring (a full track plus its progress arc).
+    void showHoldRing(bool show);
+    /// The wheel's selection lens is an opaque disc drawn over the ring. Make that
+    /// disc transparent so the ring shows through the selection band while the
+    /// wheel's labels (drawn after the lens) still sit on top of it. Called after
+    /// every wheel (re)build, because each WheelMenu creates a fresh lens.
+    void clearWheelLensFill();
     /// Build the wheel for the current item count, and rebuild it when that count
     /// changes: WheelMenu's count is fixed at construction, so a page of a different
     /// length cannot be handed to the widget that is already there.
@@ -120,6 +138,21 @@ private:
     /// Measures with the font itself rather than counting characters: on this display a
     /// count is simply wrong (see TextFit.hpp), and the track names are long.
     gui::TextFit mFit;
+
+    /// The hold-to-save ring: a full dim track and a teal progress arc, both created on
+    /// the root BEFORE mWheelHost so the selected row's title stays on top of the ring
+    /// (the ring never covers a glyph). Centred at (120, 120); geometry constants live in
+    /// the .cpp beside the other list measurements.
+    lv_obj_t* mHoldTrack = nullptr;
+    lv_obj_t* mHoldProgress = nullptr;
+    /// What the hold that is filling/complete targets: the filtered row index at press
+    /// time and the state to write (!saved at press). Captured once so a page that
+    /// redraws mid-hold cannot retarget the action.
+    uint16_t mHoldRow = 0;
+    bool     mHoldOn = false;
+    /// Per-row saved flag, copied from the page beside the text. Needed at press time
+    /// because a WheelMenu item carries no saved bit of its own.
+    bool mRowSaved[kMaxItems] {};
 
     char mStatusBuf[64] {};
     uint16_t mItemCount   = 0;  ///< items shown from the current page

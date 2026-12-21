@@ -22,6 +22,10 @@
 
 #include "RelativeTime.hpp"
 
+#define LOG_MODULE_PRX      "ListScreen"
+#define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
+#include "SDK/UnaLogger/Logger.h"
+
 namespace Draw  = SDK::LVGL::Draw;
 namespace Color = SDK::GUI::Color;
 namespace Btn   = SDK::GUI::Button;
@@ -87,6 +91,18 @@ std::size_t wrapTitle(char* dst, std::size_t cap, const char* src,
 // this budget, with the teal lens - not the type size - showing which is selected.
 constexpr int32_t kItemBudget = 205;
 
+// Hold-to-save ring geometry. The ring is centred on the screen (120, 120) and its
+// Ø96 exterior sits inside the visible glass (the free band is y 64..176, clear of the
+// header at 39..49 and the footer at 207..216). It is created on the ROOT BEFORE the
+// wheel host, so the selected talk's title is drawn OVER the ring: the ring frames the
+// title during the hold without hiding a single glyph, which is what lets it stay big
+// enough to read as a filling circle at 4 fps. 4 px stroke, teal progress on a dim grey
+// track - the two colours the panel already uses for "live" and "surface".
+constexpr int32_t kHoldRingOuterDiameter = 96;
+constexpr int32_t kHoldRingWidth         = 4;
+constexpr int32_t kHoldRingRadius =
+    kHoldRingOuterDiameter / 2 - (kHoldRingWidth + 1) / 2;
+
 }  // namespace
 
 ListScreen::ListScreen(Model& model)
@@ -104,6 +120,18 @@ ListScreen::~ListScreen()
 void ListScreen::build()
 {
     Draw::applyScreen(mRoot);
+
+    // The hold ring is created FIRST, before the wheel host, so the wheel's labels draw
+    // on top of it: the ring never covers the title it is timing. The wheel's opaque
+    // selection lens would hide the part of the ring inside the lens band, so
+    // clearWheelLensFill() makes that lens transparent after each wheel build (see
+    // ensureMenu). It stays hidden until a timed hold starts on a real talk row.
+    mHoldTrack = Draw::arc(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy, kHoldRingRadius,
+                           kHoldRingWidth, 0, 360, Palette::kSurface, true);
+    mHoldProgress = Draw::arc(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy, kHoldRingRadius,
+                              kHoldRingWidth, 0, 0, Palette::kNow, true);
+    Draw::setHidden(mHoldTrack, true);
+    Draw::setHidden(mHoldProgress, true);
 
     // The wheel is built into a host of its own, created HERE and before the arcs, so
     // that a wheel built later - which a page of a different length needs - cannot put
@@ -248,6 +276,7 @@ void ListScreen::ensureMenu()
     // is collapsed to zero length here (railMin == railMax) and stops being drawn.
     mMenu->indicator().setCount(1);
     mMenu->indicator().setConfig({0.0f, 280.0f, 280.0f});
+    clearWheelLensFill();
 }
 
 void ListScreen::onShow()
@@ -413,6 +442,14 @@ void ListScreen::onListPage(const ListPage& page)
     mTotal = page.total;
     mSavedTotal = page.savedTotal;
 
+    const uint16_t nRaw = page.count;
+    if (nRaw == 0 && page.total > 0 && page.first > 0) {
+        // A save toggle in SAVED mode removed the last row of this page. Step back to
+        // the page that still has talks instead of drawing an empty-state placeholder.
+        mWantIndex = 0;
+        requestAround(static_cast<uint16_t>(page.total - 1));
+        return;
+    }
     uint16_t n = page.count;
     if (n > kMaxItems) {
         n = kMaxItems;  // the message cannot carry more, but do not trust it blindly
@@ -437,6 +474,7 @@ void ListScreen::onListPage(const ListPage& page)
 
     for (uint16_t i = 0; i < n; ++i) {
         const ListPage::Item& it = page.items[i];
+        mRowSaved[i] = (it.flags & fahrplan::Message::ITEM_SAVED) != 0;
 
         // The bridge resolved the feed's local wall-clock time and sent it as text
         // ("11:30"), because formatting a local time needs the tz database the watch
@@ -533,6 +571,7 @@ void ListScreen::onListPage(const ListPage& page)
 
     mPlaceholder = (n == 0);
     if (n == 0) {
+        mRowSaved[0] = false;
         mItems[0].style   = SDK::LVGL::WheelMenu::Item::Style::Simple;
         mItems[0].tip     = nullptr;
         mItems[0].itemTip = nullptr;
@@ -770,4 +809,120 @@ void ListScreen::requestAround(uint16_t filteredIndex)
     // multiple of the page size.
     const uint16_t first = static_cast<uint16_t>((filteredIndex / kMaxItems) * kMaxItems);
     mModel.requestList(first);
+}
+
+void ListScreen::clearWheelLensFill()
+{
+    // WheelMenu draws an opaque disc as the selection lens (it is the widget's
+    // background colour, which this screen sets to kDark). Because the lens sits
+    // above the hold ring on the root, the disc hid everything except the sliver of
+    // ring above the wheel band - the "ring" read as an upper arc, not a circle.
+    // The lens band is the direct child of mWheelHost sized 220 x 66 at (16, 87);
+    // its first child is the lens disc. Make that fill transparent: the screen
+    // behind it is black anyway, so nothing changes when no ring is shown, and the
+    // wheel's labels are drawn in the next sibling, still on top of the ring.
+    for (uint32_t i = 0; i < lv_obj_get_child_count(mWheelHost); ++i) {
+        lv_obj_t* child = lv_obj_get_child(mWheelHost, static_cast<int32_t>(i));
+        if (child == nullptr) {
+            continue;
+        }
+        if (lv_obj_get_width(child) == 220 && lv_obj_get_height(child) == 66) {
+            lv_obj_t* disc = lv_obj_get_child(child, 0);
+            if (disc != nullptr) {
+                lv_obj_set_style_bg_opa(disc, LV_OPA_TRANSP, LV_PART_MAIN);
+            }
+            return;
+        }
+    }
+}
+
+void ListScreen::showHoldRing(bool show)
+{
+    if (mHoldTrack != nullptr) {
+        Draw::setHidden(mHoldTrack, !show);
+    }
+    if (mHoldProgress != nullptr) {
+        Draw::setHidden(mHoldProgress, true);
+    }
+}
+
+uint32_t ListScreen::timedHoldMs(uint8_t clickCode)
+{
+    if (clickCode != Btn::R1) {
+        return 0;
+    }
+    // A talk row, and only a talk row. mHavePage separates the initial "Loading..."
+    // widget (mPlaceholder is still false before the first page lands) from a real page;
+    // mPlaceholder excludes empty states and "End of list", which are rows in the wheel
+    // with no talk behind them and must never draw the ring.
+    if (!mHavePage || mPlaceholder || mMenu == nullptr || mItemCount == 0) {
+        return 0;
+    }
+    return kHoldSaveMs;
+}
+
+void ListScreen::onTimedHoldStart(uint8_t clickCode, uint32_t durationMs)
+{
+    if (clickCode != Btn::R1 || mMenu == nullptr) {
+        return;
+    }
+    const uint16_t sel = mMenu->selected();
+    if (mPlaceholder || sel >= mItemCount || sel >= kMaxItems) {
+        return;
+    }
+    // Capture BOTH the row and the desired state now. The service answers a save by
+    // pushing a fresh page, and a page that arrives mid-hold must not retarget the act.
+    mHoldRow = static_cast<uint16_t>(mFirst + sel);
+    mHoldOn  = !mRowSaved[sel];
+    if (mHoldTrack != nullptr) {
+        Draw::setHidden(mHoldTrack, false);
+    }
+    if (mHoldProgress != nullptr) {
+        Draw::setHidden(mHoldProgress, true);
+    }
+    LOG_INFO("hold-save start row %u on %d (%u ms)\n",
+             static_cast<unsigned>(mHoldRow), mHoldOn ? 1 : 0,
+             static_cast<unsigned>(durationMs));
+}
+
+void ListScreen::onTimedHoldProgress(uint8_t clickCode, uint32_t heldMs, uint32_t durationMs)
+{
+    if (clickCode != Btn::R1 || mHoldProgress == nullptr) {
+        return;
+    }
+    const uint32_t deg = fahrplan::TimedHold::progressDegreesAt(heldMs, durationMs);
+    if (deg == 0) {
+        Draw::setHidden(mHoldProgress, true);
+        return;
+    }
+    Draw::setArc(mHoldProgress, 0, static_cast<int32_t>(deg));
+    Draw::setHidden(mHoldProgress, false);
+}
+
+void ListScreen::onTimedHoldFire(uint8_t clickCode)
+{
+    if (clickCode != Btn::R1) {
+        return;
+    }
+    LOG_INFO("hold-save fire row %u on %d\n",
+             static_cast<unsigned>(mHoldRow), mHoldOn ? 1 : 0);
+    mModel.setSavedAt(mHoldRow, mHoldOn);
+}
+
+void ListScreen::onTimedHoldCancel(uint8_t clickCode)
+{
+    if (clickCode != Btn::R1) {
+        return;
+    }
+    LOG_INFO("hold-save cancel row %u\n", static_cast<unsigned>(mHoldRow));
+    showHoldRing(false);
+}
+
+void ListScreen::onTimedHoldRelease(uint8_t clickCode)
+{
+    if (clickCode != Btn::R1) {
+        return;
+    }
+    LOG_INFO("hold-save release row %u\n", static_cast<unsigned>(mHoldRow));
+    showHoldRing(false);
 }

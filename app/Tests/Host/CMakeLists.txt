@@ -106,6 +106,11 @@ add_executable(snapshot_test snapshot_test.cpp
     ${LIBS_SOURCES}/Guid.cpp
     ${LIBS_SOURCES}/UiSettings.cpp)
 
+# The hold-to-save timing, with the clock passed in rather than read. Header-only like
+# the row-cut test, and SDK-free: milliseconds on any machine.
+add_executable(holdtiming_test holdtiming_test.cpp)
+target_include_directories(holdtiming_test PRIVATE ${TEST_INCLUDE_DIRS})
+
 # The relative-time ladder. Pure arithmetic, and the one place a five-digit "in 28273 min"
 # could reappear without any single file looking wrong.
 add_executable(relativetime_test relativetime_test.cpp

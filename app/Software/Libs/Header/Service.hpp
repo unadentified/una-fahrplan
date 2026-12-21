@@ -53,6 +53,12 @@ private:
     void pushSnapshot(bool force);
 
     void pushListPage(uint16_t first);
+    /// Save or unsave the talk at a filtered list row, addressed by the row the GUI
+    /// displayed. The list's items carry no guid (the page is full at the pool ceiling),
+    /// so the service resolves the row with talkIndexAt() - the same rule that built the
+    /// page - and writes the saved set by the talk's guid. Answers with a fresh snapshot
+    /// and the affected list page so the row's mark updates without a re-open.
+    void setSavedAt(uint16_t filteredIndex, bool on);
     /// One talk in full, by its index in the filtered sequence. Answers the detail screen.
     void pushDetail(uint16_t index);
 

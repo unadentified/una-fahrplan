@@ -40,6 +40,7 @@ constexpr SDK::MessageType::Type SET_LIST_MODE   = 0x0000000A;  // which set the
 constexpr SDK::MessageType::Type USER_ACTIVE    = 0x0000000C;  // a button was pressed
 constexpr SDK::MessageType::Type SET_DAY        = 0x0000000D;  // filter to one congress day
 constexpr SDK::MessageType::Type CLEAR_SAVED    = 0x0000000E;  // forget every saved talk
+constexpr SDK::MessageType::Type SET_SAVED_AT   = 0x0000000F;  // save/unsave the talk at a list row
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -449,6 +450,25 @@ struct SetSaved : public SDK::MessageBase {
         : SDK::MessageBase(SET_SAVED), guid(g), on(state) {}
 };
 static_assert(sizeof(SetSaved) <= 216, "SetSaved exceeds the message pool");
+
+// GUI -> Service: the same save/unsave, addressed by a row in the CURRENT filtered list
+// instead of by guid. The list screen does not carry an item's guid - ListPage is full
+// at the pool ceiling and two guids are 32 bytes it does not have - so the service
+// translates the row through the same talkIndexAt() rule that built the page. It is
+// used only by the hold-SELECT gesture on the list; the detail screen still names its
+// talk by guid through SetSaved.
+//
+// The desired state travels here too, not a toggle: the row's saved flag the wearer saw
+// at press time is inverted by the GUI and sent as the state to write.
+struct SetSavedAt : public SDK::MessageBase {
+    uint16_t index;   // filtered row index the GUI was showing
+    uint8_t  on;
+
+    SetSavedAt() : SDK::MessageBase(SET_SAVED_AT), index(0), on(0) {}
+    SetSavedAt(uint16_t row, uint8_t state)
+        : SDK::MessageBase(SET_SAVED_AT), index(row), on(state) {}
+};
+static_assert(sizeof(SetSavedAt) <= 216, "SetSavedAt exceeds the message pool");
 
 // GUI -> Service: which set the list should walk. See the mode constants above.
 struct SetListMode : public SDK::MessageBase {

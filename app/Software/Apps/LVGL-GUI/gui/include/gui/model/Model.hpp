@@ -136,6 +136,11 @@ public:
     /// the talk's identity and does not move.
     void setSaved(const fahrplan::Guid& guid, bool on);
 
+    /// Save/unsave the talk at a row of the filtered list the service is currently
+    /// paging. Used by the list's hold-SELECT gesture, whose ListPage items carry no
+    /// guid; the service resolves the row through talkIndexAt() and writes by guid.
+    void setSavedAt(uint16_t index, bool on);
+
     /// Which set the list walks: the programme, or the user's own saved talks.
     void setListMode(uint8_t mode);
 

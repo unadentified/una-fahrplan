@@ -157,6 +157,11 @@ void Model::setSaved(const fahrplan::Guid& guid, bool on)
     SDK::send_msg<fahrplan::Message::SetSaved>(mKernel, guid, static_cast<uint8_t>(on ? 1 : 0));
 }
 
+void Model::setSavedAt(uint16_t index, bool on)
+{
+    SDK::send_msg<fahrplan::Message::SetSavedAt>(mKernel, index, static_cast<uint8_t>(on ? 1 : 0));
+}
+
 void Model::setListMode(uint8_t mode)
 {
     mListMode = mode;
