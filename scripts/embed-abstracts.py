@@ -18,7 +18,7 @@ and the common case is the 621-byte median.
 
 KEYED BY GUID, NOT BY POSITION. The wire format is not touched: `kScheduleFileMax` stays
 64 KiB, `ScheduleStore` parses the same bytes as before, and there is still one parser.
-The join is the guid the schedule already carries - 204 of 204 in the committed programme
+The join is the guid the schedule already carries - 205 of 205 in the committed programme
 match the feed one-to-one - so a talk is found the same way a saved talk is. A talk the
 feed has no abstract for gets a zero-length record, and the screen says so rather than
 showing an empty box.

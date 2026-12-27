@@ -16,7 +16,7 @@
 </details>
 
 The whole programme of the 40th Chaos Communication Congress, on your wrist, without a
-phone: 204 talks, 5 rooms, 7 tracks, 4 days. Everything is baked into the app; it never
+phone: 205 talks, 5 rooms, 7 tracks, 4 days. Everything is baked into the app; it never
 needs a connection.
 
 ## The four buttons

@@ -15,7 +15,7 @@ your own list of what you refuse to miss. Works offline — the programme is in 
 
 ## Long description
 
-The congress programme is 204 talks across four days, seven tracks and five rooms, and the
+The congress programme is 205 talks across four days, seven tracks and five rooms, and the
 printed plan does not survive a day in a backpack. This app puts the whole thing on the watch.
 
 **Browse it your way.** The list shows two talks at a time with their start times, and the

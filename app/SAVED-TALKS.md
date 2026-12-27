@@ -55,7 +55,7 @@ RAM    Guid mSaved[kMaxSaved] + count              exact, no collision arithmeti
 ```
 
 `kMaxSaved` is `kMaxTalks` (400), so a full programme is never refused; the committed
-programme has 204 talks, so a wearer cannot reach the cap. A guid in the file that is **not**
+programme has 205 talks, so a wearer cannot reach the cap. A guid in the file that is **not**
 in the programme is kept, not treated as corruption: that is the dropped-talk case, and
 keeping it is what makes the mark recoverable if the talk comes back. The saved list reports
 that state as `N saved, gone`, and the filter's `Clear saved` row clears it.

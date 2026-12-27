@@ -4,7 +4,7 @@ The app ships a programme compiled into its binary. This document is the contrac
 which document the programme is taken from, what that document contains, what happens when it is
 absent, and how to check that any of this is still true.
 
-**Last verified against the live hosts: 2026-12-15** (endpoints, byte sizes, counts). Every figure
+**Last verified against the live hosts: 2026-12-27** (endpoints, byte sizes, counts). Every figure
 below was measured on that date unless it says otherwise. If you re-run the checks in
 [Verifying this document](#verifying-this-document) and something disagrees, this file is wrong and
 the feed is right.
@@ -12,7 +12,7 @@ the feed is right.
 | | |
 |---|---|
 | Feed in use | c3voc v2 JSON export, `schedules/fahrplan.v2.json` |
-| 40C3 document | 1,046,924 bytes, 204 events, 288 persons |
+| 40C3 document | 1,388,426 bytes, 205 events, 292 persons |
 | Congress | 40C3, 27–30 December 2026, Hamburg |
 | Read by | `bridge/fahrplan_bridge/events_json.py` |
 | Selected by | `scripts/bake-schedule.py --source events-json` (and first in `auto`) |
@@ -40,9 +40,9 @@ Case matters: `fahrplan` is lowercase, and `…/Fahrplan/…` only ever redirect
 
 ### Endpoints, measured
 
-| URL | Result on 2026-12-15 |
+| URL | Result on 2026-12-27 |
 |---|---|
-| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,046,924 B, the feed |
+| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,388,426 B, the feed |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | **404** — no pretalx export for 40C3 |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xml` | **404** |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xcal` | **404** |
@@ -99,13 +99,13 @@ Points that decide whether an import is correct:
   from the URL year — see [Traps](#traps).
 - `abstract` is present on every 40C3 event; `subtitle` is `null` on all of them.
 
-### Measured for 40C3 (2026-12-15)
+### Measured for 40C3 (2026-12-27)
 
-204 events over four days (57 / 66 / 59 / 22), 288 persons, 300 participant entries, 5 rooms
-(`access`, `distribute`, `fork`, `inspect`, `modify`), 7 tracks. Titles run to 132 characters: 24
-exceed 92, 69 exceed 70. Two slots credit nobody (the Junghacker:innentag and Azubi-Tag
-introductions), so the wire format carries 202 `PERSON` records for 204 talks while 288 distinct
-people are credited overall.
+205 events over four days (57 / 65 / 60 / 23), 292 persons, 304 participant entries, 5 rooms
+(`access`, `distribute`, `fork`, `inspect`, `modify`), 9 tracks (7 of them used by talks).
+Titles run to 132 characters: 24 exceed 92, 68 exceed 70. Two slots credit nobody (the
+Junghacker:innentag and Azubi-Tag introductions), so the wire format carries 203 `PERSON`
+records for 205 talks while 292 distinct people are credited overall.
 
 ## The pretalx document (up to 39C3)
 
@@ -203,7 +203,7 @@ PY
 python3 scripts/bake-schedule.py --source events-json --check
 ```
 
-Expected for 40C3: `40c3`, 204 events, 288 persons, 5 rooms, 7 tracks, 4 days,
+Expected for 40C3: `40c3`, 205 events, 292 persons, 5 rooms, 9 tracks, 4 days,
 `Europe/Berlin`, `2026-12-27` to `2026-12-30`. A different date range means a different congress
 and this file needs updating; a different event count on the same dates means the programme
 changed and the committed schedule should be re-baked.
@@ -239,6 +239,9 @@ belong to their owners and are used descriptively.
 
 ## Changelog
 
+- **2026-12-27** — programme re-baked from the live feed: two talks added, one withdrawn, several
+  titles, abstracts, slots and rooms edited; 205 talks, 292 people (1,388,426 bytes). Room slugs
+  in the feed now carry a number prefix; the plain room names are unchanged.
 - **2026-12-15** — v2 export found at `schedules/fahrplan.v2.json` and adopted as the primary
   source; committed programme re-baked from it (`CONF 26C3` → `CONF 40C3`). Earlier passes had
   searched only under `fahrplan/`, concluded no export existed, and fallen back to the HTML page.
