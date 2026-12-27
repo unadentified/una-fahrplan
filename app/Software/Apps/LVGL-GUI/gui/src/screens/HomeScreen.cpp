@@ -288,6 +288,50 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
             std::snprintf(mTitleBuf, sizeof mTitleBuf, "See you next year");
             std::snprintf(mTimeBuf, sizeof mTimeBuf, "%u talks this year",
                           static_cast<unsigned>(snap.talkCount));
+        } else if (snap.listMode == fahrplan::Message::kListModeSaved
+                   && (snap.next < 0 || snap.nextTitle[0] == '\0')) {
+            // Saved only is the SET Home walks, and the day/track filters narrow it. With
+            // no saved talk on now or ahead, say the COUNT and the FILTER rather than a bare
+            // "none": a wearer with three saved talks who sees "No talks on D3" reads it as
+            // "you saved nothing", and a stored mark whose talk has left the programme is a
+            // known state, not an empty set. dayTalkCount is saved talks in the programme
+            // that pass the active filters (clock ignored); savedCount is every stored mark.
+            const unsigned saved = static_cast<unsigned>(snap.savedCount);
+            const bool trackFiltered = snap.trackFilter != fahrplan::Message::kAllTracks
+                                       && mModel.haveTracks();
+            if (snap.dayTalkCount == 0) {
+                std::snprintf(mPillBuf, sizeof mPillBuf, "NONE");
+                if (saved == 0) {
+                    std::snprintf(mTitleBuf, sizeof mTitleBuf, "Nothing saved yet");
+                    if (trackFiltered) {
+                        std::snprintf(mTimeBuf, sizeof mTimeBuf, "0 saved - %s",
+                                      mModel.trackName(snap.trackFilter));
+                    } else {
+                        std::snprintf(mTimeBuf, sizeof mTimeBuf, "0 saved");
+                    }
+                } else if (allDays && !trackFiltered
+                           && snap.roomFilter == fahrplan::Message::kAllRooms) {
+                    // No filter is hiding them, so the marks are for talks the loaded
+                    // programme no longer contains. Stored count > shown, and never "0".
+                    std::snprintf(mTitleBuf, sizeof mTitleBuf, "%u saved, gone", saved);
+                    std::snprintf(mTimeBuf, sizeof mTimeBuf, "not in schedule");
+                } else {
+                    // Some saved talks exist, but none passes the active day/track filter.
+                    // The day prefix is added by redraw(); the suffix names the track.
+                    std::snprintf(mTitleBuf, sizeof mTitleBuf, "%u saved, none here", saved);
+                    if (trackFiltered) {
+                        std::snprintf(mTimeBuf, sizeof mTimeBuf, "%s",
+                                      mModel.trackName(snap.trackFilter));
+                    } else {
+                        std::snprintf(mTimeBuf, sizeof mTimeBuf, "All tracks");
+                    }
+                }
+            } else {
+                // Saved talks do match the filters, but every one of them has finished.
+                std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
+                std::snprintf(mTitleBuf, sizeof mTitleBuf, "Nothing more saved");
+                std::snprintf(mTimeBuf, sizeof mTimeBuf, "no saved talks left");
+            }
         } else if (snap.next < 0 || snap.nextTitle[0] == '\0') {
             // A filtered day with no talk on now and none ahead. Before this branch the
             // hero stayed EMPTY and the countdown read "starting now" - which is the state
