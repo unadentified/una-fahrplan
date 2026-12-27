@@ -32,11 +32,19 @@ namespace {
 // still allows at its deepest row of ink. roundcheck.py verifies that, not an eye.
 //
 //   y= 44  NOW pill + room badge      two filled blocks, ~146 px wide together
-//   y= 76  headline, 2 lines of SemiBold 30 = 72 px
-//   y=152  progress bar, 150 x 8
-//   y=164  time left
-//   y=186  next up - or the error line, which REPLACES it rather than competing for
+//   y= 76  headline, 2 lines of SemiBold 30 = 72 px (ink ends at y=131)
+//   y=144  progress bar, 150 x 8
+//   y=155  time left
+//   y=175  next up - or the error line, which REPLACES it rather than competing for
 //          the narrow band at the bottom of the circle
+//   y=192  the two hint lines (192 and 206), ink 195..205 and 209..222
+//
+// WHY THE BLOCK MOVED UP 8-11 px: the next-up line used to sit at y=186, where its ink
+// (189..199) ran straight through "UP filter" (ink 195..205) whenever a talk was
+// running AND another was ahead - the NOW state, on both the whole programme and the
+// saved set (measured). Every band is now separated by at least 6 blank rows: title ink
+// ends 131, bar 144..151, time ink 158..171 (with descenders), next ink 178..188,
+// hint ink 195..205.
 constexpr int32_t kPillX = 52,  kPillY = 44, kPillW = 58, kPillH = 26;
 // 84 wide, not 76: "distribute" is ten characters at ~8.3 px and the badge cut it to
 // "dist..." - the store screenshot showed it. x 110..194 still sits inside the circle
@@ -45,11 +53,20 @@ constexpr int32_t kRoomX = 114, kRoomY = 44, kRoomW = 84, kRoomH = 26;   // 4 px
 
 constexpr int32_t kTitleX = 20, kTitleY = 76, kTitleW = 200, kTitleH = 72;
 
-constexpr int32_t kBarX = 45, kBarY = 152, kBarW = 150, kBarH = 8;
+constexpr int32_t kBarX = 45, kBarY = 144, kBarW = 150, kBarH = 8;
 
-constexpr int32_t kTimeX = 40, kTimeY = 164, kTimeW = 160;
-constexpr int32_t kNextX = 55, kNextY = 186, kNextW = 130;
-constexpr int32_t kStatusX = 40, kStatusY = 186, kStatusW = 160;
+// 190 wide, not 160. The 16 px face advances 10 px a character, so 160 px held 16
+// characters and ellipsised anything longer: "All - 25 min left" arrived as
+// "All - 25 min ..." and "All - not in schedule" as "All - not in ..." (both measured on
+// the glass). The day prefix is gone when no day filter is set, and 190 px holds 19
+// characters. The longest fixed line is 18 ("205 talks this year", ink x 36..203 at
+// y=158..169 where the circle allows x 24..216); a track name is longer and the label
+// ellipsises it in the box ("Ethics, Society ...", ink x 36..200, still inside).
+constexpr int32_t kTimeX = 25, kTimeY = 155, kTimeW = 190;
+// 150 wide, not 130: at 130 the "then <title>" line held 15 characters and cut nearly
+// every title to "then Securing...". The band at y=178..188 still allows x 36..204.
+constexpr int32_t kNextX = 45, kNextY = 175, kNextW = 150;
+constexpr int32_t kStatusX = 40, kStatusY = 175, kStatusW = 160;
 
 // ONE legend line, and it has to fit the circle rather than the screen: at y=206 the glass is
 // 133 px wide, at y=220 only 133 - so two lines of "everything" were 133 px outside the
@@ -302,9 +319,13 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
             if (snap.dayTalkCount == 0) {
                 std::snprintf(mPillBuf, sizeof mPillBuf, "NONE");
                 if (saved == 0) {
+                    // Nothing is marked anywhere, so no filter is hiding anything: the
+                    // title carries the count in words and the line names the track when
+                    // one is set. "0 saved - <track>" was 22 characters once a day prefix
+                    // sat in front and ellipsised the track away (measured).
                     std::snprintf(mTitleBuf, sizeof mTitleBuf, "Nothing saved yet");
                     if (trackFiltered) {
-                        std::snprintf(mTimeBuf, sizeof mTimeBuf, "0 saved - %s",
+                        std::snprintf(mTimeBuf, sizeof mTimeBuf, "%s",
                                       mModel.trackName(snap.trackFilter));
                     } else {
                         std::snprintf(mTimeBuf, sizeof mTimeBuf, "0 saved");
@@ -330,7 +351,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
                 // Saved talks do match the filters, but every one of them has finished.
                 std::snprintf(mPillBuf, sizeof mPillBuf, "DONE");
                 std::snprintf(mTitleBuf, sizeof mTitleBuf, "Nothing more saved");
-                std::snprintf(mTimeBuf, sizeof mTimeBuf, "no saved talks left");
+                std::snprintf(mTimeBuf, sizeof mTimeBuf, "none left");
             }
         } else if (snap.next < 0 || snap.nextTitle[0] == '\0') {
             // A filtered day with no talk on now and none ahead. Before this branch the
@@ -421,6 +442,23 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 
     // The pill's colour and the bar's width are the two things that change without any
     // text changing, so they are set here rather than in redraw().
+    //
+    // NO TALK, NO ROOM: every state that names no talk (NONE, DONE, OLD SCHEDULE) left the
+    // room badge as an empty grey pill beside the state pill - "NONE [ ]" - which reads as
+    // a value that failed to load rather than as "there is no room to name". Hide the box
+    // with its label, and centre the pill when it stands alone (x 52..110 is the left half
+    // of a pair; alone it is centred at 120).
+    const bool hasRoom = (mRoomBuf[0] != '\0');
+    if (hasRoom) {
+        lv_obj_clear_flag(mRoomBox,   LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(mRoomBox,   LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(mRoomLabel, LV_OBJ_FLAG_HIDDEN);
+    }
+    const int32_t pillX = hasRoom ? kPillX : (120 - kPillW / 2);
+    lv_obj_set_x(mPillBox,   pillX);
+    lv_obj_set_x(mPillLabel, pillX);
     lv_obj_set_style_bg_color(mPillBox, Draw::rgb(pillColor), LV_PART_MAIN);
 
     // ...AND THE WORD FLIPS WITH THE FILL, which is DetailScreen's rule and the guide's own
@@ -472,16 +510,20 @@ void HomeScreen::redraw()
     lv_label_set_text(mRoomLabel, mRoomBuf);
     lv_label_set_text(mTitleLabel, mTitleBuf);
     // The separator is a plain hyphen because the Hack faces carry no U+00B7 and drew a box.
-    // The label names the DAY FILTER in force and says 'All' when there is none. Printing the
-    // next talk's day made the first DOWN step from all to D1 pixel-identical - the user pressed,
-    // the state moved, and the glass showed no change.
+    // Printing the next talk's day made the first DOWN step from all to D1 pixel-identical -
+    // the user pressed, the state moved, and the glass showed no change - so the day filter
+    // in force is named in front of the line, "D1 - ...".
+    //
+    // BUT "All - " GOES WHEN NO DAY IS SET. Six of the line's characters were spent saying
+    // "no filter", and the line only holds 19: "All - 25 min left" (18 with a two-digit
+    // count) still ellipsised at the old 160 px width, and the README's own example
+    // ("40 min left" while a talk runs) could never be drawn in full. The day step is
+    // still visible: the prefix APPEARS the moment a day is picked ("D2 - 25 min left")
+    // and disappears when the cycle returns to all, which is the change the user asked
+    // to see.
     const uint8_t filterDay = mModel.activeDay();
-    if (mTimeBuf[0] == '\0') {
+    if (mTimeBuf[0] == '\0' || filterDay == fahrplan::Message::kAllDays) {
         lv_label_set_text(mTimeLabel, mTimeBuf);
-    } else if (filterDay == fahrplan::Message::kAllDays) {
-        char buf[sizeof mTimeBuf + 8];
-        std::snprintf(buf, sizeof buf, "All - %s", mTimeBuf);
-        lv_label_set_text(mTimeLabel, buf);
     } else {
         char buf[sizeof mTimeBuf + 8];
         std::snprintf(buf, sizeof buf, "D%u - %s", static_cast<unsigned>(filterDay), mTimeBuf);
