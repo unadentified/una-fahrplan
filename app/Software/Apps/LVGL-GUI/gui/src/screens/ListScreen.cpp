@@ -70,6 +70,40 @@ constexpr lv_coord_t kTrackY     = 36;
 // ink ends at 192.
 constexpr lv_coord_t kTrackW     = 148;
 constexpr int        kTrackChars = 16;
+
+// THE STACKED HEADER - the saved set ON with a track chosen. The one-line band is
+// 148 px, which is 18 characters at the 14 px italic face's MEASURED 8 px advance
+// (runs on the frames: "SAVED All" inks 45..115 for 9 characters; the earlier "9 px a
+// character" in this file was wrong, which is why the fitter fits 18 characters into
+// the empty header and 12 beside the clock). Beside the row's clock the band is only
+// 98 px = 12 characters, and "SAVED <track>" is longer than that for EVERY baked track
+// name - the shortest, "SAVED Science", is 13 characters = 104 px - and 148 px even
+// without a clock for anything past "SAVED Entertainment" (19 characters = 152 px).
+// Truncating is what the wearer cannot read past: the render read "SAVED Art..." (and
+// "SAVED Ethics, S..." in the empty case), hiding the track they had chosen.
+//
+// So that state uses a SECOND line above the wheel instead of cutting the filter:
+//
+//   y=36  the marker + day at the left ("SAVED", "SAVED D2"), the row's start time at
+//         the right - the same band and the same 44 px clock as the one-line header
+//   y=54  the track name IN FULL, centred, kNameChars characters per line
+//   y=72  the name's second line when it needs one (the longest baked name is 28
+//         characters: "Ethics, Society and Politics")
+//
+// 18 px is Hack Italic 14's own line_height, so the lines pitch at the font's height:
+// ink runs 39..49, 57..67, 75..85 (descenders to 88). The wheel lens starts at y=101,
+// which leaves 12 blank rows below the last descender. kNameW is 180 px (x 30..210) so
+// a 19-character line (152 px) is never clipped by its own box, and the O216 chord at
+// the TOP of line 2 (y=57) spans x 32.3..207.7 - 10 px of margin each side for the
+// 152 px ink. kNameBudget is that 152 px, the fitter's last resort for a single word
+// longer than a line (the wrapped lines are all <= 19 characters by construction).
+// Every word in the baked programme is <= 13 characters, so two lines hold any track
+// name the wire carries (kTrackNameChars = 32).
+constexpr lv_coord_t kNameX       = 30;
+constexpr lv_coord_t kNameY       = 54;
+constexpr lv_coord_t kNameW       = 180;
+constexpr int        kNameChars   = 19;
+constexpr int32_t    kNameBudget  = kNameChars * 8;
 /// Characters per line at the two row faces, measured against the glass rather than the
 /// label (see kTitleBudget): 21 for the bold 16 the cursor row wears, 24 for the italic 14
 /// the rows around it wear. Two numbers, because the two faces are different sizes and a
@@ -84,6 +118,49 @@ std::size_t wrapTitle(char* dst, std::size_t cap, const char* src,
                       std::size_t perLine, int maxLines)
 {
     return fahrplan::wrapRowTitle(dst, cap, src, perLine, maxLines);
+}
+
+// Wrap a track name over at most TWO centred lines for the stacked header (kNameX).
+// Greedy at the last space inside the character budget; the remainder is the second
+// line. Counting characters is exact for this face because Hack is monospace and the
+// screen measures it (the fitter reports 8 px per character at 14 px italic, which is
+// how the frames ink: see kTrackW). Returns the number of lines (0 for an empty name,
+// 1 or 2) and writes the lines into line[0] / line[1].
+//
+// A single word longer than the budget cannot be split without a hyphen the feed did
+// not give, so it stays whole on line 1 and the caller's fitter is the last resort.
+int wrapTrackName(const char* src, char line[2][64], int chars)
+{
+    line[0][0] = '\0';
+    line[1][0] = '\0';
+    if (src == nullptr || src[0] == '\0' || chars <= 0) {
+        return 0;
+    }
+    const std::size_t len = std::strlen(src);
+    if (len <= static_cast<std::size_t>(chars)) {
+        std::snprintf(line[0], 64, "%s", src);
+        return 1;
+    }
+    // The last space at or before the budget: src[b] == ' ' breaks after b characters.
+    // (b <= chars < len, so the index is always inside the string.)
+    std::size_t brk = 0;
+    for (std::size_t b = static_cast<std::size_t>(chars); b > 0; --b) {
+        if (src[b] == ' ') {
+            brk = b;
+            break;
+        }
+    }
+    if (brk == 0) {
+        std::snprintf(line[0], 64, "%s", src);
+        return 1;
+    }
+    const char* rest = src + brk + 1;
+    while (*rest == ' ') {
+        ++rest;
+    }
+    std::snprintf(line[0], 64, "%.*s", static_cast<int>(brk), src);
+    std::snprintf(line[1], 64, "%s", rest);
+    return 2;
 }
 
 // The wheel's slot is 240 px wide with a 220 px lens, inside a 216 px circle, so
@@ -181,6 +258,13 @@ void ListScreen::build()
     // arrangement where the clock survives both.
     mTimeLabel = Draw::label(mRoot, &hack_italic_14, "", kTrackX, kTrackY, kTrackW,
                              LV_TEXT_ALIGN_RIGHT, Palette::kHighlight);
+
+    // The track name IN FULL for the stacked header (see kNameX): the same face and the
+    // same highlight colour, on the line below the marker band. Created hidden and shown
+    // only for the saved+track state whose label does not fit line 1 - see showHeader().
+    mNameLabel = Draw::label(mRoot, &hack_italic_14, "", kNameX, kNameY, kNameW,
+                             LV_TEXT_ALIGN_CENTER, Palette::kHighlight);
+    Draw::setHidden(mNameLabel, true);
 
     // The header measures at the face it draws with, so a "fits" answer is the real one.
     mFit.init(mRoot, &hack_italic_14);
@@ -734,14 +818,15 @@ void ListScreen::showHeader()
 
     // Once a day narrows the list, "All" says the same as "All tracks" in half the width -
     // and with the saved set on it is always abbreviated, because "SAVED " already takes
-    // six of the eleven characters the band holds beside the start time (measured: the
-    // header read "SAVED All..." whenever a row carried a time).
+    // six of the twelve characters the band holds beside the start time (measured, 8 px a
+    // character: the header read "SAVED All..." whenever a row carried a time).
     const bool allTracks = (mModel.trackFilter() == fahrplan::Message::kAllTracks);
     const char* nameShort = allTracks
                                 ? ((dayPart[0] != '\0' || savedMode) ? "All" : "All tracks")
                                 : mModel.trackName(mModel.trackFilter());
 
-    // Two columns in ONE band: the filter on the left, the cursor's start time on the
+    // TWO COLUMNS IN ONE BAND - the one-line header every state uses except the stacked
+    // saved+track one below: the filter on the left, the cursor's start time on the
     // right. The time is measured first and the filter is fitted into what is left, so a
     // long track name - or the saved mark, which used to be appended to the clock - makes
     // the FILTER ellipsise and never the clock. That was the defect renders found: the
@@ -749,11 +834,11 @@ void ListScreen::showHeader()
     // the talk they were looking at.
     char filt[kTrackW + 24];
     if (savedMode) {
-        // With no track filter, "SAVED All D2" is 12 characters = 108 px against a 97 px
-        // band (the 14 px italic face advances 9 px a character, and "12:30" takes 45),
-        // which leaves the fitter no choice but "SAVED Al...". So the day rides alone:
-        // "SAVED All" with no filter in force, "SAVED D2" when a day is set. Both fit
-        // (81 and 72 px).
+        // With no track filter the day rides alone: "SAVED All" (72 px) with no filter in
+        // force, "SAVED D2" (64 px) when a day is set - both fit the 98 px band beside the
+        // clock with room to spare, and they read the same as the picker's caption for
+        // that state. With a track filter the label is "SAVED <track> [Dn]", and if it
+        // fits it is drawn here; if it does not, showHeader stacks it (see kNameX).
         if (allTracks && dayPart[0] != '\0') {
             std::snprintf(filt, sizeof filt, "SAVED D%u", static_cast<unsigned>(day));
         } else if (allTracks) {
@@ -776,33 +861,97 @@ void ListScreen::showHeader()
         time = mWhens[mMenu->selected()];
     }
 
+    // The clock column's width: measured first, floored at 44 px ("now"/"on now" keep the
+    // column steady between rows) and capped so the filter keeps at least 36 px.
+    int32_t tw = 0;
+    if (time != nullptr) {
+        tw = mFit.widthOf(time);
+        if (tw < 44) {
+            tw = 44;
+        }
+        if (tw > kTrackW - 36) {
+            tw = kTrackW - 36;
+        }
+    }
+    constexpr int32_t kGap = 6;
+    const int32_t budget = (time != nullptr) ? (kTrackW - tw - kGap) : kTrackW;
+
+    // THE STACKED HEADER: the saved set is on, a track is chosen, and "SAVED <track>"
+    // (with its day suffix) does not fit the one-line band - 98 px beside the clock or
+    // 148 px alone (see kNameX). That is the NORMAL saved+track state, not an edge: the
+    // shortest baked name makes "SAVED Science" 104 px against 98 px. The chosen filter
+    // is never cut to fit here: line 1 keeps the marker and the clock, and the track
+    // name takes the line below, wrapped whole over one or two lines.
+    if (savedMode && !allTracks && mFit.widthOf(filt) > budget) {
+        char marker[16];
+        if (dayPart[0] != '\0') {
+            std::snprintf(marker, sizeof marker, "SAVED D%u", static_cast<unsigned>(day));
+        } else {
+            std::snprintf(marker, sizeof marker, "SAVED");
+        }
+
+        // Line 1: marker left and clock right when a row is timed (the same two columns
+        // as the one-line header); the marker alone centres when there is no clock.
+        lv_obj_set_pos(mTrackLabel, kTrackX, kTrackY);
+        lv_label_set_text(mTrackLabel, marker);
+        if (time == nullptr) {
+            lv_obj_add_flag(mTimeLabel, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_width(mTrackLabel, kTrackW);
+            lv_obj_set_style_text_align(mTrackLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+        } else {
+            lv_obj_set_width(mTrackLabel, budget);
+            lv_obj_set_style_text_align(mTrackLabel, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
+            lv_obj_set_pos(mTimeLabel, kTrackX + kTrackW - tw, kTrackY);
+            lv_obj_set_width(mTimeLabel, tw);
+            lv_label_set_text(mTimeLabel, time);
+            lv_obj_clear_flag(mTimeLabel, LV_OBJ_FLAG_HIDDEN);
+        }
+
+        // Lines 2+: the track name in full, wrapped at a word boundary. The fitter runs
+        // per line only as a last resort for a single word longer than a line; it never
+        // shortens a name that fits (the wrap guarantees <= kNameChars per line).
+        char lines[2][64];
+        const int nLines = wrapTrackName(nameShort, lines, kNameChars);
+        char shown[2][64];
+        shown[0][0] = '\0';
+        shown[1][0] = '\0';
+        for (int i = 0; i < nLines; ++i) {
+            mFit.fit(shown[i], sizeof shown[i], lines[i], kNameBudget);
+        }
+        char joined[sizeof shown[0] + sizeof shown[1] + 2];
+        if (nLines == 2) {
+            std::snprintf(joined, sizeof joined, "%s\n%s", shown[0], shown[1]);
+        } else {
+            std::snprintf(joined, sizeof joined, "%s", shown[0]);
+        }
+        lv_label_set_text(mNameLabel, joined);
+        lv_obj_clear_flag(mNameLabel, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+
+    // ONE LINE - every other state: "SAVED All", "SAVED D1", all-talks, or a saved+track
+    // whose label does fit ("SAVED Hardware" in the empty list). The stacked name must
+    // go, or a second line would linger under the header.
+    lv_obj_add_flag(mNameLabel, LV_OBJ_FLAG_HIDDEN);
+
     if (time == nullptr) {
         // Nothing to time: the filter has the whole band.
         lv_obj_add_flag(mTimeLabel, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_pos(mTrackLabel, kTrackX, kTrackY);
         lv_obj_set_width(mTrackLabel, kTrackW);
+        // Centre explicitly: a timed header that came before left this label LEFT-aligned.
+        lv_obj_set_style_text_align(mTrackLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
         char fitted[kTrackW + 24];
         mFit.fit(fitted, sizeof fitted, filt, kTrackW);
         lv_label_set_text(mTrackLabel, fitted);
         return;
     }
 
-    // The time keeps its own width; the filter gets the rest, and never less than 36 px,
-    // which is where "D4 ..." stops naming anything at all.
-    int32_t tw = mFit.widthOf(time);
-    if (tw < 44) {
-        tw = 44;                    // "now"/"on now" keep the column steady between rows
-    }
-    if (tw > kTrackW - 36) {
-        tw = kTrackW - 36;
-    }
-    constexpr int32_t kGap = 6;
-
     char fitted[kTrackW + 24];
-    mFit.fit(fitted, sizeof fitted, filt, kTrackW - tw - kGap);
+    mFit.fit(fitted, sizeof fitted, filt, budget);
 
     lv_obj_set_pos(mTrackLabel, kTrackX, kTrackY);
-    lv_obj_set_width(mTrackLabel, kTrackW - tw - kGap);
+    lv_obj_set_width(mTrackLabel, budget);
     lv_obj_set_style_text_align(mTrackLabel, LV_TEXT_ALIGN_LEFT, LV_PART_MAIN);
     lv_label_set_text(mTrackLabel, fitted);
 

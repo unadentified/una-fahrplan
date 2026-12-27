@@ -138,6 +138,13 @@ private:
     /// because a truncated track name still names the track and a truncated clock does not
     /// tell the time.
     lv_obj_t* mTimeLabel = nullptr;
+    /// The track name IN FULL, on its own line(s) under the marker band, shown ONLY when
+    /// the saved set is on and a track is chosen and "SAVED <track>" cannot fit the
+    /// one-line header (see kNameX in ListScreen.cpp). The band above the wheel is 148 px
+    /// and beside the clock 98 px, so the saved+track state would otherwise ellipsise the
+    /// track the wearer chose; here the marker+day and the clock take line 1 at y=36 and
+    /// the name wraps over y=54 and y=72 instead. Hidden in every other state.
+    lv_obj_t* mNameLabel = nullptr;
     /// Measures with the font itself rather than counting characters: on this display a
     /// count is simply wrong (see TextFit.hpp), and the track names are long.
     gui::TextFit mFit;
