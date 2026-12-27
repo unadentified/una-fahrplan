@@ -19,8 +19,9 @@ The congress programme is 205 talks across four days, seven tracks and five room
 printed plan does not survive a day in a backpack. This app puts the whole thing on the watch.
 
 **Browse it your way.** The list shows one talk at a time, two to a page, with its start time,
-and the filter narrows by track, by day, or both. The caption at the top always says which
-filter is in force, so you never have to remember what you set three screens ago.
+and the filter narrows by track, by day, or both. The caption at the top always names the
+filter in force in full — a track name too long for one line wraps underneath rather than
+being cut — so you never have to remember what you set three screens ago.
 
 **Read a talk in full.** The detail screen shows the whole title — never truncated — with the
 length, the room and the track. Long titles drop to a smaller face rather than being cut, and

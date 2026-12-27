@@ -65,6 +65,12 @@ one is set, then the start time of the row the cursor is on:
 for `All tracks` whenever a day or the saved set already narrows the list: the full words
 beside the time do not fit, and the fitter used to drop the time instead.
 
+With the saved set on and a track chosen, the header stacks: `SAVED` (or `SAVED D1` with a day
+set) and the start time stay on the first line, and the track name is written under them in
+full, centred, over one or two lines — `Art, Culture and` then `Beauty`, `Ethics, Society
+and` then `Politics`. The track you chose is never shortened to an ellipsis to fit beside
+the clock.
+
 - `UP` / `DOWN` — scroll; at either end of a page it turns the page. Their arcs light while
   there are talks further in that direction and go dark at the top and the bottom of the
   whole list, so the list says "this is the end" before you press to find out.
@@ -145,7 +151,8 @@ vanishes and the talk opens as a normal tap.
 
 The switch lives on the filter, so the filter is where the saved set is opened: with `Saved only`
 ON, `SELECT` on `All tracks` — or on one track — takes you to the list of your talks, headed
-`SAVED All` (or `SAVED D3` with a day set). `BACK` out of the filter leaves the switch as it
+`SAVED All` (or `SAVED D3` with a day set; pick a track as well and the header stacks the
+track name underneath, as section 2 describes). `BACK` out of the filter leaves the switch as it
 was, but `SELECT` on Home always opens the whole programme; it does not carry the switch.
 
 Saved composes with the day and the track: the filters answer *which part of the programme*,
