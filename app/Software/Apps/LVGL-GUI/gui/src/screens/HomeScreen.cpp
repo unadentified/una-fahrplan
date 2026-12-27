@@ -42,9 +42,10 @@ namespace {
 // WHY THE BLOCK MOVED UP 8-11 px: the next-up line used to sit at y=186, where its ink
 // (189..199) ran straight through "UP filter" (ink 195..205) whenever a talk was
 // running AND another was ahead - the NOW state, on both the whole programme and the
-// saved set (measured). Every band is now separated by at least 6 blank rows: title ink
-// ends 131, bar 144..151, time ink 158..171 (with descenders), next ink 178..188,
-// hint ink 195..205.
+// saved set (measured). Now: title ink ends 131, bar 144..151, countdown ink 158..169
+// (descenders to 172), next ink 178..188 (descenders to 191), hints 195..205 and
+// 209..222 - the closest pair is the then-line's descender and the hint's top, three
+// blank rows apart, the same gap the two hint lines have between them.
 constexpr int32_t kPillX = 52,  kPillY = 44, kPillW = 58, kPillH = 26;
 // 84 wide, not 76: "distribute" is ten characters at ~8.3 px and the badge cut it to
 // "dist..." - the store screenshot showed it. x 110..194 still sits inside the circle
