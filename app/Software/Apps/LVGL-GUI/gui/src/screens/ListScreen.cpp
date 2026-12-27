@@ -63,9 +63,12 @@ constexpr int32_t kCharPx = 10;
 // band is free - see mTrackLabel.
 constexpr lv_coord_t kTrackX     = 45;
 constexpr lv_coord_t kTrackY     = 36;
-// 150, not 140: "All tracks  11:00" is 17 characters and the header cut it to "11...".
-// At y 36..50 the circle still spans x 44..196, so 45..195 is inside the rim.
-constexpr lv_coord_t kTrackW     = 150;
+// 148, not 140: "All tracks 11:00" is 16 characters and at 140 the header cut the filter
+// to "11...". 148 rather than 150: the start time's last glyph reached x=194 on row
+// y=40 where the O216 circle ends at x=192.5 - roundcheck flagged 2 rows of ink 0.4 px
+// outside, on the shipped docs/screens/list.png as well. Shifted 2 px left the time's
+// ink ends at 192.
+constexpr lv_coord_t kTrackW     = 148;
 constexpr int        kTrackChars = 16;
 /// Characters per line at the two row faces, measured against the glass rather than the
 /// label (see kTitleBudget): 21 for the bold 16 the cursor row wears, 24 for the italic 14
@@ -729,9 +732,13 @@ void ListScreen::showHeader()
                       static_cast<unsigned>(day));
     }
 
-    // Once a day narrows the list, "All" says the same as "All tracks" in half the width.
-    const char* nameShort = (mModel.trackFilter() == fahrplan::Message::kAllTracks)
-                                ? (dayPart[0] != '\0' ? "All" : "All tracks")
+    // Once a day narrows the list, "All" says the same as "All tracks" in half the width -
+    // and with the saved set on it is always abbreviated, because "SAVED " already takes
+    // six of the eleven characters the band holds beside the start time (measured: the
+    // header read "SAVED All..." whenever a row carried a time).
+    const bool allTracks = (mModel.trackFilter() == fahrplan::Message::kAllTracks);
+    const char* nameShort = allTracks
+                                ? ((dayPart[0] != '\0' || savedMode) ? "All" : "All tracks")
                                 : mModel.trackName(mModel.trackFilter());
 
     // Two columns in ONE band: the filter on the left, the cursor's start time on the
@@ -742,7 +749,18 @@ void ListScreen::showHeader()
     // the talk they were looking at.
     char filt[kTrackW + 24];
     if (savedMode) {
-        std::snprintf(filt, sizeof filt, "SAVED %s%s", nameShort, dayPart);
+        // With no track filter, "SAVED All D2" is 12 characters = 108 px against a 97 px
+        // band (the 14 px italic face advances 9 px a character, and "12:30" takes 45),
+        // which leaves the fitter no choice but "SAVED Al...". So the day rides alone:
+        // "SAVED All" with no filter in force, "SAVED D2" when a day is set. Both fit
+        // (81 and 72 px).
+        if (allTracks && dayPart[0] != '\0') {
+            std::snprintf(filt, sizeof filt, "SAVED D%u", static_cast<unsigned>(day));
+        } else if (allTracks) {
+            std::snprintf(filt, sizeof filt, "SAVED All");
+        } else {
+            std::snprintf(filt, sizeof filt, "SAVED %s%s", nameShort, dayPart);
+        }
     } else {
         // "All tracks" rather than an empty line. The header's job is to say what the list
         // is filtered to, and "everything" is a state too - an empty band reads as "this
