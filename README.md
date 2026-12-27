@@ -110,8 +110,9 @@ Python and no Developer mode.
 ### From this repository
 
 Build the watch package as below, then install the `.uapp` left in `app/OutputLVGL/` the same
-way. Release tags are signed with the key in
-[`.github/keys/unadentified-signing.asc`](.github/keys/unadentified-signing.asc);
+way. Release tags are signed with a key in `.github/keys/`:
+[`unadentified-signing.asc`](.github/keys/unadentified-signing.asc) through v1.1.50 and
+[`hermes-signing.asc`](.github/keys/hermes-signing.asc) from v1.1.51 on.
 [`SECURITY.md`](SECURITY.md#signed-tags) has the import and verify commands.
 
 ## Requirements
