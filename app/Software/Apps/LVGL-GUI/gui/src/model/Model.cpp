@@ -142,6 +142,11 @@ void Model::setMascots(bool on)
     SDK::send_msg<fahrplan::Message::SetMascots>(mKernel, static_cast<uint8_t>(on ? 1 : 0));
 }
 
+void Model::setHidePast(bool on)
+{
+    SDK::send_msg<fahrplan::Message::SetHidePast>(mKernel, static_cast<uint8_t>(on ? 1 : 0));
+}
+
 void Model::requestTracks()
 {
     SDK::send_msg<fahrplan::Message::RequestTracks>(mKernel, static_cast<uint8_t>(0));

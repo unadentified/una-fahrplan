@@ -36,7 +36,11 @@ const char* kTimetable =
     "DAY 0 1\n"
     "DAY 1 1\n"
     "DAY 2 2\n"
-    "DAY 3 2\n";
+    "DAY 3 2\n"
+    "GUID 0 11111111111111111111111111111111\n"
+    "GUID 1 22222222222222222222222222222222\n"
+    "GUID 2 33333333333333333333333333333333\n"
+    "GUID 3 44444444444444444444444444444444\n";
 
 Schedule load() {
     static const char* doc = kTimetable;
@@ -77,14 +81,46 @@ TEST(nownext, room_filter_selects_the_other_room) {
     EXPECT_EQ(n.next, -1);          // nothing else in room 1
 }
 
-TEST(nownext, parallel_tracks_are_counted_not_hidden) {
-    // "What's on now" has no single answer at a congress: A and B overlap. With no
-    // filter we report how many are running rather than silently choosing for the
-    // user, and pick the most recently started as the headline.
+TEST(nownext, parallel_tracks_are_counted_and_home_walks_them) {
+    // "What's on now" has no single answer at a congress: A and B overlap. In the all-talks
+    // view we report how many are running AND let the headline walk through them by
+    // itself: slots change every kCurrentWalkSeconds, in file order. 3000 and 3020 put
+    // the window on A (slot 0); 3010 puts it on B (slot 1).
     Schedule s = load();
-    NowNext n = computeNowNext(s, 3000, -1);
-    EXPECT_EQ(n.runningNow, 2);
-    EXPECT_EQ(n.current, 1);  // B started at 2500, later than A's 2000
+    NowNext n0 = computeNowNext(s, 3000, -1);
+    EXPECT_EQ(n0.runningNow, 2);
+    EXPECT_EQ(n0.current, 0);
+    NowNext n1 = computeNowNext(s, 3010, -1);
+    EXPECT_EQ(n1.runningNow, 2);
+    EXPECT_EQ(n1.current, 1);
+    NowNext n2 = computeNowNext(s, 3020, -1);
+    EXPECT_EQ(n2.current, 0);
+}
+
+TEST(nownext, saved_only_does_not_walk_between_parallel_talks) {
+    Schedule s = load();
+    UiSettings ui;
+    ui.setSaved(s.talk(0).guid, true);
+    ui.setSaved(s.talk(1).guid, true);
+    NowNext a = computeNowNext(s, 3000, -1, -1, -1, &ui, true);
+    NowNext b = computeNowNext(s, 3010, -1, -1, -1, &ui, true);
+    EXPECT_EQ(a.runningNow, 2);
+    EXPECT_EQ(b.runningNow, 2);
+    // Saved only is the wearer's own selection; it keeps the freshest saved talk rather
+    // than walking. B (2500) starts later than A (2000).
+    EXPECT_EQ(a.current, 1);
+    EXPECT_EQ(b.current, 1);
+}
+
+TEST(nownext, all_talks_walk_keeps_the_saved_set_as_a_label_only) {
+    Schedule s = load();
+    UiSettings ui;
+    ui.setSaved(s.talk(0).guid, true);
+    NowNext at0 = computeNowNext(s, 3000, -1, -1, -1, &ui, false);
+    NowNext at1 = computeNowNext(s, 3010, -1, -1, -1, &ui, false);
+    EXPECT_EQ(at0.runningNow, 2);
+    EXPECT_EQ(at0.current, 0);
+    EXPECT_EQ(at1.current, 1);  // the saved set is a label here, not a filter
 }
 
 TEST(nownext, talk_ending_is_exclusive_at_the_boundary) {

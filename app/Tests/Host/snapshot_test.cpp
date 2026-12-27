@@ -60,12 +60,12 @@ TEST(snapshot, during_a_talk_carries_everything_the_screen_draws) {
 
     EXPECT_EQ(snap.rev, 7u);
     EXPECT_EQ(snap.generatedEpoch, 3000u);
-    EXPECT_EQ(snap.current, 1);          // B started later than A, so it is the headline
+    EXPECT_EQ(snap.current, 0);          // A is slot 0 of the all-talks walk at 3000
     EXPECT_EQ(snap.runningNow, 2);       // but both are running
     EXPECT_EQ(snap.progressPct, 27);
-    EXPECT_EQ(snap.remainingMin, 22);
-    EXPECT_STR_EQ(snap.currentTitle, "Parallel Track");
-    EXPECT_STR_EQ(snap.currentRoom, "Saal 2");
+    EXPECT_EQ(snap.remainingMin, 44);
+    EXPECT_STR_EQ(snap.currentTitle, "Opening Keynote");
+    EXPECT_STR_EQ(snap.currentRoom, "Saal 1");
     EXPECT_TRUE((snap.flags & fahrplan::Message::FLAG_NOTHING_NOW) == 0);
 }
 
@@ -170,7 +170,7 @@ TEST(snapshot, a_reused_message_does_not_leak_the_previous_talk) {
     Schedule s = load();
     Snapshot snap;
     buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, snap, fahrplan::Message::kAllTracks);
-    EXPECT_STR_EQ(snap.currentTitle, "Parallel Track");
+    EXPECT_STR_EQ(snap.currentTitle, "Opening Keynote");
 
     buildSnapshot(s, 5900, 0, false, false, 2, snap, fahrplan::Message::kAllTracks);  // now in the gap
     EXPECT_STR_EQ(snap.currentTitle, "");
@@ -882,9 +882,9 @@ TEST(savedhero, all_talks_mode_is_unchanged_when_a_saved_set_is_present) {
                   Message::kAllDays, &ui, Message::kListModeAll);
 
     EXPECT_EQ(snap.listMode, Message::kListModeAll);
-    EXPECT_EQ(snap.current, 1);
+    EXPECT_EQ(snap.current, 0);          // all-talks walk slot 0 at 3000; a saved set does not move it
     EXPECT_EQ(snap.runningNow, 2);
-    EXPECT_STR_EQ(snap.currentTitle, "Parallel Track");
+    EXPECT_STR_EQ(snap.currentTitle, "Opening Keynote");
     EXPECT_EQ(snap.next, 2);
     EXPECT_EQ(snap.dayTalkCount, 4);
     EXPECT_EQ(snap.savedCount, 1);     // the count still reports the stored set
@@ -1081,4 +1081,124 @@ TEST(savedhero, the_saved_set_composes_with_the_day_and_track_filters) {
     EXPECT_EQ(empty.savedCount, 2);
     EXPECT_EQ(empty.dayFilter, 1);
     EXPECT_EQ(empty.trackFilter, 1);
+}
+
+// ------------------------------------------------- Hide past: default on, filter off
+
+TEST(listpage, hide_past_hides_ended_talks_by_default_and_off_shows_them) {
+    Schedule s = load();
+    UiSettings on;                       // the default
+    EXPECT_TRUE(on.hidePast());
+    ListPage visible;
+    buildListPage(s, on, fahrplan::Message::kAllRooms,
+                  fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeAll, 0, 1, visible, 6000);
+    // A ended at 5600 and B at 4300; C has just started and D is ahead.
+    EXPECT_EQ(visible.total, 2);
+    EXPECT_EQ(visible.count, 2);
+    EXPECT_STR_EQ(visible.items[0].title, "After The Break");
+    EXPECT_STR_EQ(visible.items[1].title, "Closing");
+
+    UiSettings off = on;
+    off.setHidePast(false);
+    ListPage whole;
+    buildListPage(s, off, fahrplan::Message::kAllRooms,
+                  fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeAll, 0, 1, whole, 6000);
+    EXPECT_EQ(whole.total, 4);
+    EXPECT_EQ(whole.count, 2);
+    EXPECT_STR_EQ(whole.items[0].title, "Opening Keynote");
+}
+
+TEST(listpage, hide_past_is_exclusive_at_a_talks_end_and_keeps_the_one_running) {
+    Schedule s = load();
+    UiSettings ui;                       // on
+    // At exactly A's end (5600) it is past; B ended too; C is not yet on. The filter
+    // counts what is still on/upcoming, so nothing is visible yet.
+    ListPage atEnd;
+    buildListPage(s, ui, fahrplan::Message::kAllRooms,
+                  fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeAll, 0, 1, atEnd, 5600);
+    EXPECT_EQ(atEnd.total, 2);           // C (6000) and D (8000) remain
+    EXPECT_STR_EQ(atEnd.items[0].title, "After The Break");
+    // At 5599 A is still running and stays first.
+    ListPage running;
+    buildListPage(s, ui, fahrplan::Message::kAllRooms,
+                  fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeAll, 0, 1, running, 5599);
+    EXPECT_EQ(running.total, 3);
+    EXPECT_STR_EQ(running.items[0].title, "Opening Keynote");
+}
+
+TEST(listpage, hide_past_keeps_row_positions_and_details_in_the_same_sequence) {
+    Schedule s = load();
+    UiSettings ui;                       // on
+    fahrplan::Message::Detail d;
+    EXPECT_TRUE(buildDetail(s, ui, fahrplan::Message::kAllRooms,
+                            fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, d, 6000));
+    EXPECT_STR_EQ(d.title, "After The Break");
+    EXPECT_EQ(talkIndexAt(s, ui, fahrplan::Message::kAllRooms,
+                          fahrplan::Message::kAllTracks,
+                          fahrplan::Message::kListModeAll, 0, 6000), 2);
+    EXPECT_EQ(filteredIndexOf(s, ui, fahrplan::Message::kAllRooms,
+                              fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeAll, 0, 6000), -1);
+    EXPECT_EQ(filteredIndexOf(s, ui, fahrplan::Message::kAllRooms,
+                              fahrplan::Message::kAllTracks,
+                              fahrplan::Message::kListModeAll, 2, 6000), 0);
+
+    // With the preference off the same row and detail point at A again.
+    UiSettings off = ui;
+    off.setHidePast(false);
+    fahrplan::Message::Detail whole;
+    EXPECT_TRUE(buildDetail(s, off, fahrplan::Message::kAllRooms,
+                            fahrplan::Message::kAllTracks,
+                            fahrplan::Message::kListModeAll, 0, 1, whole, 6000));
+    EXPECT_STR_EQ(whole.title, "Opening Keynote");
+    EXPECT_EQ(talkIndexAt(s, off, fahrplan::Message::kAllRooms,
+                          fahrplan::Message::kAllTracks,
+                          fahrplan::Message::kListModeAll, 0, 6000), 0);
+}
+
+TEST(snapshot, hide_past_state_and_past_count_travel_to_the_gui) {
+    Schedule s = load();
+    UiSettings notYet;
+    notYet.setSaved(s.talk(0).guid, true);
+    fahrplan::Message::Snapshot open;
+    buildSnapshot(s, 6000, fahrplan::Message::kAllRooms, false, false, 1, open,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  &notYet, fahrplan::Message::kListModeAll);
+    EXPECT_EQ(open.hidePast, 1);
+    EXPECT_EQ(open.pastListCount, 2);    // A and B ended, and are hidden
+    EXPECT_EQ(open.dayTalkCount, 4);     // the empty-state denominator still sees all four
+
+    UiSettings off;
+    off.setHidePast(false);
+    fahrplan::Message::Snapshot shown;
+    buildSnapshot(s, 6000, fahrplan::Message::kAllRooms, false, false, 1, shown,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  &off, fahrplan::Message::kListModeAll);
+    EXPECT_EQ(shown.hidePast, 0);
+    EXPECT_EQ(shown.pastListCount, 0);
+    EXPECT_EQ(shown.dayTalkCount, 4);
+}
+
+TEST(saved, past_saved_talks_are_counted_when_hide_past_empties_the_list) {
+    Schedule s = load();
+    UiSettings ui;
+    ui.setSaved(s.talk(1).guid, true);
+    fahrplan::Message::Snapshot snap;
+    buildSnapshot(s, 10000, fahrplan::Message::kAllRooms, false, false, 1, snap,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  &ui, fahrplan::Message::kListModeSaved);
+    EXPECT_EQ(snap.savedCount, 1);
+    EXPECT_EQ(snap.pastListCount, 1);
+    EXPECT_EQ(snap.dayTalkCount, 1);
+    fahrplan::Message::ListPage page;
+    buildListPage(s, ui, fahrplan::Message::kAllRooms,
+                  fahrplan::Message::kAllTracks,
+                  fahrplan::Message::kListModeSaved, 0, 1, page, 10000);
+    EXPECT_EQ(page.total, 0);
+    EXPECT_EQ(page.savedTotal, 1);
 }

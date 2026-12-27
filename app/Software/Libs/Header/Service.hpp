@@ -137,7 +137,9 @@ private:
         // wording and, under Saved only, the hero itself depend on both, so a tick that
         // changed either must push even when the talk indexes stayed put.
         uint16_t savedCount;
+        uint16_t pastListCount;
         uint8_t  listMode;
+        uint8_t  hidePast;
     };
 
     static Visible visibleOf(const fahrplan::Message::Snapshot& s);

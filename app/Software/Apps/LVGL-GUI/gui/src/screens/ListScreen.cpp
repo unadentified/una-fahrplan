@@ -455,6 +455,12 @@ void ListScreen::onKey(uint8_t code)
                 }
                 break;
             }
+            // All talks are past and the filter screen holds the Hide past switch.
+            if (mPlaceholder && mPastTotal > 0 &&
+                mModel.listMode() == fahrplan::Message::kListModeAll) {
+                ScreenManager::instance().goTo(ScreenId::Filter);
+                break;
+            }
             // Every other empty state is one placeholder row with no talk behind it, and the
             // wheel cannot tell: mItemCount is 1 for it. Without this the user's SELECT on
             // "Nothing saved yet" opened a detail that said "Talk not found" (measured in the
@@ -517,12 +523,37 @@ void ListScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // left the wheel showing the previous track's talks, and the selected row's tip (see
     // onListPage) kept naming the track the user had just moved away from. It compiled
     // and the suite passed either way, which is why it took a render to see.
+    // The service recomputes these alongside the page; mirror them before any early return
+    // so the empty-state wording and a changed Hide past always see the current values.
+    mPastTotal = snap.pastListCount;
     if (mHavePage && (snap.roomFilter != mModel.listPage().roomFilter ||
-                      snap.trackFilter != mModel.listPage().trackFilter)) {
+                      snap.trackFilter != mModel.listPage().trackFilter ||
+                      (snap.hidePast != 0) != (mPageHidePast != 0))) {
         mHavePage  = false;
         mWantIndex = 0;
         mModel.requestList(0);
         return;
+    }
+    // Hide past is a clock-dependent filter: a page fetched while a talk was still on
+    // must be re-fetched once the service reports that talk has ended. The page carries
+    // each item's start and duration, so no extra clock state is needed here.
+    if (snap.hidePast != 0 && mHavePage && !mPlaceholder) {
+        const fahrplan::Message::ListPage& page = mModel.listPage();
+        bool anyEnded = false;
+        for (uint8_t i = 0; i < page.count && i < fahrplan::Message::kListPageItems; ++i) {
+            const uint64_t end = static_cast<uint64_t>(page.items[i].startEpoch) +
+                                 static_cast<uint64_t>(page.items[i].durMin) * 60u;
+            if (end <= static_cast<uint64_t>(snap.generatedEpoch)) {
+                anyEnded = true;
+                break;
+            }
+        }
+        if (anyEnded) {
+            mWantIndex = (mMenu != nullptr) ? static_cast<int16_t>(mMenu->selected()) : 0;
+            mHavePage = false;
+            mModel.requestList(page.first);
+            return;
+        }
     }
     rebuild();
 }
@@ -532,6 +563,7 @@ void ListScreen::onListPage(const ListPage& page)
     mFirst = page.first;
     mTotal = page.total;
     mSavedTotal = page.savedTotal;
+    mPageHidePast = mModel.hidePast() ? 1 : 0;
 
     const uint16_t nRaw = page.count;
     if (nRaw == 0 && page.total > 0 && page.first > 0) {
@@ -694,7 +726,27 @@ void ListScreen::onListPage(const ListPage& page)
             const uint16_t savedAll = mModel.haveSnapshot()
                                           ? mModel.savedCount()
                                           : mSavedTotal;
-            if (narrowed && savedAll > 0) {
+            if (savedAll > 0 && mPastTotal > 0) {
+                // Saved marks exist but every one matching this view has already ended
+                // and Hide past is on. "gone" would be false: the talks are still in the
+                // programme. Tell the truth and route SELECT to the filter, where Hide
+                // past can be switched off (or the active day/track cleared).
+                std::snprintf(mTexts[0], sizeof mTexts[0], "%u saved, none ahead",
+                              static_cast<unsigned>(savedAll));
+                if (narrowed) {
+                    if (day != fahrplan::Message::kAllDays && trackName != nullptr) {
+                        std::snprintf(mTips[0], sizeof mTips[0], "SELECT clears D%u+track",
+                                      static_cast<unsigned>(day));
+                    } else if (day != fahrplan::Message::kAllDays) {
+                        std::snprintf(mTips[0], sizeof mTips[0], "SELECT clears D%u",
+                                      static_cast<unsigned>(day));
+                    } else {
+                        std::snprintf(mTips[0], sizeof mTips[0], "SELECT clears track");
+                    }
+                } else {
+                    std::snprintf(mTips[0], sizeof mTips[0], "SELECT opens filter");
+                }
+            } else if (narrowed && savedAll > 0) {
                 // "None saved here" alone read as "you have saved nothing" - the user
                 // answered "but i have saved talks". So the count comes first and the
                 // filter second, and the tip says how to get out: SELECT clears it.
@@ -730,6 +782,18 @@ void ListScreen::onListPage(const ListPage& page)
                 // so that is what SELECT now does here, and what the tip names.
                 std::snprintf(mTips[0], sizeof mTips[0], "SELECT shows programme");
             }
+            mItems[0].text       = mTexts[0];
+            mItems[0].centerFont = &hack_bold_16;
+            mItems[0].tip        = mTips[0];
+        } else if (mTotal == 0 && mPastTotal > 0 &&
+                   trackName == nullptr &&
+                   mModel.activeDay() == fahrplan::Message::kAllDays) {
+            // Every talk in the programme has ended and Hide past is on (the default).
+            // "Nothing yet" would read as a sync fault; name the state and let SELECT
+            // reach the filter where the preference can be switched off.
+            std::snprintf(mTexts[0], sizeof mTexts[0], "All talks past");
+            std::snprintf(mTips[0], sizeof mTips[0], "SELECT opens filter");
+            mItems[0].style      = SDK::LVGL::WheelMenu::Item::Style::Tip;
             mItems[0].text       = mTexts[0];
             mItems[0].centerFont = &hack_bold_16;
             mItems[0].tip        = mTips[0];

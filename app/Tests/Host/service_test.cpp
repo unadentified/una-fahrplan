@@ -158,6 +158,8 @@ public:
             lastSnapCurrent      = s->current;
             lastSnapNext         = s->next;
             lastSnapSavedCount   = s->savedCount;
+            lastSnapPastList     = s->pastListCount;
+            lastSnapHidePast     = s->hidePast;
             lastSnapDayTalkCount = s->dayTalkCount;
             lastSnapFlags        = s->flags;
             lastSnapNextTitle[0] = '\0';
@@ -193,6 +195,8 @@ public:
         lastSnapCurrent = 0;
         lastSnapNext = 0;
         lastSnapSavedCount = 0;
+        lastSnapPastList = 0;
+        lastSnapHidePast = 0;
         lastSnapDayTalkCount = 0;
         lastSnapFlags = 0;
         lastSnapNextTitle[0] = '\0';
@@ -209,6 +213,8 @@ public:
     int16_t  lastSnapCurrent = 0;
     int16_t  lastSnapNext = 0;
     uint16_t lastSnapSavedCount = 0;
+    uint16_t lastSnapPastList = 0;
+    uint8_t  lastSnapHidePast = 0;
     uint8_t  lastSnapDayTalkCount = 0;
     uint8_t  lastSnapFlags = 0;
     char     lastSnapNextTitle[fahrplan::Message::kTitleChars] {};
@@ -246,6 +252,9 @@ Service& loadedService()
     svc.mStore.loadFrom(fahrplan_schedule_baked, fahrplan_schedule_baked_len);
     svc.mRoomFilter  = fahrplan::Message::kAllRooms;
     svc.mTrackFilter = fahrplan::Message::kAllTracks;
+    // These fixtures predate the Hide past preference and use a fixed old timeline; keep
+    // their talks visible so their lookup assertions still test the sequence they name.
+    svc.mUi.setHidePast(false);
     return svc;
 }
 
@@ -582,4 +591,40 @@ TEST(service, the_5s_dedupe_sees_a_saved_count_change_that_does_not_move_the_her
     EXPECT_EQ(fixture().comm.snapshotCount, 1);
     EXPECT_EQ(fixture().comm.lastSnapSavedCount, 2);
     EXPECT_EQ(fixture().comm.lastSnapNext, 0);   // the hero did not move
+}
+
+TEST(service, hide_past_message_stores_and_reports_the_desired_value) {
+    // The message carries the desired value, not a toggle: a duplicate delivery cannot
+    // flip the setting back. The snapshot then tells Home and List what is in force.
+    Service& svc = futureService();
+    svc.mListMode = fahrplan::Message::kListModeAll;
+    svc.mUi.setHidePast(true);
+    svc.pushSnapshot(true);
+    fixture().comm.reset();
+
+    fahrplan::Message::SetHidePast off(0);
+    EXPECT_TRUE(svc.handleMessage(&off));
+    EXPECT_TRUE(!svc.mUi.hidePast());
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapHidePast, 0);
+
+    fixture().comm.reset();
+    EXPECT_TRUE(svc.handleMessage(&off));
+    EXPECT_TRUE(!svc.mUi.hidePast());   // repeated off is still off
+    fixture().comm.reset();
+
+    fahrplan::Message::SetHidePast on(1);
+    EXPECT_TRUE(svc.handleMessage(&on));
+    EXPECT_TRUE(svc.mUi.hidePast());
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapHidePast, 1);
+
+    // The tick's dedupe must see a Hide past change even when nothing else moved.
+    svc.mUi.setHidePast(false);
+    svc.pushSnapshot(true);
+    fixture().comm.reset();
+    svc.mUi.setHidePast(true);
+    svc.pushSnapshot(false);
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapHidePast, 1);
 }

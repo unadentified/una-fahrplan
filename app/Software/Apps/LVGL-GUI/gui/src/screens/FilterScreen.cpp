@@ -31,9 +31,10 @@ constexpr int32_t kHintX = 30, kHintY = 194, kHintW = 180, kHintH = 18;
 
 /// Row indices in the wheel.
 constexpr uint16_t kSavedRow      = 0;   ///< the all/saved mode switch
-constexpr uint16_t kDayRow        = 1;
-constexpr uint16_t kAllRow        = 2;
-constexpr uint16_t kFirstTrackRow = 3;   ///< switch, day, "All tracks", then the tracks
+constexpr uint16_t kHidePastRow   = 1;   ///< hide ended talks
+constexpr uint16_t kDayRow        = 2;
+constexpr uint16_t kAllRow        = 3;
+constexpr uint16_t kFirstTrackRow = 4;   ///< switch, hide past, day, "All tracks", then the tracks
 
 const char* kAllText     = "All tracks";
 
@@ -142,10 +143,10 @@ uint16_t FilterScreen::rowCount() const
 {
     // "All tracks" always exists, even before the table arrives - a picker with no rows
     // at all would be a blank screen the user cannot back out of by scrolling.
-    // 1 switch + 1 day + 1 "All tracks" + trackCount + 1 clear + 1 About = trackCount + 5.
-    // The same rows in both modes: the filters narrow the saved list too, so hiding them
-    // in saved mode took away the categories the user expects to see.
-    const int rows = 1 + 1 + mModel.trackCount() + 3;
+    // 1 Saved only + 1 Hide past + 1 day + 1 "All tracks" + trackCount + 1 clear + 1 About
+    // = trackCount + 6. The same rows in both modes: the filters narrow the saved list too,
+    // so hiding them in saved mode took away the categories the user expects to see.
+    const int rows = 1 + 1 + 1 + mModel.trackCount() + 3;
     return static_cast<uint16_t>(rows > static_cast<int>(kMaxRows) ? kMaxRows : rows);
 }
 
@@ -206,15 +207,18 @@ void FilterScreen::rebuild()
     const uint16_t rows  = rowCount();
 
     const bool shownSaved = mModel.listMode() == fahrplan::Message::kListModeSaved;
+    const bool shownHidePast = mModel.hidePast();
     const uint8_t dayShown = mModel.activeDay();
     if (mMenu && mTextsFilled && rows == mMenuCount && active == mShownFilter
-        && shownSaved == mShownSaved && dayShown == mShownDay
+        && shownSaved == mShownSaved && shownHidePast == mShownHidePast
+        && dayShown == mShownDay
         && mClearArmed == mShownArmed && mModel.savedCount() == mShownSavedCount) {
         return;  // nothing the wheel draws has changed
     }
     mShownFilter = active;
     mShownDay    = dayShown;
     mShownSaved  = shownSaved;
+    mShownHidePast = shownHidePast;
     mShownArmed  = mClearArmed;
     mShownSavedCount = mModel.savedCount();
     mTextsFilled = true;
@@ -264,6 +268,12 @@ void FilterScreen::rebuild()
     mItems[kSavedRow].toggleState =
         (mModel.listMode() == fahrplan::Message::kListModeSaved);
     mItems[kSavedRow].text = "Saved only";
+
+    // Hide past, on by default and saved by the service. Kept beside the mode switch so
+    // the two list-changing choices sit at the top of the wheel.
+    mItems[kHidePastRow].style = Wheel::Item::Style::Toggle;
+    mItems[kHidePastRow].toggleState = mModel.hidePast();
+    mItems[kHidePastRow].text = "Hide past";
 
     // The filter proper, in both modes: the day and the track narrow the saved list too.
     if (!mModel.haveTracks()) {
@@ -448,6 +458,9 @@ void FilterScreen::onKey(uint8_t code)
                                            ? fahrplan::Message::kListModeAll
                                            : fahrplan::Message::kListModeSaved);
                     rebuild();   // the switch and the caption repaint; the screen stays
+                } else if (row == kHidePastRow) {
+                    mModel.setHidePast(!mModel.hidePast());
+                    rebuild();   // the snapshot answer repaints the toggle
                 } else if (row == kDayRow) {
                     mModel.setDay(fahrplan::Message::kNextDay);
                 } else if (row == static_cast<uint16_t>(kFirstTrackRow + mModel.trackCount())) {

@@ -52,6 +52,10 @@ void buildSnapshot(const Schedule& s,
 // whole programme, or only the talks `ui` has saved. Both the page's numbering and its
 // total come from that one sequence, so a page can never mix the two sets - the user
 // would be scrolling through a list whose length changed under them.
+// Hide past is a preference, and the builders take the same `nowEpoch` the snapshot took
+// so the page, its numbering and the detail screen all agree about which talks are ended.
+// The clock parameter sits last with a zero default for the host tests that predate the
+// preference (at epoch 0 no real talk has ended, so those callers keep the old sequence).
 void buildListPage(const Schedule& s,
                    const UiSettings& ui,
                    uint8_t roomFilter,
@@ -59,7 +63,8 @@ void buildListPage(const Schedule& s,
                    uint8_t mode,
                    uint16_t first,
                    uint32_t rev,
-                   fahrplan::Message::ListPage& out);
+                   fahrplan::Message::ListPage& out,
+                   int64_t nowEpoch = 0);
 
 // Fills `out` with ONE talk in full, by its index in the FILTERED sequence - the same
 // numbering buildListPage pages over, so the GUI can ask about the row it is showing.
@@ -74,7 +79,8 @@ bool buildDetail(const Schedule& s,
                  uint8_t mode,
                  uint16_t index,
                  uint32_t rev,
-                 fahrplan::Message::Detail& out);
+                 fahrplan::Message::Detail& out,
+                 int64_t nowEpoch = 0);
 
 /// The talk's own index in the schedule file, for the filtered index the GUI works in.
 ///
@@ -114,7 +120,8 @@ bool buildDetailAt(const Schedule& s,
                    uint8_t mode,
                    uint16_t talkIdx,
                    uint32_t rev,
-                   fahrplan::Message::Detail& out);
+                   fahrplan::Message::Detail& out,
+                   int64_t nowEpoch = 0);
 
 // The talk at a position in the filtered sequence, or -1 past its end. The one place the
 // sequence is walked, so the list, the detail and a save cannot disagree about which talk
@@ -124,7 +131,8 @@ int talkIndexAt(const Schedule& s,
                 uint8_t roomFilter,
                 uint8_t trackFilter,
                 uint8_t mode,
-                uint16_t filteredIndex);
+                uint16_t filteredIndex,
+                int64_t nowEpoch = 0);
 
 // The inverse: where a talk sits in the filtered sequence, or -1 when the current view
 // does not contain it at all. Without this, "the talk the user just unsaved" has no
@@ -134,6 +142,7 @@ int filteredIndexOf(const Schedule& s,
                     uint8_t roomFilter,
                     uint8_t trackFilter,
                     uint8_t mode,
-                    int talkIdx);
+                    int talkIdx,
+                    int64_t nowEpoch = 0);
 
 }  // namespace fahrplan

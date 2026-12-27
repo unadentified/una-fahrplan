@@ -47,6 +47,12 @@ public:
     bool mascots() const { return mMascots; }
     void setMascots(bool on) { mMascots = on; }
 
+    /// Hide talks that have already ended from the list. ON by default: the list is for
+    /// walking the day ahead, and an ended talk is normally behind the wearer. Turning it
+    /// off brings the whole programme back, which is the point of making it a preference.
+    bool hidePast() const { return mHidePast; }
+    void setHidePast(bool on) { mHidePast = on; }
+
     /// --- The talks the user marked to walk the day with ("my day"), by GUID ---
     ///
     /// A GUID identifies a talk ACROSS programme revisions, which its position never
@@ -97,6 +103,7 @@ public:
     /// The file's keys. Named here so a typo is a compile error rather than a setting
     /// that silently never applies.
     static constexpr const char* kKeyMascots = "mascots";
+    static constexpr const char* kKeyHidePast = "hide_past";
 
     /// One guid line is 32 hex characters plus the newline.
     static constexpr std::size_t kGuidLineBytes = kGuidText + 1;
@@ -117,6 +124,7 @@ private:
     void parseGuidLine(const char* line, std::size_t len);
 
     bool mMascots = true;
+    bool mHidePast = true;
     Guid mSaved[kMaxSaved];
     int  mSavedCount = 0;
 };

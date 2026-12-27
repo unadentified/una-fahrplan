@@ -178,9 +178,9 @@ TEST(ui, write_round_trips) {
 
     std::string text;
     const std::size_t n = writeGuarded(s, 4096, text);
-    // The mascots line alone when nothing is saved.
-    EXPECT_STR_EQ(text.c_str(), "mascots=off\n");
-    EXPECT_EQ(static_cast<int>(n), 12);
+    // The two fixed setting lines when nothing is saved.
+    EXPECT_STR_EQ(text.c_str(), "mascots=off\nhide_past=on\n");
+    EXPECT_EQ(static_cast<int>(n), 12 + 13);
 
     UiSettings back;
     back.parse(text.c_str(), n);
@@ -192,12 +192,36 @@ TEST(ui, write_round_trips) {
     const std::size_t m = writeGuarded(s, 4096, text);
     EXPECT_STR_EQ(text.c_str(),
                   "mascots=on\n"
+                  "hide_past=on\n"
                   "11111111111111111111111111111111\n");
-    EXPECT_EQ(static_cast<int>(m), 11 + 33);
+    EXPECT_EQ(static_cast<int>(m), 11 + 13 + 33);
     back.parse(text.c_str(), m);
     EXPECT_TRUE(back.mascots());
     EXPECT_TRUE(back.isSaved(gHex("11111111111111111111111111111111")));
     EXPECT_TRUE(!back.isSaved(gHex("22222222222222222222222222222222")));
+}
+
+TEST(ui, hide_past_is_on_by_default_and_round_trips_off) {
+    UiSettings defaults;
+    EXPECT_TRUE(defaults.hidePast());
+
+    UiSettings s;
+    s.setHidePast(false);
+    std::string text;
+    const std::size_t n = writeGuarded(s, 4096, text);
+    EXPECT_STR_EQ(text.c_str(), "mascots=on\nhide_past=off\n");
+
+    UiSettings back;
+    back.parse(text.c_str(), n);
+    EXPECT_TRUE(!back.hidePast());
+    // An older file with no hide_past line keeps the new default (on); a file that says
+    // hide_past=on overrides it and a malformed value does not turn it off by accident.
+    UiSettings legacy;
+    legacy.parse("mascots=off\n", 12);
+    EXPECT_TRUE(legacy.hidePast());
+    UiSettings malformed;
+    malformed.parse("hide_past=maybe\n", 15);
+    EXPECT_TRUE(malformed.hidePast());
 }
 
 TEST(ui, write_one_line_per_saved_guid) {
@@ -210,9 +234,10 @@ TEST(ui, write_one_line_per_saved_guid) {
     const std::size_t n = writeGuarded(s, 4096, text);
     EXPECT_STR_EQ(text.c_str(),
                   "mascots=on\n"
+                  "hide_past=on\n"
                   "11111111111111111111111111111111\n"
                   "22222222222222222222222222222222\n");
-    EXPECT_EQ(static_cast<int>(n), 11 + 33 + 33);
+    EXPECT_EQ(static_cast<int>(n), 11 + 13 + 33 + 33);
 }
 
 TEST(ui, write_never_overruns_a_short_buffer) {
@@ -498,7 +523,7 @@ TEST(ui, store_saves_through_a_tmp_file_and_renames_it_over_the_live_file) {
 
     EXPECT_TRUE(store.save(fs, s));
     const std::string live = fs.fileContents(kUiSettingsPath);
-    EXPECT_STR_EQ(live.c_str(), "mascots=off\n");
+    EXPECT_STR_EQ(live.c_str(), "mascots=off\nhide_past=on\n");
     // The rename consumed the temporary: it is not left behind on disk.
     EXPECT_TRUE(!fs.hasFile(tmpPath()));
 }

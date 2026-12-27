@@ -109,6 +109,12 @@ public:
      */
     bool mascotsOff() const { return (mSnapshot.flags & fahrplan::Message::FLAG_MASCOTS_OFF) != 0; }
 
+    /// Whether the service is hiding ended talks from the list (the default). Read from
+    /// the snapshot so the toggle and the list cannot disagree about the current state.
+    bool hidePast() const { return mSnapshot.hidePast != 0; }
+    /// Talks in the active list set that Hide past is currently keeping out of the list.
+    uint16_t pastListCount() const { return mSnapshot.pastListCount; }
+
     // --- Commands to the service ---
     void requestState();
     void reload();
@@ -118,6 +124,8 @@ public:
     void requestDetail(uint16_t index);
     /// Turn the boot-screen mascots on or off. The service persists it.
     void setMascots(bool on);
+    /// Hide or show ended talks in the list. The service persists it.
+    void setHidePast(bool on);
     /// Ask for the track table. The service answers with every page of it.
     void requestTracks();
     /// Filter the schedule to one track, or kAllTracks for no filter.

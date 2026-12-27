@@ -74,13 +74,20 @@ bool passesFilter(const fahrplan::Talk& t, int room, int track) {
 // list (a day left on D3 met a saved talk on D2); that is answered by the empty state
 // naming the filter that emptied it, not by ignoring the filter.
 bool inSequence(const fahrplan::Talk& t, const fahrplan::UiSettings& ui, int room, int track,
-                bool savedMode)
+                bool savedMode, int64_t nowEpoch)
 {
-    if (savedMode) {
-        // A saved talk is keyed on its IDENTITY, never on its position or its title.
-        return ui.isSaved(t.guid) && passesFilter(t, room, track);
+    if (savedMode && !ui.isSaved(t.guid)) {
+        return false;
     }
-    return passesFilter(t, room, track);
+    if (!passesFilter(t, room, track)) {
+        return false;
+    }
+    // A talk whose end is at or before the snapshot instant is past. A talk still running
+    // (end > now) stays in the list; the setting hides only what has genuinely finished.
+    if (ui.hidePast() && t.endEpoch() <= nowEpoch) {
+        return false;
+    }
+    return true;
 }
 
 bool savedModeOf(uint8_t mode) { return mode == fahrplan::Message::kListModeSaved; }
@@ -121,10 +128,12 @@ void buildSnapshot(const Schedule& s,
     out.dayFilter      = dayFilter;
     out.dayTalkCount   = 0;
     out.listMode       = mode;
+    out.hidePast       = (ui == nullptr || ui->hidePast()) ? 1 : 0;
     out.savedCount     = (ui != nullptr)
                              ? static_cast<uint16_t>(ui->savedCount() > 0xFFFF
                                                          ? 0xFFFF : ui->savedCount())
                              : 0;
+    out.pastListCount  = 0;
     out.current        = -1;
     out.next           = -1;
     out.talkCount      = static_cast<uint16_t>(s.talkCount() > 0xFFFF ? 0xFFFF : s.talkCount());
@@ -159,6 +168,7 @@ void buildSnapshot(const Schedule& s,
     // filter hides ("none here") or marks the programme no longer contains ("gone"). A
     // separate loop because computeNowNext only reports what is running or upcoming.
     int matched = 0;
+    int pastList = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
         if (saved && (ui == nullptr || !ui->isSaved(t.guid))) continue;
@@ -166,8 +176,12 @@ void buildSnapshot(const Schedule& s,
         if (track  >= 0 && t.trackIdx != track)  continue;
         if (day    >= 0 && static_cast<int>(t.day) != day) continue;
         ++matched;
+        if (ui != nullptr && ui->hidePast() && t.endEpoch() <= nowEpoch) {
+            ++pastList;
+        }
     }
     out.dayTalkCount = static_cast<uint8_t>(matched > 255 ? 255 : matched);
+    out.pastListCount = static_cast<uint16_t>(pastList > 0xFFFF ? 0xFFFF : pastList);
 
     if (n.empty)          out.flags |= FLAG_EMPTY;
     if (n.nothingNow)     out.flags |= FLAG_NOTHING_NOW;
@@ -208,7 +222,8 @@ void buildListPage(const Schedule& s,
                    uint8_t mode,
                    uint16_t first,
                    uint32_t rev,
-                   fahrplan::Message::ListPage& out) {
+                   fahrplan::Message::ListPage& out,
+                   int64_t nowEpoch) {
     using namespace fahrplan::Message;
 
     out.rev        = rev;
@@ -242,7 +257,7 @@ void buildListPage(const Schedule& s,
         // here" instead of "nothing saved", which is what made the user answer "but i
         // have saved talks".
         if (ui.isSaved(t.guid)) ++savedCount;
-        if (!inSequence(t, ui, filter, track, saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved, nowEpoch)) continue;
 
         if (matched >= first && filled < kListPageItems) {
             ListPage::Item& it = out.items[filled];
@@ -280,8 +295,9 @@ bool buildDetail(const Schedule& s,
                  uint8_t mode,
                  uint16_t index,
                  uint32_t rev,
-                 fahrplan::Message::Detail& out) {
-    const int talkIdx = talkIndexAt(s, ui, roomFilter, trackFilter, mode, index);
+                 fahrplan::Message::Detail& out,
+                 int64_t nowEpoch) {
+    const int talkIdx = talkIndexAt(s, ui, roomFilter, trackFilter, mode, index, nowEpoch);
     if (talkIdx < 0) {
         // Past the end of the sequence: `out` stays EMPTY rather than describing the wrong
         // talk. The caller still sends it - the screen asked about a row it was showing,
@@ -301,7 +317,7 @@ bool buildDetail(const Schedule& s,
         return false;
     }
     return buildDetailAt(s, ui, roomFilter, trackFilter, mode,
-                         static_cast<uint16_t>(talkIdx), rev, out);
+                         static_cast<uint16_t>(talkIdx), rev, out, nowEpoch);
 }
 
 int talkIndexAt(const Schedule& s,
@@ -309,7 +325,8 @@ int talkIndexAt(const Schedule& s,
                 uint8_t roomFilter,
                 uint8_t trackFilter,
                 uint8_t mode,
-                uint16_t filteredIndex) {
+                uint16_t filteredIndex,
+                int64_t nowEpoch) {
     const int filter = toFilterIndex(roomFilter);
     const int track  = toTrackIndex(trackFilter);
     const bool saved = savedModeOf(mode);
@@ -317,7 +334,7 @@ int talkIndexAt(const Schedule& s,
     uint16_t matched = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved, nowEpoch)) continue;
         if (matched == filteredIndex) {
             return i;
         }
@@ -331,7 +348,8 @@ int filteredIndexOf(const Schedule& s,
                     uint8_t roomFilter,
                     uint8_t trackFilter,
                     uint8_t mode,
-                    int talkIdx) {
+                    int talkIdx,
+                    int64_t nowEpoch) {
     if (talkIdx < 0 || talkIdx >= s.talkCount()) {
         return -1;
     }
@@ -342,7 +360,7 @@ int filteredIndexOf(const Schedule& s,
     uint16_t matched = 0;
     for (int i = 0; i <= talkIdx; ++i) {
         const Talk& t = s.talk(i);
-        if (!inSequence(t, ui, filter, track, saved)) continue;
+        if (!inSequence(t, ui, filter, track, saved, nowEpoch)) continue;
         if (i == talkIdx) {
             return static_cast<int>(matched);
         }
@@ -358,7 +376,8 @@ bool buildDetailAt(const Schedule& s,
                    uint8_t mode,
                    uint16_t talkIdx,
                    uint32_t rev,
-                   fahrplan::Message::Detail& out) {
+                   fahrplan::Message::Detail& out,
+                   int64_t nowEpoch) {
     using namespace fahrplan::Message;
 
     // The talk's place in the list, which may be nowhere: unsaving a talk while the list
@@ -366,7 +385,7 @@ bool buildDetailAt(const Schedule& s,
     // saying so (kNotInSequence) is better than naming a position that now holds a
     // different talk.
     const int place = filteredIndexOf(s, ui, roomFilter, trackFilter, mode,
-                                      static_cast<int>(talkIdx));
+                                      static_cast<int>(talkIdx), nowEpoch);
 
     out.rev      = rev;
     out.index    = (place < 0) ? kNotInSequence : static_cast<uint16_t>(place);

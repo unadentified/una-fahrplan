@@ -99,7 +99,9 @@ Service::Visible Service::visibleOf(const fahrplan::Message::Snapshot& s)
     v.dayFilter    = s.dayFilter;
     v.dayTalkCount = s.dayTalkCount;
     v.savedCount   = s.savedCount;
+    v.pastListCount = s.pastListCount;
     v.listMode     = s.listMode;
+    v.hidePast     = s.hidePast;
     return v;
 }
 
@@ -117,7 +119,9 @@ bool Service::sameVisible(const Visible& a, const Visible& b)
         && a.dayFilter == b.dayFilter
         && a.dayTalkCount == b.dayTalkCount
         && a.savedCount == b.savedCount
-        && a.listMode == b.listMode;
+        && a.pastListCount == b.pastListCount
+        && a.listMode == b.listMode
+        && a.hidePast == b.hidePast;
 }
 
 void Service::run()
@@ -321,6 +325,17 @@ bool Service::handleMessage(SDK::MessageBase* msg)
             break;
         }
 
+        case fahrplan::Message::SET_HIDE_PAST: {
+            const bool on = static_cast<fahrplan::Message::SetHidePast*>(msg)->on != 0;
+            mUi.setHidePast(on);
+            if (!mUiStore.save(mKernel.fs, mUi)) {
+                LOG_WARNING("could not save the preferences\n");
+            }
+            LOG_INFO("hide past %s\n", on ? "on" : "off");
+            pushSnapshot(true);
+            break;
+        }
+
         default:
             break;
     }
@@ -493,7 +508,8 @@ void Service::pushListPage(uint16_t first)
         return;
     }
 
-    buildListPage(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, first, mRev, *msg);
+    buildListPage(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode, first, mRev, *msg,
+                  nowEpoch());
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
 }
@@ -505,7 +521,8 @@ void Service::setSavedAt(uint16_t filteredIndex, bool on)
     // the page as it was built. talkIndexAt() is the same rule buildListPage used, so
     // the row the wearer held is the talk that changes.
     const int talkIdx = fahrplan::talkIndexAt(mStore.schedule(), mUi, mRoomFilter,
-                                              mTrackFilter, mListMode, filteredIndex);
+                                              mTrackFilter, mListMode, filteredIndex,
+                                              nowEpoch());
     if (talkIdx < 0) {
         LOG_WARNING("save by row %u: no talk at that row\n", static_cast<unsigned>(filteredIndex));
         return;
@@ -556,7 +573,7 @@ void Service::pushDetail(uint16_t index)
     // message empty. Sending that is deliberate: the screen asked about a row it was
     // showing, and an empty answer tells it so, where silence would leave it waiting.
     const bool found = buildDetail(mStore.schedule(), mUi, mRoomFilter, mTrackFilter,
-                                   mListMode, index, mRev, *msg);
+                                   mListMode, index, mRev, *msg, nowEpoch());
     if (!found) {
         LOG_INFO("detail request past the end (index %u)\n", static_cast<unsigned>(index));
     } else {
@@ -596,7 +613,7 @@ void Service::pushDetailAt(uint16_t talkIdx)
     // the talk the user is looking at, while the list walks only saved talks, is a
     // thing they can do on purpose. See kNotInSequence.
     const bool found = buildDetailAt(mStore.schedule(), mUi, mRoomFilter, mTrackFilter, mListMode,
-                                     talkIdx, mRev, *msg);
+                                     talkIdx, mRev, *msg, nowEpoch());
     if (!found) {
         LOG_INFO("detail request for a talk that is not in the schedule (%u)\n",
                  static_cast<unsigned>(talkIdx));

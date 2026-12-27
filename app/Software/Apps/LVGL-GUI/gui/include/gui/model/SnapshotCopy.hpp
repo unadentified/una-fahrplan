@@ -56,6 +56,8 @@ inline void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Messa
     // fields above describe: Home would read kListModeAll for ever and word every empty
     // state as if Saved only were off.
     dst.listMode       = src.listMode;
+    dst.hidePast       = src.hidePast;
+    dst.pastListCount  = src.pastListCount;
     dst.savedCount     = src.savedCount;
     std::memcpy(dst.currentTitle, src.currentTitle, sizeof dst.currentTitle);
     std::memcpy(dst.currentRoom, src.currentRoom, sizeof dst.currentRoom);

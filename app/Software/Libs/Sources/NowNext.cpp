@@ -41,9 +41,13 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
 
     // --- what is on right now -------------------------------------------------
     //
-    // Parallel talks are expected, not an error: with no filter we keep the one that
-    // started most recently (the freshest) and count the rest, so a caller can say
-    // "3 on now" instead of silently picking a room on the user's behalf.
+    // Parallel talks are expected, not an error. In the all-talks view Home walks them by
+    // itself: the slot changes every kCurrentWalkSeconds so a wearer who is not filtering
+    // to their saved set still sees every room that is on. Saved only does not rotate; its
+    // hero stays the freshest saved talk, as the set is the wearer's own selection. The
+    // window rotates in FILE order, which is stable, rather than by start time, so a
+    // talk ending mid-window changes the count but not the meaning of the slot.
+    int latest = -1;
     for (int i = 0; i < schedule.talkCount(); ++i) {
         const Talk& t = schedule.talk(i);
         if (!inSet(t)) continue;
@@ -52,8 +56,31 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
         if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;
         if (!t.coversEpoch(nowEpoch)) continue;
         ++out.runningNow;
-        if (out.current < 0 || t.startEpoch > schedule.talk(out.current).startEpoch) {
-            out.current = i;
+        if (latest < 0 || t.startEpoch > schedule.talk(latest).startEpoch) {
+            latest = i;
+        }
+    }
+
+    if (out.runningNow > 0) {
+        if (!savedMode && out.runningNow > 1) {
+            const int64_t slot64 = (nowEpoch / kCurrentWalkSeconds) % out.runningNow;
+            const int slot = static_cast<int>(slot64 < 0 ? slot64 + out.runningNow : slot64);
+            int seen = 0;
+            for (int i = 0; i < schedule.talkCount(); ++i) {
+                const Talk& t = schedule.talk(i);
+                if (!inSet(t)) continue;
+                if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
+                if (trackFilter >= 0 && t.trackIdx != trackFilter) continue;
+                if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;
+                if (!t.coversEpoch(nowEpoch)) continue;
+                if (seen == slot) {
+                    out.current = i;
+                    break;
+                }
+                ++seen;
+            }
+        } else {
+            out.current = latest;
         }
     }
 

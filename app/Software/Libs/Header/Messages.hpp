@@ -41,6 +41,7 @@ constexpr SDK::MessageType::Type USER_ACTIVE    = 0x0000000C;  // a button was p
 constexpr SDK::MessageType::Type SET_DAY        = 0x0000000D;  // filter to one congress day
 constexpr SDK::MessageType::Type CLEAR_SAVED    = 0x0000000E;  // forget every saved talk
 constexpr SDK::MessageType::Type SET_SAVED_AT   = 0x0000000F;  // save/unsave the talk at a list row
+constexpr SDK::MessageType::Type SET_HIDE_PAST  = 0x00000016;  // hide ended talks from the list
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -559,13 +560,22 @@ struct Snapshot : public SDK::MessageBase {
     // kListModeSaved (only the wearer's saved talks). Home's hero was computed under it -
     // current and next are saved talks when this says saved - so the screen draws the
     // matching empty-state wording from the same field instead of guessing from the mode it
-    // last asked for. It sits in the byte that was padding before savedCount: the struct
-    // does not grow.
+    // last asked for.
     uint8_t listMode;
+    // Whether ended talks are hidden from the list. Home already excludes past talks from
+    // current/next; this preference makes the list and its empty states agree with it,
+    // and it is reported here so the GUI never has to keep a second copy of the setting.
+    uint8_t hidePast;
     // How many talks are saved, by guid. The filter screen prints it on the "Clear saved"
     // row, and it is the only place the user can see the size of their own curation
     // without opening the list.
     uint16_t savedCount;
+
+    // Talks in the active list set (mode + filters) that are already over and are hidden
+    // because Hide past is on. The list's empty state needs it to tell "all talks past"
+    // from "nothing scheduled" or "marks gone"; it sits here, not in ListPage, because the
+    // page had reached the message pool's ceiling exactly.
+    uint16_t pastListCount;
 
     char currentTitle[kTitleChars];
     char currentRoom[kRoomChars];
@@ -578,7 +588,7 @@ struct Snapshot : public SDK::MessageBase {
         , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), dayFilter(kAllDays)
         , dayTalkCount(0), flags(0)
         , progressPct(0), runningNow(0), currentDay(0), nextDay(0), listMode(kListModeAll)
-        , savedCount(0)
+        , hidePast(1), savedCount(0), pastListCount(0)
     {
         currentTitle[0] = '\0';
         currentRoom[0]  = '\0';
@@ -732,6 +742,16 @@ struct SetMascots : public SDK::MessageBase {
     explicit SetMascots(uint8_t v) : SDK::MessageBase(SET_MASCOTS), on(v) {}
 };
 static_assert(sizeof(SetMascots) <= 216, "SetMascots exceeds the message pool");
+
+// The Hide past preference, as the filter screen toggles it. The service owns the
+// preference and reports it back in Snapshot::hidePast; the state travels as the desired
+// value, not a toggle, so a duplicate delivery cannot undo itself.
+struct SetHidePast : public SDK::MessageBase {
+    uint8_t on;
+
+    explicit SetHidePast(uint8_t v) : SDK::MessageBase(SET_HIDE_PAST), on(v) {}
+};
+static_assert(sizeof(SetHidePast) <= 216, "SetHidePast exceeds the message pool");
 
 struct RequestDetail : public SDK::MessageBase {
     uint16_t index;

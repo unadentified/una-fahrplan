@@ -30,7 +30,9 @@ using fahrplan::Message::Snapshot;
 // whether that day holds any talks (Home needs both for its empty-day state). Was 176
 // after startsInMin widened from uint16 to uint32 so a start more than 45.5 days out does
 // not wrap (60 days = 86400 min).
-static_assert(sizeof(Snapshot) == 180,
+// 184: hidePast and pastListCount added so Hide past reaches the GUI and the list can tell
+// "all talks past" from "nothing scheduled". Was 180 with dayFilter/dayTalkCount.
+static_assert(sizeof(Snapshot) == 184,
               "Snapshot changed size: set the new field in this test and in copySnapshot");
 
 namespace {
@@ -72,7 +74,9 @@ TEST(snapshotCopy, copies_every_field) {
     src.currentDay     = 0x12;
     src.nextDay        = 0x13;
     src.listMode       = 0x18;
+    src.hidePast       = 0x19;
     src.savedCount     = 0x1415;
+    src.pastListCount  = 0x1A1B;
     fillString(src.currentTitle, sizeof src.currentTitle, 'T');
     fillString(src.currentRoom, sizeof src.currentRoom, 'R');
     fillString(src.nextTitle, sizeof src.nextTitle, 't');

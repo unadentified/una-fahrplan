@@ -210,6 +210,12 @@ void UiSettings::parse(const char* text, std::size_t len) {
                 if (known) {
                     mMascots = on;
                 }
+            } else if (keyIs(text + keyBegin, trimmedEnd - keyBegin, kKeyHidePast)) {
+                bool known = false;
+                const bool on = parseBool(value, valueLen, known);
+                if (known) {
+                    mHidePast = on;
+                }
             }
             // Every other key, known or not, is ignored: a file a newer version wrote
             // must not stop this one from starting.
@@ -233,6 +239,11 @@ std::size_t UiSettings::write(char* out, std::size_t cap) const {
     w.str(kKeyMascots);
     w.ch('=');
     w.str(mMascots ? "on" : "off");
+    w.ch('\n');
+
+    w.str(kKeyHidePast);
+    w.ch('=');
+    w.str(mHidePast ? "on" : "off");
     w.ch('\n');
 
     // One line per saved talk, canonical lower-case 32-hex, no key: the guid IS the line.

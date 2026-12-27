@@ -18,6 +18,12 @@
 
 namespace fahrplan {
 
+// How long each currently running talk stays on Home before the next one replaces it, in
+// the all-talks view. The service ticks every 5 s; 10 s leaves a headline readable while
+// still letting the screen walk a parallel session by itself. Saved only does NOT rotate:
+// that set is the wearer's own selection, and its hero stays on the chosen talk.
+inline constexpr int64_t kCurrentWalkSeconds = 10;
+
 struct NowNext {
     // Indexes into the Schedule, or -1 for "nothing".
     int current = -1;

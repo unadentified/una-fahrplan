@@ -169,6 +169,8 @@ private:
     uint16_t mFirst       = 0;  ///< filtered index of the page's first item
     uint16_t mTotal       = 0;  ///< how many talks the room filter matches in total
     uint16_t mSavedTotal  = 0;  ///< saved talks in the whole schedule, filters ignored
+    uint16_t mPastTotal   = 0;  ///< active-set talks hidden by Hide past
+    uint8_t  mPageHidePast = 1; ///< Hide past state the held page was built with
     bool     mHavePage    = false;
     /// True when the page carried no talks and the single row on show is the empty-state
     /// message. It is a row in the wheel, not a talk: SELECT must not open it.

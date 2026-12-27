@@ -72,7 +72,7 @@ private:
     static const SDK::LVGL::WheelMenu::Fonts& fonts();
 
     /// Day row + "All tracks" + every track + Show/Settings + slack for the loading row.
-    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 5;
+    static constexpr uint16_t kMaxRows = static_cast<uint16_t>(fahrplan::kMaxTracks) + 6;
 
     SDK::LVGL::WheelMenu::Item mItems[kMaxRows] {};
     /// True between the first and the second SELECT on the clear row. Any other key, and
@@ -95,6 +95,7 @@ private:
     uint8_t  mShownFilter = 0;     ///< track filter the texts were last written for
     uint8_t  mShownDay    = fahrplan::Message::kAllDays;   ///< day filter the texts reflect
     bool     mShownSaved  = false; ///< list mode the texts were last written for
+    bool     mShownHidePast = true; ///< Hide past state the toggle was last drawn for
     /// The clear row's armed state and the saved count it printed. Both are drawn, so both
     /// have to be part of the early-out - the first version left them out and the row never
     /// repainted between the two asks.
