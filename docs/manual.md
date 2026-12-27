@@ -44,25 +44,26 @@ saving a later talk never moves it, and the pill only says whether the headline 
 yours. With `Saved only` switched on in the filter, the headline only considers your saved
 talks, narrowed by the same day and track filters: the saved talk running now if there is
 one, otherwise the next saved talk ahead. With no saved talk on now or ahead it says so
-honestly — `Nothing saved yet` with `0 saved`, `2 saved, none here` with the active filter,
-`3 saved, gone` when those talks have left the programme, or `Nothing more saved` when
-they have all finished.
+honestly — `Nothing saved yet` with `0 saved` (or the active track, when one is set),
+`2 saved, none here` with the active filter, `3 saved, gone` when those talks have left the
+programme, or `Nothing more saved` when they have all finished.
 
 - `UP` — **filter** (tracks, days, and the `Saved only` switch)
-- `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
-  shown in front of the countdown, e.g. `D1 - in 14 days`.
+- `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. When a day filter is
+  set it is shown in front of the countdown, e.g. `D1 - in 14 days`; with no day filter the
+  line is just the countdown.
 - `SELECT` — **the whole programme**, as a list. The saved set is opened from the filter instead
   (§5); this button does not carry the switch
 - `BACK` — leave the app
 
 ## 2. The list
 
-Two talks a page, by title, each with its start time under it. The line at the top states what
-you are looking at — the day if one is set, then the track, then the start time of the row the
-cursor is on:
-`All tracks 11:35`, `D3 All 00:25`, or `SAVED All tracks` when the saved set is on. `All` is
-short for `All tracks` whenever a day already narrows the list: both words beside the time do
-not fit, and the fitter used to drop the time instead.
+One talk at a time, two to a page, by title, with its start time under it. The line at the top
+states what you are looking at — the track, or `SAVED` when the saved set is on, the day if
+one is set, then the start time of the row the cursor is on:
+`All tracks 11:35`, `All D3 00:25`, `SAVED All 11:35`, or `SAVED D3 11:35`. `All` is short
+for `All tracks` whenever a day or the saved set already narrows the list: the full words
+beside the time do not fit, and the fitter used to drop the time instead.
 
 - `UP` / `DOWN` — scroll; at either end of a page it turns the page. Their arcs light while
   there are talks further in that direction and go dark at the top and the bottom of the
@@ -144,8 +145,8 @@ vanishes and the talk opens as a normal tap.
 
 The switch lives on the filter, so the filter is where the saved set is opened: with `Saved only`
 ON, `SELECT` on `All tracks` — or on one track — takes you to the list of your talks, headed
-`SAVED All tracks …`. `BACK` out of the filter leaves the switch as it was, but `SELECT` on Home
-always opens the whole programme; it does not carry the switch.
+`SAVED All` (or `SAVED D3` with a day set). `BACK` out of the filter leaves the switch as it
+was, but `SELECT` on Home always opens the whole programme; it does not carry the switch.
 
 Saved composes with the day and the track: the filters answer *which part of the programme*,
 saved answers *which talks*, and together they answer *which of my talks*. The same holds on
@@ -178,8 +179,8 @@ and `SELECT` on it opens this screen directly.
 
 ## If something looks wrong
 
-- **A talk is missing** — check the day in front of the countdown on Home, and the caption
-  in the filter. Both narrow the list.
+- **A talk is missing** — check the day filter on Home (shown in front of the countdown when
+  one is set), and the caption in the filter. Both narrow the list.
 - **The list is empty** — you are probably on your saved set (the header says `SAVED …`) with
   nothing marked in it. Switch `Saved only` off to get back to the programme.
 - **The list says `1 saved, gone`** — the talk you marked is no longer in the programme on the
