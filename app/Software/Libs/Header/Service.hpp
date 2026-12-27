@@ -31,11 +31,17 @@ public:
     void run();
 
 private:
+    /// Dispatch one incoming message. Returns false when the service should stop.
+    /// Split out of run() so a host test can drive the message wiring directly instead of
+    /// re-implementing the loop; run() owns the release, as before.
+    bool handleMessage(SDK::MessageBase* msg);
+
     void onStartGUI();
 
     /// Mark the snapshot when the next UPCOMING talk is one the wearer saved
-    /// (FLAG_NEXT_SAVED). Home's hero is always the next upcoming talk - this never
-    /// reorders it: saving a later talk must not displace an earlier unsaved one.
+    /// (FLAG_NEXT_SAVED). In all-talks mode the hero is the next upcoming talk and this
+    /// never reorders it; in saved-only mode the saved set is the selection (see
+    /// buildSnapshot) and this flag names the chosen talk as saved.
     void markNextSaved(fahrplan::Message::Snapshot& msg);
 
     /// Ask the kernel to light the panel. 30 s, re-armed on GUI start and on every state
@@ -127,6 +133,11 @@ private:
         uint8_t  roomFilter;
         uint8_t  dayFilter;
         uint8_t  dayTalkCount;
+        // The saved count and the list mode are part of "what the screen shows": Home's
+        // wording and, under Saved only, the hero itself depend on both, so a tick that
+        // changed either must push even when the talk indexes stayed put.
+        uint16_t savedCount;
+        uint8_t  listMode;
     };
 
     static Visible visibleOf(const fahrplan::Message::Snapshot& s);

@@ -52,6 +52,10 @@ inline void copySnapshot(fahrplan::Message::Snapshot& dst, const fahrplan::Messa
     // that `trackFilter` and `mode` had, twice, in this same function.
     dst.currentDay     = src.currentDay;
     dst.nextDay        = src.nextDay;
+    // The list mode the snapshot was built for. A missing line here is the same rot the
+    // fields above describe: Home would read kListModeAll for ever and word every empty
+    // state as if Saved only were off.
+    dst.listMode       = src.listMode;
     dst.savedCount     = src.savedCount;
     std::memcpy(dst.currentTitle, src.currentTitle, sizeof dst.currentTitle);
     std::memcpy(dst.currentRoom, src.currentRoom, sizeof dst.currentRoom);

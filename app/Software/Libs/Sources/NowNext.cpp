@@ -15,7 +15,8 @@ int ceilMinutes(int64_t seconds) {
 }  // namespace
 
 NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilter,
-                       int trackFilter, int dayFilter) {
+                       int trackFilter, int dayFilter, const UiSettings* savedSet,
+                       bool savedMode) {
     NowNext out;
 
     if (schedule.talkCount() == 0) {
@@ -29,6 +30,15 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
         out.conferenceOver = nowEpoch >= conf.endEpoch;
     }
 
+    // Saved only is a SET, not a fourth filter: with it on, a talk the stored set does not
+    // hold is skipped before the filters are consulted. A null set in saved mode holds
+    // nothing, so a caller that forgot to pass the set gets an empty hero rather than the
+    // whole programme.
+    auto inSet = [savedSet, savedMode](const Talk& t) {
+        if (!savedMode) return true;
+        return savedSet != nullptr && savedSet->isSaved(t.guid);
+    };
+
     // --- what is on right now -------------------------------------------------
     //
     // Parallel talks are expected, not an error: with no filter we keep the one that
@@ -36,6 +46,7 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
     // "3 on now" instead of silently picking a room on the user's behalf.
     for (int i = 0; i < schedule.talkCount(); ++i) {
         const Talk& t = schedule.talk(i);
+        if (!inSet(t)) continue;
         if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
         if (trackFilter >= 0 && t.trackIdx != trackFilter) continue;
         if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;
@@ -65,6 +76,7 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
     // order, so the result is stable.
     for (int i = 0; i < schedule.talkCount(); ++i) {
         const Talk& t = schedule.talk(i);
+        if (!inSet(t)) continue;
         if (roomFilter >= 0 && t.roomIdx != roomFilter) continue;
         if (trackFilter >= 0 && t.trackIdx != trackFilter) continue;
         if (dayFilter >= 0 && static_cast<int>(t.day) != dayFilter) continue;

@@ -839,3 +839,246 @@ TEST(saved, a_talk_with_no_identity_is_never_marked_saved) {
     EXPECT_STR_EQ(d2.title, "No Identity");
     EXPECT_TRUE((d2.flags & fahrplan::Message::ITEM_SAVED) == 0);
 }
+
+// ------------------------------------------------- Home's hero under "Saved only"
+//
+// The switch on the filter picks WHICH TALKS Home walks. With Saved only on, the hero is
+// the saved talk running now, or the next saved talk ahead, narrowed by the same room,
+// track and day filters as everything else. All-talks mode keeps the rule that a save is a
+// LABEL and never reorders the programme: saving a later talk does not move the hero.
+//
+// Timeline (kDoc): A 0 2000..5600 r0 | B 1 2500..4300 r1 | C 2 6000..7800 r0 | D 3 8000..9800 r0
+// The TALK duration is minutes: 60 = 3600 s, 30 = 1800 s.
+
+TEST(savedhero, the_saved_talk_running_now_is_the_hero_not_an_unsaved_one_beside_it) {
+    Schedule s = load();
+    UiSettings ui = savedTalks({0});   // A; B runs in parallel and is NOT saved
+    Snapshot snap;
+    buildSnapshot(s, 3000, Message::kAllRooms, false, false, 1, snap, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeSaved);
+
+    EXPECT_EQ(snap.listMode, Message::kListModeSaved);
+    EXPECT_EQ(snap.current, 0);
+    EXPECT_EQ(snap.runningNow, 1);     // only the saved one counts under the saved-only set
+    EXPECT_STR_EQ(snap.currentTitle, "Opening Keynote");
+    EXPECT_STR_EQ(snap.currentRoom, "Saal 1");
+    EXPECT_EQ(snap.progressPct, 27);
+    EXPECT_EQ(snap.remainingMin, 44);
+    EXPECT_EQ(snap.next, -1);          // C is later but unsaved: nothing saved ahead
+    // dayTalkCount counts the ACTIVE SET, ignoring the clock - one saved talk, not four.
+    EXPECT_EQ(snap.dayTalkCount, 1);
+    EXPECT_EQ(snap.savedCount, 1);
+}
+
+TEST(savedhero, all_talks_mode_is_unchanged_when_a_saved_set_is_present) {
+    // The same programme and the same saved set in all-talks mode: the hero is the freshest
+    // running talk (B), saved or not, and the count is the whole filtered programme. A mode
+    // that leaked into the all-talks path would break the promise that saving never moves
+    // the hero.
+    Schedule s = load();
+    UiSettings ui = savedTalks({0});
+    Snapshot snap;
+    buildSnapshot(s, 3000, Message::kAllRooms, false, false, 1, snap, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeAll);
+
+    EXPECT_EQ(snap.listMode, Message::kListModeAll);
+    EXPECT_EQ(snap.current, 1);
+    EXPECT_EQ(snap.runningNow, 2);
+    EXPECT_STR_EQ(snap.currentTitle, "Parallel Track");
+    EXPECT_EQ(snap.next, 2);
+    EXPECT_EQ(snap.dayTalkCount, 4);
+    EXPECT_EQ(snap.savedCount, 1);     // the count still reports the stored set
+}
+
+TEST(savedhero, an_unsaved_talk_is_skipped_for_the_next_saved_one_ahead) {
+    Schedule s = load();
+    UiSettings ui = savedTalks({3});   // D at 8000, the last talk
+    Snapshot snap;
+    buildSnapshot(s, 5900, Message::kAllRooms, false, false, 1, snap, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeSaved);
+
+    EXPECT_EQ(snap.current, -1);
+    EXPECT_EQ(snap.next, 3);           // not C, which starts sooner and is unsaved
+    EXPECT_STR_EQ(snap.nextTitle, "Closing");
+    EXPECT_EQ(snap.startsInMin, 35u);  // 2100 s -> 35 min
+    EXPECT_TRUE((snap.flags & Message::FLAG_NOTHING_NOW) != 0);
+    EXPECT_EQ(snap.dayTalkCount, 1);
+
+    // And the all-talks snapshot at the same instant still says C (unchanged).
+    Snapshot all;
+    buildSnapshot(s, 5900, Message::kAllRooms, false, false, 1, all, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeAll);
+    EXPECT_EQ(all.next, 2);
+    EXPECT_STR_EQ(all.nextTitle, "After The Break");
+    EXPECT_EQ(all.dayTalkCount, 4);
+}
+
+TEST(savedhero, with_nothing_saved_the_saved_only_hero_is_empty_not_the_programme) {
+    // The failure this guards: a saved-only hero that silently falls back to the whole
+    // programme and calls an unsaved talk the wearer's. It is EMPTY (nothing-now), not
+    // FLAG_EMPTY: the programme loaded fine, the set is simply empty.
+    Schedule s = load();
+    UiSettings none;
+    Snapshot snap;
+    buildSnapshot(s, 3000, Message::kAllRooms, false, false, 1, snap, Message::kAllTracks,
+                  Message::kAllDays, &none, Message::kListModeSaved);
+
+    EXPECT_EQ(snap.current, -1);
+    EXPECT_EQ(snap.next, -1);
+    EXPECT_TRUE((snap.flags & Message::FLAG_NOTHING_NOW) != 0);
+    EXPECT_TRUE((snap.flags & Message::FLAG_EMPTY) == 0);
+    EXPECT_EQ(snap.dayTalkCount, 0);
+    EXPECT_EQ(snap.savedCount, 0);
+}
+
+TEST(savedhero, with_no_saved_talk_on_or_ahead_the_count_still_names_the_set) {
+    // A saved talk that has already finished: nothing on now and nothing ahead, but the set
+    // is not empty - dayTalkCount > 0 is what lets Home say "Nothing more saved" instead of
+    // "Nothing saved yet".
+    Schedule s = load();
+    UiSettings ui = savedTalks({0});   // A, over at 5600
+    Snapshot snap;
+    buildSnapshot(s, 9900, Message::kAllRooms, false, false, 1, snap, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeSaved);
+
+    EXPECT_EQ(snap.current, -1);
+    EXPECT_EQ(snap.next, -1);
+    EXPECT_TRUE((snap.flags & Message::FLAG_NOTHING_NOW) != 0);
+    EXPECT_EQ(snap.dayTalkCount, 1);
+    EXPECT_EQ(snap.savedCount, 1);
+
+    // The same clock in all-talks mode counts the whole programme (unchanged rule).
+    Snapshot all;
+    buildSnapshot(s, 9900, Message::kAllRooms, false, false, 1, all, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeAll);
+    EXPECT_EQ(all.dayTalkCount, 4);
+}
+
+TEST(savedhero, a_stored_guid_missing_from_the_programme_is_counted_not_forgotten) {
+    // A guid kept from a revised programme ("N saved, gone"): the stored count is 1, none
+    // of the loaded programme matches it, so the hero has no talk while savedCount proves
+    // the mark exists. Home must not fall through to "Nothing saved yet".
+    UiSettings ui;
+    Guid gone;
+    parseGuid("99999999999999999999999999999999", gone);
+    ui.setSaved(gone, true);
+
+    Schedule s = load();
+    Snapshot snap;
+    buildSnapshot(s, 3000, Message::kAllRooms, false, false, 1, snap, Message::kAllTracks,
+                  Message::kAllDays, &ui, Message::kListModeSaved);
+
+    EXPECT_EQ(snap.current, -1);
+    EXPECT_EQ(snap.next, -1);
+    EXPECT_EQ(snap.savedCount, 1);
+    EXPECT_EQ(snap.dayTalkCount, 0);
+}
+
+TEST(savedhero, the_room_filter_narrows_the_saved_hero_too) {
+    Schedule s = load();
+    UiSettings ui = savedTalks({0, 1});   // A in Saal 1 and B in Saal 2 both saved
+
+    Snapshot r0;
+    buildSnapshot(s, 3000, 0, false, false, 1, r0, Message::kAllTracks, Message::kAllDays,
+                  &ui, Message::kListModeSaved);
+    EXPECT_EQ(r0.current, 0);
+    EXPECT_EQ(r0.runningNow, 1);
+    EXPECT_STR_EQ(r0.currentTitle, "Opening Keynote");
+
+    Snapshot r1;
+    buildSnapshot(s, 3000, 1, false, false, 1, r1, Message::kAllTracks, Message::kAllDays,
+                  &ui, Message::kListModeSaved);
+    EXPECT_EQ(r1.current, 1);
+    EXPECT_EQ(r1.runningNow, 1);
+    EXPECT_STR_EQ(r1.currentTitle, "Parallel Track");
+}
+
+namespace {
+
+// A four-talk, three-day programme with tracks, so saved-only can be composed with the day
+// and track axes. Timeline:
+//   0 A 2000..5600   day 1  track 0 (Ethics)    room 0
+//   1 B 7000..10600  day 2  track 1 (Security)  room 1
+//   2 C 12000..15600 day 2  track 1 (Security)  room 0
+//   3 D 20000..23600 day 3  track 0 (Ethics)    room 1
+const char* kDaysDoc =
+    "FAHRPLAN 1\n"
+    "CONF 40c3 1000 40000 Europe/Berlin\n"
+    "ROOM 0 Saal 1\n"
+    "ROOM 1 Saal 2\n"
+    "TRACK 0 Ethics\n"
+    "TRACK 1 Security\n"
+    "TALK 2000 60 0 0 AAA Day One Keynote\n"
+    "TALK 7000 60 1 1 BBB Day Two Security\n"
+    "TALK 12000 60 0 1 CCC Day Two Panel\n"
+    "TALK 20000 60 1 0 DDD Day Three Ethics\n"
+    "DAY 0 1\n"
+    "DAY 1 2\n"
+    "DAY 2 2\n"
+    "DAY 3 3\n"
+    "GUID 0 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    "GUID 1 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+    "GUID 2 cccccccccccccccccccccccccccccccc\n"
+    "GUID 3 dddddddddddddddddddddddddddddddd\n";
+
+Guid daysGuid(int i) {
+    static const char* const kGuids[] = {
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "cccccccccccccccccccccccccccccccc",
+        "dddddddddddddddddddddddddddddddd",
+    };
+    Guid g;
+    parseGuid((i >= 0 && i < 4) ? kGuids[i] : "", g);
+    return g;
+}
+
+UiSettings savedDays(std::initializer_list<int> indexes) {
+    UiSettings ui;
+    for (int i : indexes) {
+        ui.setSaved(daysGuid(i), true);
+    }
+    return ui;
+}
+
+}  // namespace
+
+TEST(savedhero, the_saved_set_composes_with_the_day_and_track_filters) {
+    Schedule s = load(kDaysDoc);
+    UiSettings ui = savedDays({0, 2});   // day 1 / Ethics, and day 2 / Security
+
+    // Day 2 narrows the saved set to talk 2: talk 1 is also on day 2 and starts earlier, but
+    // it is NOT saved, so a saved-only hero that ignored the mode (or the day) would pick it.
+    Snapshot d2;
+    buildSnapshot(s, 6500, Message::kAllRooms, false, false, 1, d2, Message::kAllTracks,
+                  2, &ui, Message::kListModeSaved);
+    EXPECT_EQ(d2.current, -1);
+    EXPECT_EQ(d2.next, 2);
+    EXPECT_STR_EQ(d2.nextTitle, "Day Two Panel");
+    EXPECT_EQ(d2.dayFilter, 2);
+    EXPECT_EQ(d2.dayTalkCount, 1);
+    EXPECT_EQ(d2.savedCount, 2);
+
+    // Track 1 (Security), day off: talk 2 is the only saved Security talk. Talk 0 is saved but
+    // in Ethics; talk 1 is Security but unsaved.
+    Snapshot tr;
+    buildSnapshot(s, 1500, Message::kAllRooms, false, false, 1, tr, 1, Message::kAllDays,
+                  &ui, Message::kListModeSaved);
+    EXPECT_EQ(tr.next, 2);
+    EXPECT_STR_EQ(tr.nextTitle, "Day Two Panel");
+    EXPECT_EQ(tr.trackFilter, 1);
+    EXPECT_EQ(tr.dayTalkCount, 1);
+
+    // Day 1 + track 1: saved talk 0 is day 1 but Ethics, so nothing admits under both axes.
+    // The snapshot states the count (2 saved) and both filters, so Home can name them.
+    Snapshot empty;
+    buildSnapshot(s, 1500, Message::kAllRooms, false, false, 1, empty, 1, 1, &ui,
+                  Message::kListModeSaved);
+    EXPECT_EQ(empty.current, -1);
+    EXPECT_EQ(empty.next, -1);
+    EXPECT_TRUE((empty.flags & Message::FLAG_NOTHING_NOW) != 0);
+    EXPECT_EQ(empty.dayTalkCount, 0);
+    EXPECT_EQ(empty.savedCount, 2);
+    EXPECT_EQ(empty.dayFilter, 1);
+    EXPECT_EQ(empty.trackFilter, 1);
+}

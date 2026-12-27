@@ -104,12 +104,16 @@ enum SnapshotFlags : uint8_t {
     FLAG_MASCOTS_OFF      = 1 << 6,  // the user turned the boot-screen mascots off
     // The "next" talk shown on Home is one the wearer saved, so the pill reads SAVED.
     //
-    // IT IS A LABEL, NOT A SELECTION RULE. Home's hero is always the next UPCOMING talk -
-    // the earliest start after now among the filtered talks, saved or not. It used to be
-    // replaced by the earliest SAVED talk ahead, which made saving a later talk displace an
-    // earlier unsaved one (the opening ceremony vanished from Home the moment a later talk
-    // was saved). Saving must not reorder the schedule under the wearer; it only changes
-    // what the mark says about the talk already there.
+    // IN ALL-TALKS MODE IT IS A LABEL, NOT A SELECTION RULE. Home's hero is then always the
+    // next UPCOMING talk - the earliest start after now among the filtered talks, saved or
+    // not. It used to be replaced by the earliest SAVED talk ahead, which made saving a later
+    // talk displace an earlier unsaved one (the opening ceremony vanished from Home the
+    // moment a later talk was saved). Saving must not reorder the schedule under the wearer;
+    // it only changes what the mark says about the talk already there.
+    //
+    // WITH SAVED ONLY ON the saved set IS the selection: the snapshot's current/next are
+    // chosen from the saved talks under the active filters (see Snapshot::listMode and
+    // buildSnapshot), so the talk this flag names is the one the wearer asked to see.
     //
     // BIT 7 IS THE ONLY ONE LEFT, and it is the right one only because 0..6 are taken. This
     // flag used to live OUTSIDE this enum, as `constexpr uint8_t kFlagNextSaved = 0x02` -
@@ -500,8 +504,9 @@ static_assert(sizeof(Reload) <= 216, "Reload exceeds the message pool");
 // The whole "what is happening" answer, pre-computed. Everything the main screen
 // draws is in here, so drawing never has to consult a clock or the schedule.
 //: Snapshot.flags bit: the next upcoming talk shown on Home is one the wearer saved.
-/// The hero is always the next upcoming talk, saved or not - this bit only names it, so
-/// Home can show SAVED instead of NEXT (see SnapshotFlags::FLAG_NEXT_SAVED).
+/// In all-talks mode the hero is the next upcoming talk, saved or not, and this bit only
+/// names it so Home can show SAVED instead of NEXT; with Saved only on, the saved set is
+/// the selection and the hero is the next SAVED talk (see SnapshotFlags::FLAG_NEXT_SAVED).
 ///
 /// An ALIAS of SnapshotFlags::FLAG_NEXT_SAVED, not a value of its own: this constant used to
 /// be `0x02`, which is FLAG_BEFORE_CONF, so every wearer read "SAVED" over a talk they had
@@ -533,10 +538,12 @@ struct Snapshot : public SDK::MessageBase {
     // later. A snapshot that states its own day lets the hero decide between a talk and
     // the "nothing more on D3" state without racing the Status that names the day.
     uint8_t dayFilter;
-    // How many talks pass the room, track and day filters, IGNORING the clock (clamped to
-    // 255). With no current and no next talk on a filtered day, this tells an empty day
-    // ("No talks on D3") from one whose talks have all finished ("Nothing more on D3").
-    // Without it the screen can only draw an empty headline and "starting now".
+    // How many talks pass the room, track and day filters AND belong to the active list
+    // mode (so under Saved only: saved talks only), IGNORING the clock (clamped to 255).
+    // With no current and no next talk on a filtered day, this tells an empty day ("No
+    // talks on D3") from one whose talks have all finished ("Nothing more on D3"); under
+    // Saved only the same distinction answers "N saved, none here" / "N saved, gone" from
+    // "Nothing more saved".
     uint8_t dayTalkCount;
     uint8_t flags;
     uint8_t progressPct;
@@ -548,6 +555,13 @@ struct Snapshot : public SDK::MessageBase {
     // The day of nextTitle. Home shows the next talk while nothing is running, so it needs
     // that talk's day too - the same field for both was the bug that made it say Day 1.
     uint8_t nextDay;
+    // Which list mode this snapshot was built for: kListModeAll (the whole programme) or
+    // kListModeSaved (only the wearer's saved talks). Home's hero was computed under it -
+    // current and next are saved talks when this says saved - so the screen draws the
+    // matching empty-state wording from the same field instead of guessing from the mode it
+    // last asked for. It sits in the byte that was padding before savedCount: the struct
+    // does not grow.
+    uint8_t listMode;
     // How many talks are saved, by guid. The filter screen prints it on the "Clear saved"
     // row, and it is the only place the user can see the size of their own curation
     // without opening the list.
@@ -563,7 +577,8 @@ struct Snapshot : public SDK::MessageBase {
         , rev(0), generatedEpoch(0), current(-1), next(-1), talkCount(0), startsInMin(0)
         , remainingMin(0), roomFilter(kAllRooms), trackFilter(kAllTracks), dayFilter(kAllDays)
         , dayTalkCount(0), flags(0)
-        , progressPct(0), runningNow(0), currentDay(0), nextDay(0), savedCount(0)
+        , progressPct(0), runningNow(0), currentDay(0), nextDay(0), listMode(kListModeAll)
+        , savedCount(0)
     {
         currentTitle[0] = '\0';
         currentRoom[0]  = '\0';

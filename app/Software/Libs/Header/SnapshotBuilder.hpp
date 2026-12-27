@@ -20,6 +20,13 @@ namespace fahrplan {
 // `inputTruncated` and `stale` are passed through rather than recomputed here: they
 // describe how the schedule was obtained, which is the store's business, not the
 // snapshot's.
+//
+// `ui` and `mode` choose the SET the hero (current/next) is drawn from. In all-talks mode
+// the hero is the next upcoming talk, saved or not; with `mode == kListModeSaved` only the
+// talks `ui` holds are eligible, under the same room/track/day filters. `dayTalkCount`
+// counts that set (ignoring the clock) and `listMode` reports the mode back, so Home can
+// word its empty states from the snapshot itself. `ui` may be null only in all-talks mode;
+// a saved-mode call without a set has no hero rather than the whole programme.
 /// The day axis of the programme view: kAllDays, or 1..N. Set by the service when the
 /// user picks a day; every builder in SnapshotBuilder honours it.
 void setDayFilter(uint8_t day);
@@ -33,7 +40,9 @@ void buildSnapshot(const Schedule& s,
                    uint32_t rev,
                    fahrplan::Message::Snapshot& out,
                    uint8_t trackFilter = fahrplan::Message::kAllTracks,
-                   uint8_t dayFilter = fahrplan::Message::kAllDays);
+                   uint8_t dayFilter = fahrplan::Message::kAllDays,
+                   const UiSettings* ui = nullptr,
+                   uint8_t mode = fahrplan::Message::kListModeAll);
 
 // Fills one page of the list screen. `first` indexes the FILTERED sequence (so page 2
 // starts after skipping the talks the filter excludes), which is what the GUI's scroll

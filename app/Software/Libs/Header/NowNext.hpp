@@ -14,6 +14,7 @@
 #include <cstdint>
 
 #include "Schedule.hpp"
+#include "UiSettings.hpp"
 
 namespace fahrplan {
 
@@ -46,8 +47,12 @@ struct NowNext {
 // `dayFilter` is a 1-based day, or -1 for "any day". It belongs here rather than in the
 // caller: the day is the same axis as the room and the track, and leaving it out of this
 // function is how Home came to ignore the day entirely.
+// `savedMode` chooses the SET Home walks: off is the whole programme; on restricts now/next
+// to the talks `savedSet` holds, keyed by guid. It composes with all three filters above -
+// the mode answers WHICH talks, the filters answer WHICH PART of the programme.
 NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch,
-                       int roomFilter = -1, int trackFilter = -1, int dayFilter = -1);
+                       int roomFilter = -1, int trackFilter = -1, int dayFilter = -1,
+                       const UiSettings* savedSet = nullptr, bool savedMode = false);
 
 // Index of the first talk (in file order, which the bridge writes in start order)
 // that has not finished by `nowEpoch`, admitted by the filter. -1 when there is

@@ -149,6 +149,23 @@ public:
             std::snprintf(lastTitle, sizeof lastTitle, "%s", d->title);
             std::snprintf(lastSpeakers, sizeof lastSpeakers, "%s", d->speakers);
         }
+        if (msg != nullptr && msg->getType() == fahrplan::Message::SNAPSHOT) {
+            // Copied out, like the Detail above: the service releases the message straight
+            // after sending, so a saved pointer would be a use-after-free.
+            const auto* s = static_cast<const fahrplan::Message::Snapshot*>(msg);
+            ++snapshotCount;
+            lastSnapMode         = s->listMode;
+            lastSnapCurrent      = s->current;
+            lastSnapNext         = s->next;
+            lastSnapSavedCount   = s->savedCount;
+            lastSnapDayTalkCount = s->dayTalkCount;
+            lastSnapFlags        = s->flags;
+            lastSnapNextTitle[0] = '\0';
+            std::snprintf(lastSnapNextTitle, sizeof lastSnapNextTitle, "%s", s->nextTitle);
+        }
+        if (msg != nullptr && msg->getType() == fahrplan::Message::LIST_PAGE) {
+            ++listPageCount;
+        }
         return true;
     }
 
@@ -170,6 +187,15 @@ public:
         lastIndex   = 0;
         lastTitle[0]    = '\0';
         lastSpeakers[0] = '\0';
+        snapshotCount = 0;
+        listPageCount = 0;
+        lastSnapMode = 0xFF;
+        lastSnapCurrent = 0;
+        lastSnapNext = 0;
+        lastSnapSavedCount = 0;
+        lastSnapDayTalkCount = 0;
+        lastSnapFlags = 0;
+        lastSnapNextTitle[0] = '\0';
     }
 
     int      detailCount = 0;
@@ -177,6 +203,15 @@ public:
     uint16_t lastIndex   = 0;
     char     lastTitle[fahrplan::Message::kDetailTitleChars] {};
     char     lastSpeakers[fahrplan::Message::kSpeakerNamesChars] {};
+    int      snapshotCount = 0;
+    int      listPageCount = 0;
+    uint8_t  lastSnapMode = 0xFF;
+    int16_t  lastSnapCurrent = 0;
+    int16_t  lastSnapNext = 0;
+    uint16_t lastSnapSavedCount = 0;
+    uint8_t  lastSnapDayTalkCount = 0;
+    uint8_t  lastSnapFlags = 0;
+    char     lastSnapNextTitle[fahrplan::Message::kTitleChars] {};
 };
 
 struct KernelFixture {
@@ -388,4 +423,163 @@ TEST(service, with_no_upcoming_talk_left_the_saved_flag_is_cleared) {
 
     EXPECT_EQ(snap.next, -1);
     EXPECT_TRUE((snap.flags & fahrplan::Message::kFlagNextSaved) == 0);
+}
+
+// --- Saved only: mode wiring, and Home's hero following it ----------------------------
+//
+// The saved set now chooses WHICH talks Home's hero may use, and a toggle or a save must
+// reach the GUI without waiting for the 5 s tick (and without pushing a ListPage that would
+// race the page the list screen is already asking for).
+//
+// A FUTURE programme is needed here: pushSnapshot reads the real clock (MonotonicTime starts
+// at std::time(nullptr)), so the five-talk fixture from 1970 is always in the past and every
+// mode would have next = -1. These talks start in 2065, so the earliest matching talk is
+// always ahead and the hero's choice is observable.
+
+namespace {
+
+const char* kFutureDoc =
+    "FAHRPLAN 1\n"
+    "CONF 40c3 2900000000 3100000000 Europe/Berlin\n"
+    "ROOM 0 Saal 1\n"
+    "ROOM 1 Saal 2\n"
+    "TRACK 0 Ethics\n"
+    "TRACK 1 Security\n"
+    "TALK 3000000000 60 0 0 AAA Future Alpha\n"
+    "TALK 3000003600 60 1 1 BBB Future Bravo\n"
+    "TALK 3000007200 60 0 1 CCC Future Charlie\n"
+    "GUID 0 11111111111111111111111111111111\n"
+    "GUID 1 22222222222222222222222222222222\n"
+    "GUID 2 33333333333333333333333333333333\n";
+
+/// A service holding the future programme (talks at 3000000000, 3000003600, 3000007200).
+Service& futureService()
+{
+    static Service svc(fixture().kernel);
+    svc.mStore.loadFrom(kFutureDoc, std::strlen(kFutureDoc));
+    svc.mRoomFilter  = fahrplan::Message::kAllRooms;
+    svc.mTrackFilter = fahrplan::Message::kAllTracks;
+    svc.mListMode    = fahrplan::Message::kListModeAll;
+    return svc;
+}
+
+}  // namespace
+
+TEST(service, toggling_saved_only_pushes_a_snapshot_for_home_and_no_list_page) {
+    // The switch is pressed on the filter screen, which sends only SetListMode. Home needs
+    // the new mode and the saved hero at once; sending a page here would race the list
+    // screen's own RequestList (the warning on the handler).
+    Service& svc = futureService();
+    saveTalks(svc, {1});   // only Bravo is saved; Alpha starts earlier and is NOT saved
+
+    fixture().comm.reset();
+    fahrplan::Message::SetListMode msg(fahrplan::Message::kListModeSaved);
+    EXPECT_TRUE(svc.handleMessage(&msg));
+
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.listPageCount, 0);
+    EXPECT_EQ(fixture().comm.lastSnapMode, fahrplan::Message::kListModeSaved);
+    EXPECT_EQ(fixture().comm.lastSnapNext, 1);
+    EXPECT_STR_EQ(fixture().comm.lastSnapNextTitle, "Future Bravo");
+    EXPECT_EQ(fixture().comm.lastSnapSavedCount, 1);
+}
+
+TEST(service, switching_saved_only_off_brings_the_whole_programme_hero_back) {
+    Service& svc = futureService();
+    saveTalks(svc, {1});
+    svc.mListMode = fahrplan::Message::kListModeSaved;
+
+    fixture().comm.reset();
+    fahrplan::Message::SetListMode msg(fahrplan::Message::kListModeAll);
+    EXPECT_TRUE(svc.handleMessage(&msg));
+
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.listPageCount, 0);
+    EXPECT_EQ(fixture().comm.lastSnapMode, fahrplan::Message::kListModeAll);
+    EXPECT_EQ(fixture().comm.lastSnapNext, 0);   // Alpha, the earliest talk, saved or not
+    EXPECT_STR_EQ(fixture().comm.lastSnapNextTitle, "Future Alpha");
+}
+
+TEST(service, saving_a_talk_pushes_a_fresh_snapshot_without_waiting_for_the_tick) {
+    // Saving from the talk screen must tell Home immediately: otherwise the hero and the
+    // saved count stay stale until the next 5 s tick or a screen switch.
+    Service& svc = futureService();
+    saveTalks(svc, {});
+    svc.mListMode = fahrplan::Message::kListModeSaved;
+
+    fixture().comm.reset();
+    fahrplan::Message::SetSaved msg(svc.mStore.schedule().talk(1).guid, 1);
+    EXPECT_TRUE(svc.handleMessage(&msg));
+
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapMode, fahrplan::Message::kListModeSaved);
+    EXPECT_EQ(fixture().comm.lastSnapNext, 1);
+    EXPECT_EQ(fixture().comm.lastSnapSavedCount, 1);
+    EXPECT_TRUE((fixture().comm.lastSnapFlags & fahrplan::Message::kFlagNextSaved) != 0);
+}
+
+TEST(service, unsaving_the_hero_talk_in_saved_only_advances_to_the_next_saved_one) {
+    Service& svc = futureService();
+    saveTalks(svc, {0, 1});
+    svc.mListMode = fahrplan::Message::kListModeSaved;
+
+    fixture().comm.reset();
+    fahrplan::Message::SetSaved msg(svc.mStore.schedule().talk(0).guid, 0);
+    EXPECT_TRUE(svc.handleMessage(&msg));
+
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapNext, 1);
+    EXPECT_STR_EQ(fixture().comm.lastSnapNextTitle, "Future Bravo");
+    EXPECT_EQ(fixture().comm.lastSnapSavedCount, 1);
+    // Bravo is now the hero and it is saved, so the SAVED pill is right.
+    EXPECT_TRUE((fixture().comm.lastSnapFlags & fahrplan::Message::kFlagNextSaved) != 0);
+}
+
+TEST(service, in_all_talks_mode_a_saved_later_talk_leaves_the_hero_alone) {
+    Service& svc = futureService();
+    saveTalks(svc, {1});
+
+    fixture().comm.reset();
+    fahrplan::Message::SetListMode msg(fahrplan::Message::kListModeAll);
+    EXPECT_TRUE(svc.handleMessage(&msg));
+
+    EXPECT_EQ(fixture().comm.lastSnapMode, fahrplan::Message::kListModeAll);
+    EXPECT_EQ(fixture().comm.lastSnapNext, 0);
+    EXPECT_TRUE((fixture().comm.lastSnapFlags & fahrplan::Message::kFlagNextSaved) == 0);
+    EXPECT_EQ(fixture().comm.lastSnapSavedCount, 1);
+}
+
+TEST(service, the_5s_dedupe_sees_a_mode_change_even_when_every_talk_is_saved) {
+    // With every talk saved the hero, the count and the flags are identical in both modes;
+    // only the MODE differs, and Home's wording depends on it. The tick's comparison has to
+    // include it or the mode flip never reaches the screen.
+    Service& svc = futureService();
+    saveTalks(svc, {0, 1, 2});
+    svc.mListMode = fahrplan::Message::kListModeAll;
+    svc.pushSnapshot(true);
+
+    svc.mListMode = fahrplan::Message::kListModeSaved;
+    fixture().comm.reset();
+    svc.pushSnapshot(false);   // the tick's dedupe path
+
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapMode, fahrplan::Message::kListModeSaved);
+}
+
+TEST(service, the_5s_dedupe_sees_a_saved_count_change_that_does_not_move_the_hero) {
+    // Saving a talk that is not the hero leaves next, flags and the programme count alone.
+    // Without savedCount in the comparison Home's "N saved, none here" line would stay one
+    // save behind until something else changed.
+    Service& svc = futureService();
+    saveTalks(svc, {0});
+    svc.mListMode = fahrplan::Message::kListModeAll;
+    svc.pushSnapshot(true);
+
+    svc.mUi.setSaved(svc.mStore.schedule().talk(2).guid, true);
+    fixture().comm.reset();
+    svc.pushSnapshot(false);
+
+    EXPECT_EQ(fixture().comm.snapshotCount, 1);
+    EXPECT_EQ(fixture().comm.lastSnapSavedCount, 2);
+    EXPECT_EQ(fixture().comm.lastSnapNext, 0);   // the hero did not move
 }

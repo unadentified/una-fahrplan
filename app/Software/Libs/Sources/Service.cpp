@@ -98,6 +98,8 @@ Service::Visible Service::visibleOf(const fahrplan::Message::Snapshot& s)
     v.roomFilter   = s.roomFilter;
     v.dayFilter    = s.dayFilter;
     v.dayTalkCount = s.dayTalkCount;
+    v.savedCount   = s.savedCount;
+    v.listMode     = s.listMode;
     return v;
 }
 
@@ -113,7 +115,9 @@ bool Service::sameVisible(const Visible& a, const Visible& b)
         && a.runningNow == b.runningNow
         && a.roomFilter == b.roomFilter
         && a.dayFilter == b.dayFilter
-        && a.dayTalkCount == b.dayTalkCount;
+        && a.dayTalkCount == b.dayTalkCount
+        && a.savedCount == b.savedCount
+        && a.listMode == b.listMode;
 }
 
 void Service::run()
@@ -123,178 +127,14 @@ void Service::run()
     for (;;) {
         SDK::MessageBase* msg = nullptr;
         if (mKernel.comm.getMessage(msg, kWaitMs)) {
-            switch (msg->getType()) {
-                case SDK::MessageType::COMMAND_APP_STOP:
-                    // Release before returning: this is the last event we will see.
-                    mKernel.comm.releaseMessage(msg);
-                    LOG_INFO("stopping\n");
-                    return;
-
-                case SDK::MessageType::COMMAND_APP_NOTIF_GUI_RUN:
-                    keepBacklightLit();
-                    onStartGUI();
-                    break;
-
-                case SDK::MessageType::COMMAND_APP_NOTIF_GUI_STOP:
-                    onStopGUI();
-                    break;
-
-                case fahrplan::Message::USER_ACTIVE:
-                    keepBacklightLit();
-                    break;
-
-                case fahrplan::Message::REQUEST_STATE:
-                    // The GUI asks for state on show and whenever it comes back from a
-                    // sub-screen, which is a good proxy for "someone is using this": it
-                    // re-arms the backlight without a message per key press.
-                    keepBacklightLit();
-                    pushSnapshot(true);
-                    pushStatus();
-                    break;
-
-                case fahrplan::Message::RELOAD:
-                    load("gui requested reload");
-                    pushSnapshot(true);
-                    pushStatus();
-                    pushTracks();
-                    break;
-
-                case fahrplan::Message::SET_ROOM:
-                    mRoomFilter = static_cast<fahrplan::Message::SetRoom*>(msg)->room;
-                    LOG_INFO("room filter now %u\n", static_cast<unsigned>(mRoomFilter));
-                    pushSnapshot(true);
-                    break;
-
-                case fahrplan::Message::SET_DAY: {
-                    uint8_t day = static_cast<fahrplan::Message::SetDay*>(msg)->day;
-                    if (day == fahrplan::Message::kNextDay) {
-                        // All -> D1 -> D2 ... -> all. The count is the highest day any talk
-                        // carries, the same rule status uses.
-                        uint8_t highest = 0;
-                        const auto& s = mStore.schedule();
-                        for (int i = 0; i < s.talkCount(); ++i) {
-                            const uint8_t d = s.talk(i).day;
-                            if (d > highest) {
-                                highest = d;
-                            }
-                        }
-                        // kAllDays is 255, so it is "past the last day" as well: the
-                        // "all" test has to come first, or every press lands on all again.
-                        const uint8_t nowDay = fahrplan::dayFilter();
-                        if (highest == 0) {
-                            day = fahrplan::Message::kAllDays;
-                        } else if (nowDay == fahrplan::Message::kAllDays) {
-                            day = 1;
-                        } else if (nowDay >= highest) {
-                            day = fahrplan::Message::kAllDays;
-                        } else {
-                            day = static_cast<uint8_t>(nowDay + 1);
-                        }
-                    }
-                    fahrplan::setDayFilter(day);
-                    LOG_INFO("day filter now %u\n", static_cast<unsigned>(day));
-                    pushSnapshot(true);
-                    pushStatus();
-                    pushTracks();
-                    break;
-                }
-
-                case fahrplan::Message::SET_TRACK:
-                    mTrackFilter = static_cast<fahrplan::Message::SetTrack*>(msg)->track;
-                    LOG_INFO("track filter now %u\n", static_cast<unsigned>(mTrackFilter));
-                    pushSnapshot(true);
-                    break;
-
-                case fahrplan::Message::REQUEST_TRACKS:
-                    // The requested page is ignored: the service sends the whole table.
-                    // See pushTracks() for why.
-                    pushTracks();
-                    break;
-
-                case fahrplan::Message::SET_LIST_MODE:
-                    // Nothing is pushed here: the mode is what the NEXT page is built
-                    // from, and the GUI asks for one as it opens the list. Pushing a
-                    // page of our own would race the request the screen is already
-                    // sending, and the loser would be whichever arrived second.
-                    mListMode = static_cast<fahrplan::Message::SetListMode*>(msg)->mode;
-                    LOG_INFO("list mode now %u\n", static_cast<unsigned>(mListMode));
-                    break;
-
-                case fahrplan::Message::SET_SAVED: {
-                    const auto* saved = static_cast<fahrplan::Message::SetSaved*>(msg);
-                    // The saved set is keyed by the talk's IDENTITY: the guid survives a
-                    // programme revision, where the index it used to be keyed by did not.
-                    mUi.setSaved(saved->guid, saved->on != 0);
-                    // Write it first, then report it. The write is what makes the mark
-                    // survive the app being closed; a failure there is logged rather
-                    // than shown, because the mark still works for this session and
-                    // refusing to save would be a worse trade than losing it later.
-                    if (!mUiStore.save(mKernel.fs, mUi)) {
-                        LOG_WARNING("could not save the preferences\n");
-                    }
-                    // A save names a guid; the schedule is where a guid becomes a row. If
-                    // the guid is not in the programme the user saved a talk that has
-                    // since been dropped - there is no screen to answer, so nothing is
-                    // pushed, but the mark is kept for if the talk returns.
-                    const int talkIdx = talkIndexForGuid(mStore.schedule(), saved->guid);
-                    LOG_INFO("talk %d %s (day now holds %d)\n",
-                             talkIdx,
-                             saved->on ? "saved" : "unsaved",
-                             mUi.savedCount());
-                    if (talkIdx >= 0) {
-                        pushDetailAt(static_cast<uint16_t>(talkIdx));
-                    }
-                    break;
-                }
-
-                case fahrplan::Message::SET_SAVED_AT: {
-                    const auto* saved = static_cast<fahrplan::Message::SetSavedAt*>(msg);
-                    setSavedAt(saved->index, saved->on != 0);
-                    break;
-                }
-
-                case fahrplan::Message::CLEAR_SAVED: {
-                    // The user asked twice on the filter screen; this is the second ask
-                    // arriving. Nothing is pushed per talk: the whole set goes, and the
-                    // snapshot's savedCount is what every screen redraws from.
-                    const int before = mUi.savedCount();
-                    mUi.clearSaved();
-                    if (!mUiStore.save(mKernel.fs, mUi)) {
-                        LOG_WARNING("could not save the preferences after clearing\n");
-                    }
-                    LOG_INFO("cleared %d saved talks\n", before);
-                    pushSnapshot(true);
-                    break;
-                }
-
-                case fahrplan::Message::REQUEST_LIST:
-                    pushListPage(static_cast<fahrplan::Message::RequestList*>(msg)->first);
-                    break;
-
-                case fahrplan::Message::REQUEST_DETAIL:
-                    pushDetail(static_cast<fahrplan::Message::RequestDetail*>(msg)->index);
-                    break;
-
-                case fahrplan::Message::SET_MASCOTS: {
-                    const bool on = static_cast<fahrplan::Message::SetMascots*>(msg)->on != 0;
-                    mUi.setMascots(on);
-                    // Write it, then report it. The push is what tells the screen the
-                    // toggle took; the write is what makes it survive the app being
-                    // closed, and a failure there is logged rather than shown - the
-                    // setting still works for this session.
-                    if (!mUiStore.save(mKernel.fs, mUi)) {
-                        LOG_WARNING("could not save the preferences\n");
-                    }
-                    LOG_INFO("mascots %s\n", on ? "on" : "off");
-                    pushSnapshot(true);
-                    break;
-                }
-
-                default:
-                    break;
-            }
-
+            // Dispatch, then release. A stop request ends the loop after the message has
+            // been released, so the pool keeps its count.
+            const bool keepRunning = handleMessage(msg);
             mKernel.comm.releaseMessage(msg);
+            if (!keepRunning) {
+                LOG_INFO("stopping\n");
+                return;
+            }
         }
 
         // Checked regardless of whether a message arrived: the wait above is a timeout,
@@ -304,6 +144,187 @@ void Service::run()
             pushSnapshot(false);
         }
     }
+}
+
+bool Service::handleMessage(SDK::MessageBase* msg)
+{
+    switch (msg->getType()) {
+        case SDK::MessageType::COMMAND_APP_STOP:
+            // run() releases the message after this returns false; this is the last event
+            // we will see.
+            return false;
+
+        case SDK::MessageType::COMMAND_APP_NOTIF_GUI_RUN:
+            keepBacklightLit();
+            onStartGUI();
+            break;
+
+        case SDK::MessageType::COMMAND_APP_NOTIF_GUI_STOP:
+            onStopGUI();
+            break;
+
+        case fahrplan::Message::USER_ACTIVE:
+            keepBacklightLit();
+            break;
+
+        case fahrplan::Message::REQUEST_STATE:
+            // The GUI asks for state on show and whenever it comes back from a
+            // sub-screen, which is a good proxy for "someone is using this": it
+            // re-arms the backlight without a message per key press.
+            keepBacklightLit();
+            pushSnapshot(true);
+            pushStatus();
+            break;
+
+        case fahrplan::Message::RELOAD:
+            load("gui requested reload");
+            pushSnapshot(true);
+            pushStatus();
+            pushTracks();
+            break;
+
+        case fahrplan::Message::SET_ROOM:
+            mRoomFilter = static_cast<fahrplan::Message::SetRoom*>(msg)->room;
+            LOG_INFO("room filter now %u\n", static_cast<unsigned>(mRoomFilter));
+            pushSnapshot(true);
+            break;
+
+        case fahrplan::Message::SET_DAY: {
+            uint8_t day = static_cast<fahrplan::Message::SetDay*>(msg)->day;
+            if (day == fahrplan::Message::kNextDay) {
+                // All -> D1 -> D2 ... -> all. The count is the highest day any talk
+                // carries, the same rule status uses.
+                uint8_t highest = 0;
+                const auto& s = mStore.schedule();
+                for (int i = 0; i < s.talkCount(); ++i) {
+                    const uint8_t d = s.talk(i).day;
+                    if (d > highest) {
+                        highest = d;
+                    }
+                }
+                // kAllDays is 255, so it is "past the last day" as well: the
+                // "all" test has to come first, or every press lands on all again.
+                const uint8_t nowDay = fahrplan::dayFilter();
+                if (highest == 0) {
+                    day = fahrplan::Message::kAllDays;
+                } else if (nowDay == fahrplan::Message::kAllDays) {
+                    day = 1;
+                } else if (nowDay >= highest) {
+                    day = fahrplan::Message::kAllDays;
+                } else {
+                    day = static_cast<uint8_t>(nowDay + 1);
+                }
+            }
+            fahrplan::setDayFilter(day);
+            LOG_INFO("day filter now %u\n", static_cast<unsigned>(day));
+            pushSnapshot(true);
+            pushStatus();
+            pushTracks();
+            break;
+        }
+
+        case fahrplan::Message::SET_TRACK:
+            mTrackFilter = static_cast<fahrplan::Message::SetTrack*>(msg)->track;
+            LOG_INFO("track filter now %u\n", static_cast<unsigned>(mTrackFilter));
+            pushSnapshot(true);
+            break;
+
+        case fahrplan::Message::REQUEST_TRACKS:
+            // The requested page is ignored: the service sends the whole table.
+            // See pushTracks() for why.
+            pushTracks();
+            break;
+
+        case fahrplan::Message::SET_LIST_MODE:
+            // The mode chooses which set Home's hero walks as well as which set the list
+            // pages, so a toggle must reach the GUI at once - the filter switch and Home's
+            // empty states read it from the snapshot. NO LIST PAGE IS PUSHED HERE: the GUI
+            // asks for its own page as it opens the list, and pushing one of ours would
+            // race that request - the loser would be whichever arrived second.
+            mListMode = static_cast<fahrplan::Message::SetListMode*>(msg)->mode;
+            LOG_INFO("list mode now %u\n", static_cast<unsigned>(mListMode));
+            pushSnapshot(true);
+            break;
+
+        case fahrplan::Message::SET_SAVED: {
+            const auto* saved = static_cast<fahrplan::Message::SetSaved*>(msg);
+            // The saved set is keyed by the talk's IDENTITY: the guid survives a
+            // programme revision, where the index it used to be keyed by did not.
+            mUi.setSaved(saved->guid, saved->on != 0);
+            // Write it first, then report it. The write is what makes the mark
+            // survive the app being closed; a failure there is logged rather
+            // than shown, because the mark still works for this session and
+            // refusing to save would be a worse trade than losing it later.
+            if (!mUiStore.save(mKernel.fs, mUi)) {
+                LOG_WARNING("could not save the preferences\n");
+            }
+            // A save names a guid; the schedule is where a guid becomes a row. If the
+            // guid is not in the programme the user saved a talk that has since been
+            // dropped: there is no screen to answer about, but the mark is kept for if
+            // the talk returns.
+            const int talkIdx = talkIndexForGuid(mStore.schedule(), saved->guid);
+            LOG_INFO("talk %d %s (day now holds %d)\n",
+                     talkIdx,
+                     saved->on ? "saved" : "unsaved",
+                     mUi.savedCount());
+            if (talkIdx >= 0) {
+                pushDetailAt(static_cast<uint16_t>(talkIdx));
+            }
+            // Tell every screen the saved set moved: the count, the filter's Clear saved
+            // row, and under Saved only Home's hero. This happens even when the guid is
+            // not in the loaded programme (a gone mark can still be unsaved), and without
+            // waiting for the 5 s tick - a save must not show up one navigation late.
+            pushSnapshot(true);
+            break;
+        }
+
+        case fahrplan::Message::SET_SAVED_AT: {
+            const auto* saved = static_cast<fahrplan::Message::SetSavedAt*>(msg);
+            setSavedAt(saved->index, saved->on != 0);
+            break;
+        }
+
+        case fahrplan::Message::CLEAR_SAVED: {
+            // The user asked twice on the filter screen; this is the second ask
+            // arriving. Nothing is pushed per talk: the whole set goes, and the
+            // snapshot's savedCount is what every screen redraws from.
+            const int before = mUi.savedCount();
+            mUi.clearSaved();
+            if (!mUiStore.save(mKernel.fs, mUi)) {
+                LOG_WARNING("could not save the preferences after clearing\n");
+            }
+            LOG_INFO("cleared %d saved talks\n", before);
+            pushSnapshot(true);
+            break;
+        }
+
+        case fahrplan::Message::REQUEST_LIST:
+            pushListPage(static_cast<fahrplan::Message::RequestList*>(msg)->first);
+            break;
+
+        case fahrplan::Message::REQUEST_DETAIL:
+            pushDetail(static_cast<fahrplan::Message::RequestDetail*>(msg)->index);
+            break;
+
+        case fahrplan::Message::SET_MASCOTS: {
+            const bool on = static_cast<fahrplan::Message::SetMascots*>(msg)->on != 0;
+            mUi.setMascots(on);
+            // Write it, then report it. The push is what tells the screen the
+            // toggle took; the write is what makes it survive the app being
+            // closed, and a failure there is logged rather than shown - the
+            // setting still works for this session.
+            if (!mUiStore.save(mKernel.fs, mUi)) {
+                LOG_WARNING("could not save the preferences\n");
+            }
+            LOG_INFO("mascots %s\n", on ? "on" : "off");
+            pushSnapshot(true);
+            break;
+        }
+
+        default:
+            break;
+    }
+    return true;
 }
 
 void Service::keepBacklightLit()
@@ -396,15 +417,18 @@ void Service::load(const char* why)
 
 void Service::markNextSaved(fahrplan::Message::Snapshot& msg)
 {
-    // THE HOME HERO RULE: "next" is the next upcoming talk - the earliest start after now
-    // among the talks the filters admit - whether or not it is saved.
+    // THE HOME HERO RULE, in two modes.
     //
-    // Saving must not rearrange the schedule under the wearer. The previous rule replaced
-    // "next" with the earliest SAVED talk ahead, so saving a later talk made Home's hero
-    // jump from the earlier Opening Ceremony to that saved talk, ahead of a talk that
-    // starts sooner. That read as a bug in every walkthrough: the countdown changed for a
-    // mark that says nothing about timing. Now the flag only tells the GUI that the talk
-    // Home is already showing happens to be saved, so the pill reads SAVED instead of NEXT.
+    // In ALL-TALKS mode "next" is the next upcoming talk - the earliest start after now
+    // among the talks the filters admit - whether or not it is saved. Saving must not
+    // rearrange the schedule under the wearer: the previous rule replaced "next" with the
+    // earliest SAVED talk ahead, so saving a later talk made Home's hero jump from the
+    // earlier Opening Ceremony to that saved talk. Here the flag only tells the GUI that the
+    // talk Home is already showing happens to be saved, so the pill reads SAVED not NEXT.
+    //
+    // In SAVED-ONLY mode the saved set IS the selection (buildSnapshot restricts current and
+    // next to the saved talks), so the hero is the next saved talk and this flag just names
+    // it. Filters are already applied by buildSnapshot/computeNowNext in both modes.
     msg.flags = static_cast<uint8_t>(msg.flags & ~fahrplan::Message::kFlagNextSaved);
     if (msg.next < 0) {
         return;
@@ -413,8 +437,6 @@ void Service::markNextSaved(fahrplan::Message::Snapshot& msg)
     if (msg.next >= s.talkCount()) {
         return;
     }
-    // Filters are already applied by buildSnapshot/computeNowNext, so the talk named by
-    // `next` is the hero; it is saved iff the wearer marked this exact identity.
     if (mUi.isSaved(s.talk(msg.next).guid)) {
         msg.flags |= fahrplan::Message::kFlagNextSaved;
     }
@@ -428,7 +450,7 @@ void Service::pushSnapshot(bool force)
         // minute for the length of the conference.
         buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                       mStore.inputTruncated(), mStale, mRev + 1, mScratch, mTrackFilter,
-                      fahrplan::dayFilter());
+                      fahrplan::dayFilter(), &mUi, mListMode);
         applyUiFlags(mScratch);
         // The comparison copy must carry the same saved flag as the sent message, or a
         // saved hero makes every tick look changed and pushes a duplicate snapshot.
@@ -445,12 +467,13 @@ void Service::pushSnapshot(bool force)
     }
 
     ++mRev;
+    // The saved set and the mode travel with the build: under Saved only the hero is chosen
+    // from the saved talks, and savedCount/listMode are reported back for Home's wording.
+    // Both are in Visible, so the tick's dedupe sees a count or mode change that leaves the
+    // talk indexes where they were.
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                   mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter,
-                  fahrplan::dayFilter());
-    // Set here, not in buildSnapshot: the builder takes no UiSettings, and threading one
-    // through for a single count would change a signature every test calls.
-    msg->savedCount = static_cast<uint16_t>(mUi.savedCount());
+                  fahrplan::dayFilter(), &mUi, mListMode);
     applyUiFlags(*msg);
     markNextSaved(*msg);
 

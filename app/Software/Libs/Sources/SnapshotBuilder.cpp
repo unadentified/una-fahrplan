@@ -108,7 +108,9 @@ void buildSnapshot(const Schedule& s,
                    uint32_t rev,
                    fahrplan::Message::Snapshot& out,
                    uint8_t trackFilter,
-                   uint8_t dayFilter) {
+                   uint8_t dayFilter,
+                   const UiSettings* ui,
+                   uint8_t mode) {
     using namespace fahrplan::Message;
 
     // Reset everything the caller may have set, so a reused message object cannot leak
@@ -118,6 +120,11 @@ void buildSnapshot(const Schedule& s,
     out.roomFilter     = roomFilter;
     out.dayFilter      = dayFilter;
     out.dayTalkCount   = 0;
+    out.listMode       = mode;
+    out.savedCount     = (ui != nullptr)
+                             ? static_cast<uint16_t>(ui->savedCount() > 0xFFFF
+                                                         ? 0xFFFF : ui->savedCount())
+                             : 0;
     out.current        = -1;
     out.next           = -1;
     out.talkCount      = static_cast<uint16_t>(s.talkCount() > 0xFFFF ? 0xFFFF : s.talkCount());
@@ -139,15 +146,22 @@ void buildSnapshot(const Schedule& s,
     // kAllDays is 255, which is not a day: it has to become -1 here or every Home would ask
     // for "day 255" and find nothing.
     const int day = (dayFilter == kAllDays) ? -1 : static_cast<int>(dayFilter);
-    const NowNext n = computeNowNext(s, nowEpoch, filter, track, day);
+    // The hero walks the SAME set the list walks: with Saved only on, only the saved talks
+    // (by guid) under the active filters. An unsaved talk must not be pulled in just
+    // because it starts soonest - that is the defect the switch existed to fix.
+    const bool saved = savedModeOf(mode);
+    const NowNext n = computeNowNext(s, nowEpoch, filter, track, day, ui, saved);
 
-    // How many talks the filters admit at all, ignoring the clock. The hero needs it when
-    // current and next are both empty: a filtered day with talks says "Nothing more on D3",
-    // one with none says "No talks on D3". A separate loop because computeNowNext only
-    // reports what is running or upcoming.
+    // How many talks the active set holds under the filters, ignoring the clock. The hero
+    // needs it when current and next are both empty: a filtered day with talks says
+    // "Nothing more on D3", one with none says "No talks on D3"; under Saved only the same
+    // count separates saved talks that are all over ("Nothing more saved") from marks the
+    // filter hides ("none here") or marks the programme no longer contains ("gone"). A
+    // separate loop because computeNowNext only reports what is running or upcoming.
     int matched = 0;
     for (int i = 0; i < s.talkCount(); ++i) {
         const Talk& t = s.talk(i);
+        if (saved && (ui == nullptr || !ui->isSaved(t.guid))) continue;
         if (filter >= 0 && t.roomIdx != filter) continue;
         if (track  >= 0 && t.trackIdx != track)  continue;
         if (day    >= 0 && static_cast<int>(t.day) != day) continue;
