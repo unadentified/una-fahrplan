@@ -36,13 +36,19 @@ also owns that button: the watch's music shortcut comes back when you leave.
 ## 1. Home
 
 What you see: the talk that is on now, or the next one, in large letters. Above it a pill
-saying `SAVED` when you have saved that talk, and the room it is in. Below it a bar for
-how far the talk has run, and how long until it starts.
+saying `SAVED` when the talk is one of yours (or `NOW` while it is running), and the room
+it is in. Below it a bar for how far the talk has run, and how long until it starts.
 
-The headline is always the next talk that starts, saved or not; saving a later talk never
-moves it, and the pill only says whether that next talk is one of yours.
+In the whole programme the headline is always the talk that starts next, saved or not;
+saving a later talk never moves it, and the pill only says whether the headline is one of
+yours. With `Saved only` switched on in the filter, the headline only considers your saved
+talks, narrowed by the same day and track filters: the saved talk running now if there is
+one, otherwise the next saved talk ahead. With no saved talk on now or ahead it says so
+honestly — `Nothing saved yet` with `0 saved`, `2 saved, none here` with the active filter,
+`3 saved, gone` when those talks have left the programme, or `Nothing more saved` when
+they have all finished.
 
-- `UP` — **filter** (tracks and days)
+- `UP` — **filter** (tracks, days, and the `Saved only` switch)
 - `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. The day in force is
   shown in front of the countdown, e.g. `D1 - in 14 days`.
 - `SELECT` — **the whole programme**, as a list. The saved set is opened from the filter instead
@@ -127,7 +133,8 @@ D2`). It is a caption, not a row: it does not move when you scroll.
 ## 5. Your own selection
 
 Saving a talk is your own curation, separate from the programme: the switch at the top of the
-filter puts the list on the talks you marked, and the caption then says `SAVED …`.
+filter puts both the list and Home's headline on the talks you marked, and the caption then
+says `SAVED …`.
 
 A talk is saved either from its own screen (`SELECT`, which flips the `SAVED` / `NOT SAVED`
 pill) or straight from the list: press and hold `SELECT` on a row for three seconds. A ring
@@ -141,10 +148,13 @@ ON, `SELECT` on `All tracks` — or on one track — takes you to the list of yo
 always opens the whole programme; it does not carry the switch.
 
 Saved composes with the day and the track: the filters answer *which part of the programme*,
-saved answers *which talks*, and together they answer *which of my talks*. The one trap is
-an empty list — a saved talk on D2 under a `Day 3` filter is not shown — so when nothing
-matches the list says `3 saved, none here` with the filter under it, and `SELECT` clears
-that filter. The count says your talks exist; the filter says why they are not on screen.
+saved answers *which talks*, and together they answer *which of my talks*. The same holds on
+Home: with the switch on, its headline picks only your saved talks under the active day and
+track filters. The one trap is an empty list — a saved talk on D2 under a `Day 3` filter is not
+shown — so when nothing matches the list says `3 saved, none here` with the filter under it,
+and `SELECT` clears that filter. Home says the same thing (`3 saved, none here` with the
+active filter under it) instead of claiming nothing is saved. The count says your talks exist;
+the filter says why they are not on screen.
 
 A save can also outlive its talk. When a revised programme no longer contains a talk you
 marked — cancelled, or re-issued under a new identity — the mark is kept, because it comes

@@ -43,7 +43,8 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
   opens one.
 - **Filters by track, by day, or both**, with the filter in force named in the header.
 - **A saved list of your own**, which narrows with the same filters and names the filter that
-  hid the rest instead of claiming nothing is saved.
+  hid the rest instead of claiming nothing is saved; with `Saved only` on, Home's headline
+  follows your saved talks too.
 - **No connection needed**: the programme is in the binary.
 
 ## Screens
