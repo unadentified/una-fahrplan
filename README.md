@@ -38,13 +38,15 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
 ## What it does
 
 - **The talk on now, or the next one**, with its room, a progress bar and a countdown that reads
-  `in 12 days` before the start and `40 min left` while the talk runs.
+  `in 12 days` before the start and `40 min left` while the talk runs. When several talks run at
+  once, Home walks through them by itself, changing every ten seconds.
 - **The whole programme** as a list, one talk at a time (two to a page), each with its start
-  time; `SELECT` opens one.
-- **Filters by track, by day, or both**, with the filter in force named in the header.
+  time; `SELECT` opens one. Talks that have ended are hidden by default.
+- **Filters by track, by day, or both**, with the filter in force named in the header; `Hide
+  past` is a switch in the filter, ON unless you turn it off to see the whole day.
 - **A saved list of your own**, which narrows with the same filters and names the filter that
   hid the rest instead of claiming nothing is saved; with `Saved only` on, Home's headline
-  follows your saved talks too.
+  follows your saved talks too, and does not walk between them.
 - **No connection needed**: the programme is in the binary.
 
 ## Screens
@@ -53,8 +55,8 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
 |---|---|
 | ![Home screen: a SAVED talk, its room, the countdown in 12 days](docs/screens/home.png) | ![List screen: the header All tracks 11:00 and the opening ceremony with its start time](docs/screens/list.png) |
 | **Home**: the talk on now or next, its room, and the time to the start or the time left | **List**: one row at a time, two to a page, its start time under the title, the active filter and the cursor's time in the header |
-| ![Talk screen: a NOT SAVED pill, Day 1, 11:35, a three-line German title, 40 min - inspect and DOWN text](docs/screens/talk.png) | ![Filter screen: the caption FILTER All tracks, the Saved only switch and the Day: all row](docs/screens/filter.png) |
-| **Talk**: the whole title across two faces, the day and time, the length and the room | **Filter**: Saved only, the day, All tracks, the seven tracks, Clear saved and About in one wheel |
+| ![Talk screen: a NOT SAVED pill, Day 1, 11:35, a three-line German title, 40 min - inspect and DOWN text](docs/screens/talk.png) | ![Filter screen: the caption FILTER All tracks, the Saved only switch and the Hide past row ON](docs/screens/filter.png) |
+| **Talk**: the whole title across two faces, the day and time, the length and the room | **Filter**: Saved only, Hide past, the day, All tracks, the seven tracks, Clear saved and About in one wheel |
 | ![About screen page 1: ABOUT, FAHRPLAN, the version and Data: c3voc/pretalx](docs/screens/about.png) | ![Talk text screen: a NOT SAVED pill, 1/6 pager and six lines of the abstract](docs/screens/summary.png) |
 | **About**: what the app is, its version and its data source; page 2 is the [support QR](#the-support-qr) | **Talk text**: the abstract, six lines a page, with the page count alone at the top |
 

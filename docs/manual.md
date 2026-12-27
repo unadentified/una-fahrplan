@@ -39,16 +39,18 @@ What you see: the talk that is on now, or the next one, in large letters. Above 
 saying `SAVED` when the talk is one of yours (or `NOW` while it is running), and the room
 it is in. Below it a bar for how far the talk has run, and how long until it starts.
 
-In the whole programme the headline is always the talk that starts next, saved or not;
-saving a later talk never moves it, and the pill only says whether the headline is one of
-yours. With `Saved only` switched on in the filter, the headline only considers your saved
+In the whole programme the headline is the talk that is on now, or the next one if none is.
+A congress is rarely that tidy: when several talks run at once the headline walks through
+them by itself, changing every ten seconds, so every current talk gets its turn. Saving a
+later talk never moves it, and the pill only says whether the headline is one of yours. With `Saved only` switched on in the filter, the headline only considers your saved
 talks, narrowed by the same day and track filters: the saved talk running now if there is
-one, otherwise the next saved talk ahead. With no saved talk on now or ahead it says so
+one, otherwise the next saved talk ahead. It does not walk between several saved talks
+running at once — that set is your own selection. With no saved talk on now or ahead it says so
 honestly — `Nothing saved yet` with `0 saved` (or the active track, when one is set),
 `2 saved, none here` with the active filter, `3 saved, gone` when those talks have left the
 programme, or `Nothing more saved` when they have all finished.
 
-- `UP` — **filter** (tracks, days, and the `Saved only` switch)
+- `UP` — **filter** (tracks, days, the `Saved only` switch and `Hide past`)
 - `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. When a day filter is
   set it is shown in front of the countdown, e.g. `D1 - in 14 days`; with no day filter the
   line is just the countdown.
@@ -64,6 +66,12 @@ one is set, then the start time of the row the cursor is on:
 `All tracks 11:35`, `All D3 00:25`, `SAVED All 11:35`, or `SAVED D3 11:35`. `All` is short
 for `All tracks` whenever a day or the saved set already narrows the list: the full words
 beside the time do not fit, and the fitter used to drop the time instead.
+
+Talks that have already ended are hidden by default — `Hide past` is ON unless you switch it
+off in the filter (§4). A talk that is still running stays in the list, so the day ahead is
+what is left to walk. If everything in view has ended the list says `All talks past` — or
+`3 saved, none ahead` for the saved set — and `SELECT` opens the filter where `Hide past` can
+be switched off. The saved marks are kept either way.
 
 With the saved set on and a track chosen, the header stacks: `SAVED` (or `SAVED D1` with a day
 set) and the start time stay on the first line, and the track name is written under them in
@@ -114,13 +122,19 @@ companion message carries them.
 
 ## 4. The filter
 
-One wheel, top to bottom: the **saved switch** (`Saved only`, ON or OFF), the **day** —
-`Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the seven tracks, `Clear saved`, and
-`About` last.
+One wheel, top to bottom: the **saved switch** (`Saved only`, ON or OFF), the **Hide past
+switch** (ON or OFF), the **day** — `Day: all`, or `Day 1` … `Day 4` — then `All tracks`, the
+seven tracks, `Clear saved`, and `About` last.
 The switch sits first because it is a mode, not a filter: it decides *which* talks the list
 walks, while everything under it narrows *which part of the programme*. Switch it on and the
 same day and track rows narrow your saved talks — pick `Ethics` and the list shows only the
 talks you saved in it.
+
+`Hide past` is ON by default: the list leaves out talks that have already ended, so it starts
+with what is on now and ahead. Switch it off to see the whole day, including talks that have
+finished. It applies to the saved set too: with both switches on, the list is your saved talks
+that are still running or ahead; the ones that ended stay saved and come back when `Hide past`
+is switched off (or when the day filter is cleared).
 
 The day sits at the top and cycles in place: `SELECT` on it walks all → D1 → D2 … → all and
 leaves you there, so you can narrow by track in the same visit. It used to be a block of rows
@@ -133,8 +147,9 @@ D2`). It is a caption, not a row: it does not move when you scroll.
 - `DOWN` held — next day, without leaving the filter
 - `SELECT` — pick. A **day** cycles and stays put. A track takes you straight to the list,
   filtered.
-- `SELECT` on **Saved only** flips the switch and stays here, so a day and a track can be set in
-  the same visit. The caption above says which of the two is in force: `FILTER …` or `SAVED …`.
+- `SELECT` on **Saved only** or **Hide past** flips that switch and stays here, so a day and a
+  track can be set in the same visit. The caption above says which mode is in force:
+  `FILTER …` or `SAVED …`.
 - `SELECT` on **About** opens it; `BACK` returns to the filter.
 
 ## 5. Your own selection

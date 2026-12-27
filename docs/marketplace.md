@@ -19,7 +19,10 @@ The congress programme is 205 talks across four days, seven tracks and five room
 printed plan does not survive a day in a backpack. This app puts the whole thing on the watch.
 
 **Browse it your way.** The list shows one talk at a time, two to a page, with its start time,
-and the filter narrows by track, by day, or both. With the saved set on, the top caption
+and the filter narrows by track, by day, or both. Talks that have ended are hidden by default;
+`Hide past` is ON in the filter until you switch it off to see the whole day. When several
+talks run at once, Home's headline walks through the current ones by itself — unless you are
+in your saved set, where the talk you chose stays put. With the saved set on, the top caption
 keeps the mode and day beside the time and wraps a track name too long for one line underneath
 rather than cutting it, so you never have to remember what you set three screens ago.
 
@@ -50,7 +53,7 @@ there is nothing to download or side-load.
 | [`screens/list.png`](screens/list.png) | the programme, with start times |
 | [`screens/talk.png`](screens/talk.png) | one talk in full |
 | [`screens/summary.png`](screens/summary.png) | a talk's text, paged |
-| [`screens/filter.png`](screens/filter.png) | saved switch, day and track in one wheel |
+| [`screens/filter.png`](screens/filter.png) | saved and Hide past switches, day and track in one wheel |
 | [`screens/about.png`](screens/about.png) | what the app is, and where the data comes from |
 
 ## Category
