@@ -3,12 +3,12 @@
 // Why this exists: the Detail screen is the only screen with room to say what a talk is
 // about, and there is nowhere else for prose to come from. The 216-byte message pool is
 // spent (55 header + 144 title + 12 room + 1 track + 4 credit = 216 exactly), so the
-// text is compiled in beside the programme - 135,753 bytes of abstract deflated to
-// 80,130 (59%), one stream per talk.
+// text is compiled in beside the programme - 135,165 bytes of abstract deflated to
+// 79,631 (59%), one stream per talk.
 //
-// One stream per talk, not one for the lot: a single stream is smaller (59.5 KB) but
+// One stream per talk, not one for the lot: a single stream is smaller (57.5 KB) but
 // reaching talk 200 would mean inflating the 130 KB in front of it. Per talk the worst
-// case is one 3,324-byte record.
+// case is one 3,323-byte record.
 //
 // The text is looked up by the talk's PLACE in the programme, because the bake resolved
 // identity when it wrote the file: entry N is talk N. There is no search here, no guid
@@ -69,7 +69,7 @@ public:
     static Status decode(const unsigned char* src, std::size_t clen, std::size_t rlen,
                          char* out, std::size_t cap, std::size_t* produced);
 
-    /// The largest record in the committed programme is 3,324 bytes (the abstract of the
+    /// The largest record in the committed programme is 3,323 bytes (the abstract of the
     /// longest one); 3,360 leaves room for the NUL and for a slightly longer feed. A test
     /// walks the generated index and fails if the bake ever exceeds this.
     static constexpr std::size_t kMaxText = 3360;

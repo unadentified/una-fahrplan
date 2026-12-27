@@ -10,7 +10,7 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
 | | |
 |---|---|
 | Congress | 40C3, 27–30 December 2026, Hamburg |
-| Programme | 205 talks, seven tracks, five rooms, four days |
+| Programme | 204 talks, seven tracks, five rooms, four days |
 | Screens | six: Home, List, Talk, Filter, About, Boot |
 | Counts checked against the live feed | 2026-12-27 |
 
@@ -370,7 +370,7 @@ available wins:
 
 | # | `--source` | URL | What it gives |
 |---|---|---|---|
-| 1 | `events-json` | `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | the official v2 export: guids, speakers, rooms, tracks and the conference acronym. Complete for 40C3: 205 talks, 292 people, 5 rooms, 7 tracks, 4 days |
+| 1 | `events-json` | `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | the official v2 export: guids, speakers, rooms, tracks and the conference acronym. Complete for 40C3: 204 talks, 291 people, 5 rooms, 9 tracks (7 in use), 4 days |
 | 2 | `fahrplan` | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | the older pretalx export; 404 for 40C3, kept for earlier years |
 | 3 | `ics` | `api.events.ccc.de/congress/2026/ical/events/` | the public calendar: real UIDs and no speaker names, which the adapter joins from the page |
 | 4 | `fahrplan-html` | `fahrplan.events.ccc.de/congress/2026/fahrplan/` | the server-rendered page: the whole programme, but no identity, because the guid is derived from the permalink |
@@ -437,10 +437,10 @@ grep -m1 'records:' app/Software/Libs/Sources/Generated/ScheduleData.c
 ls app/Software/Apps/LVGL-GUI/gui/src/screens/*.cpp
 ```
 
-Command 1 prints `205 292 5 9 4` (the feed defines nine tracks, seven of them in use).
-Command 2 prints a line containing `DAY=205`, `PERSON=203`, `ROOM=5`, `TALK=205` and `TRACK=7`.
-`PERSON` counts the talks with at least one credited speaker, 203 of 205 because two 40C3 slots
-credit nobody, and all of a talk's speakers share its one line; the feed's 292 is distinct
+Command 1 prints `204 291 5 9 4` (the feed defines nine tracks, seven of them in use).
+Command 2 prints a line containing `DAY=204`, `PERSON=202`, `ROOM=5`, `TALK=204` and `TRACK=7`.
+`PERSON` counts the talks with at least one credited speaker, 202 of 204 because two 40C3 slots
+credit nobody, and all of a talk's speakers share its one line; the feed's 291 is distinct
 people. Command 3 prints eight files: the six screens, the `Screen`
 base and the `ScreenManager`. [`DATA-SOURCE.md`](DATA-SOURCE.md#verifying-this-document) covers
 the endpoints and byte sizes in more detail.

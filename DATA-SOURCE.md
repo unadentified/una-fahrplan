@@ -12,7 +12,7 @@ the feed is right.
 | | |
 |---|---|
 | Feed in use | c3voc v2 JSON export, `schedules/fahrplan.v2.json` |
-| 40C3 document | 1,388,426 bytes, 205 events, 292 persons |
+| 40C3 document | 1,404,862 bytes, 204 events, 291 persons |
 | Congress | 40C3, 27–30 December 2026, Hamburg |
 | Read by | `bridge/fahrplan_bridge/events_json.py` |
 | Selected by | `scripts/bake-schedule.py --source events-json` (and first in `auto`) |
@@ -42,7 +42,7 @@ Case matters: `fahrplan` is lowercase, and `…/Fahrplan/…` only ever redirect
 
 | URL | Result on 2026-12-27 |
 |---|---|
-| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,388,426 B, the feed |
+| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,404,862 B, the feed |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | **404** — no pretalx export for 40C3 |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xml` | **404** |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xcal` | **404** |
@@ -72,7 +72,7 @@ well; they are listed here only so nobody re-tries them.
 
 conference = { acronym, title, start, end, url,
                rooms:  [ { name, slug, guid } ],      definitions, 5 for 40C3
-               tracks: [ { name, slug, colors } ],    definitions, 7 for 40C3
+               tracks: [ { name, slug, colors } ],    definitions, 9 for 40C3
                days:   [ { index, date, start, end } ],
                timeZone: { name } }                   e.g. Europe/Berlin
 
@@ -101,11 +101,11 @@ Points that decide whether an import is correct:
 
 ### Measured for 40C3 (2026-12-27)
 
-205 events over four days (57 / 65 / 60 / 23), 292 persons, 304 participant entries, 5 rooms
+204 events over four days (57 / 64 / 60 / 23), 291 persons, 303 participant entries, 5 rooms
 (`access`, `distribute`, `fork`, `inspect`, `modify`), 9 tracks (7 of them used by talks).
 Titles run to 132 characters: 24 exceed 92, 68 exceed 70. Two slots credit nobody (the
-Junghacker:innentag and Azubi-Tag introductions), so the wire format carries 203 `PERSON`
-records for 205 talks while 292 distinct people are credited overall.
+Junghacker:innentag and Azubi-Tag introductions), so the wire format carries 202 `PERSON`
+records for 204 talks while 291 distinct people are credited overall.
 
 ## The pretalx document (up to 39C3)
 
@@ -203,7 +203,7 @@ PY
 python3 scripts/bake-schedule.py --source events-json --check
 ```
 
-Expected for 40C3: `40c3`, 205 events, 292 persons, 5 rooms, 9 tracks, 4 days,
+Expected for 40C3: `40c3`, 204 events, 291 persons, 5 rooms, 9 tracks, 4 days,
 `Europe/Berlin`, `2026-12-27` to `2026-12-30`. A different date range means a different congress
 and this file needs updating; a different event count on the same dates means the programme
 changed and the committed schedule should be re-baked.
@@ -239,6 +239,10 @@ belong to their owners and are used descriptively.
 
 ## Changelog
 
+- **2026-12-27 (later bake)** — feed refreshed again: one talk withdrawn ("Packets? Where We're
+  Going, We Don't Need Packets"), one retitled ("Sons and True Sons" → "Total Refusal - Sons and
+  True Sons"), three abstracts edited (the retitled talk, "Lightning Talks - Tag 2", "An Open
+  Book: The Security of the Amazon Kindle"); 204 talks, 291 people (1,404,862 bytes).
 - **2026-12-27** — programme re-baked from the live feed: two talks added, one withdrawn, several
   titles, abstracts, slots and rooms edited; 205 talks, 292 people (1,388,426 bytes). Room slugs
   in the feed now carry a number prefix; the plain room names are unchanged.
