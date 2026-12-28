@@ -4,7 +4,7 @@
  * programme with nothing to transfer and nothing to set up.
  *
  *   source:     https://fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json
- *   bytes:      38501
+ *   bytes:      38514
  *   records:    CONF=1  DAY=204  FAHRPLAN=1  GUID=204  PERSON=202  ROOM=5  TALK=204  TRACK=7  WHEN=204
  *
  * Regenerate with:
@@ -988,7 +988,7 @@ const char fahrplan_schedule_baked[] =
     "PERSON 140 Khrys\n"
     "PERSON 141 Oliver Jacobsen, Niklas Vogel\n"
     "PERSON 142 Steini\n"
-    "PERSON 143 serene\n"
+    "PERSON 143 serene, Imogen Heap\n"
     "PERSON 144 ari, anna\n"
     "PERSON 145 Vasil Kolev, Angel Angelov /dexterlb/, Martijn Braam\n"
     "PERSON 146 naerrin, shebang\n"
