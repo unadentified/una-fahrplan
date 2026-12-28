@@ -55,8 +55,10 @@ programme, or `Nothing more saved` when they have all finished.
 
 - `UP` — **filter** (tracks, days, the `Saved only` switch and `Hide past`)
 - `DOWN` — **next day** before the congress opens, **next event** once it has started. The
-  strip under the countdown says which: `DOWN day` until the congress opens, `DOWN next`
-  after. Before it opens, the button steps the day filter,
+  strip under the countdown says which while the press will do something: `DOWN day` until
+  the congress opens, `DOWN next` after. When it would do nothing (no programme, a gap, only
+  one talk running, or after the congress) the strip shows no DOWN line and its arc is dark.
+  Before it opens, the button steps the day filter,
   all → D1 → D2 … → all; a day filter is shown in front of the countdown, e.g.
   `D1 - in 14 days`, and with no day filter the line is just the countdown. Once the
   congress has started the day filter stays where it is and the button moves the headline to

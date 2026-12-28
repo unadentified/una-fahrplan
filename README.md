@@ -65,8 +65,9 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
 The case has four buttons and no touch: `UP` and `DOWN` on the left, `SELECT` and `BACK` on the
 right. The arcs around the glass light for the acts a screen offers, and most screens also print
 the act in words: `UP filter` and `DOWN day` on Home — `DOWN next` once the congress has
-started, when the button skips to the next running talk instead of stepping the day filter —
-`SELECT pick` on Filter, `DOWN text` on
+started, while the button skips to the next running talk instead of stepping the day filter;
+when there is nothing to skip to (no programme, a gap, one running talk, or after the
+congress) the DOWN line is absent and its arc dark — `SELECT pick` on Filter, `DOWN text` on
 Talk, `UP support` on About. Filter's two scroll arcs stay dark because the wheel draws its own
 handle down the same edge. List prints no strip, and its empty row carries the hint instead
 (`SELECT clears D4+track`); Boot has one act and prints nothing for it.
