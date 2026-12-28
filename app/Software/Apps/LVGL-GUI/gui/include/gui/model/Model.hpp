@@ -136,6 +136,10 @@ public:
     uint8_t dayCount() const { return mStatus.dayCount; }
     uint8_t activeDay() const { return mStatus.dayFilter; }
     void setDay(uint8_t day);
+    /// Home's DOWN: the service decides whether it steps the day filter (before the
+    /// congress opens) or advances to the next event (once it has started), so the screen
+    /// carries no calendar and no copy of the schedule.
+    void nextEvent();
 
     /// Save a talk to the user's day, or take it out of it. Named by the talk's GUID
     /// (Model::detailGuid(), sent alongside the Detail rather than on it), not by its place

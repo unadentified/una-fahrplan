@@ -36,7 +36,7 @@ public:
     void onShow() override;
     void onHide() override;
     void onKey(uint8_t code) override;
-    void onLongPress(uint8_t code) override;  ///< a held DOWN steps the day like a click
+    void onLongPress(uint8_t code) override;  ///< a held DOWN does what DOWN does in this state
 
     void onSnapshot(const fahrplan::Message::Snapshot& snap) override;
     void onStatus(const fahrplan::Message::Status& st) override;
@@ -71,7 +71,7 @@ private:
     /// opening the app, nobody knows what L1, L2 will do" - the arcs are colour-coded, and a
     /// colour is not a word.
     lv_obj_t* mHintActs = nullptr;   ///< "UP filter"
-    lv_obj_t* mHintDay  = nullptr;   ///< "DOWN day"
+    lv_obj_t* mHintDay  = nullptr;   ///< "DOWN day" before the congress, "DOWN next" once it has started
 
     SDK::LVGL::Buttons* mButtons = nullptr;
 
@@ -88,6 +88,7 @@ private:
 
     uint8_t mShownDay = 0xFE;       ///< caches the day state last drawn so a status that only moves the day filter still repaints
     uint8_t mShownDayCount = 0xFE;  ///< 0xFE not 0xFF because kAllDays is 255 and an unset marker of 255 would equal the commonest real value and skip the first redraw
+    bool    mDownIsDay = true;      ///< DOWN's hint: true while the snapshot says the congress has not started
 };
 
 #endif // HOME_SCREEN_HPP

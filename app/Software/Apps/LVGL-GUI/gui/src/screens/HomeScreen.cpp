@@ -88,8 +88,16 @@ constexpr int32_t kHint2Y = 206;
 // "UP" and "DOWN", not "L1" and "L2": that is what is printed beside the buttons on the
 // watch itself, and the user reads the glass and the case in the same words. A version
 // named the buttons L1/L2 for three hours; it was the only screen in the app that did.
-constexpr const char* const kHintText  = "UP filter";
-constexpr const char* const kHint2Text = "DOWN day";
+//
+// DOWN has TWO acts, and the second line names the one in force: before the congress opens
+// it is the day step ("DOWN day"), as it has always been; once the congress has started it
+// is the next event ("DOWN next") and the day filter stops moving. The SERVICE decides
+// which act runs (NEXT_EVENT) and the hint follows the snapshot's FLAG_BEFORE_CONF, the
+// same fact the decision is made from - the screen never works out a date itself. Both
+// strings fit the 100 px strip, where a single "UP filter - DOWN next" line would not.
+constexpr const char* const kHintText   = "UP filter";
+constexpr const char* const kHintDay    = "DOWN day";
+constexpr const char* const kHintNext   = "DOWN next";
 // Named as the BEZEL names them - UP and DOWN - not as the code does. The user asked for
 // this directly: "l1, l2 are hard, i dont think anyone really knows what l1, l2 means". A hint
 // beside each button is impossible: the buttons sit outside the glass, so a label there would
@@ -155,7 +163,7 @@ void HomeScreen::build()
 
     mHintActs = Draw::label(mRoot, &hack_italic_14, kHintText, kHintX, kHintY,
                             kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
-    mHintDay  = Draw::label(mRoot, &hack_italic_14, kHint2Text, kHintX, kHint2Y,
+    mHintDay  = Draw::label(mRoot, &hack_italic_14, kHintDay, kHintX, kHint2Y,
                             kHintW, LV_TEXT_ALIGN_CENTER, Palette::kTextDim);
 
     // DOTS stops a label overflowing SIDEWAYS; it does not stop it growing taller, and
@@ -235,12 +243,13 @@ void HomeScreen::onKey(uint8_t code)
             ScreenManager::instance().goTo(ScreenId::List);
             break;
         case Btn::L2: {
-            // The hint under the countdown says "DOWN day", and now the button does that:
-            // it steps the day filter All -> D1 -> D2 ... -> All. It used to open the saved
-            // list instead, which meant the deepest label on the screen was the one that
-            // lied, and a user who pressed it looking for a day got a list that ignored
-            // every filter they had set.
-            mModel.setDay(fahrplan::Message::kNextDay);
+            // One button, two acts, and the service picks which from its own clock: before
+            // the congress opens this steps the day filter All -> D1 -> D2 ... -> All
+            // ("DOWN day"); once it has started it skips to the next event and leaves the
+            // day filter alone ("DOWN next"). Sending one message for both is what keeps
+            // the hint and the action from ever naming different states, and leaves the
+            // date arithmetic in the service, where the schedule lives.
+            mModel.nextEvent();
             break;
         }
         case Btn::L1:
@@ -263,8 +272,10 @@ void HomeScreen::onKey(uint8_t code)
 
 void HomeScreen::onLongPress(uint8_t code)
 {
+    // A held DOWN is the same act as a press: day step before the congress, next event
+    // after it - not a second, hidden behaviour.
     if (code == Btn::L2) {
-        mModel.setDay(fahrplan::Message::kNextDay);
+        mModel.nextEvent();
     }
 }
 
@@ -280,6 +291,9 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 
     const bool nothingNow = (snap.flags & FLAG_NOTHING_NOW) != 0;
     const bool empty      = (snap.flags & FLAG_EMPTY) != 0;
+    // The second hint line follows the state the service decided on: before the congress
+    // opens DOWN still steps the day filter; once started it skips to the next event.
+    mDownIsDay = (snap.flags & FLAG_BEFORE_CONF) != 0;
 
     // The pill carries the state in its COLOUR as well as its word: teal when a talk
     // is on, dark when the screen is answering a different question. A pill that is
@@ -532,4 +546,5 @@ void HomeScreen::redraw()
     }
     lv_label_set_text(mNextLabel, mNextBuf);
     lv_label_set_text(mStatusLabel, mStatusBuf);
+    lv_label_set_text(mHintDay, mDownIsDay ? kHintDay : kHintNext);
 }

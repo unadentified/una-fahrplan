@@ -122,6 +122,11 @@ void Model::setDay(uint8_t day)
     SDK::send_msg<fahrplan::Message::SetDay>(mKernel, day);
 }
 
+void Model::nextEvent()
+{
+    SDK::send_msg<fahrplan::Message::NextEvent>(mKernel);
+}
+
 void Model::setRoom(uint8_t room)
 {
     SDK::send_msg<fahrplan::Message::SetRoom>(mKernel, room);
