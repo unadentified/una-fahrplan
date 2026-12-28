@@ -75,7 +75,7 @@ and Boot has a single act and prints nothing for it.
 | Button | Home | List | Talk | Filter |
 | --- | --- | --- | --- | --- |
 | UP | filter | scroll | previous page of text | scroll |
-| DOWN | next day | scroll | text or page on; next day (hold) | scroll / next day (hold) |
+| DOWN | next day; next event once the congress is on | scroll | text or page on; next day (hold) | scroll / next day (hold) |
 | SELECT | whole programme | open | save / unsave | pick |
 | BACK | leave | back | back | back |
 

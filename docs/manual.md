@@ -29,9 +29,9 @@ the space.
 
 Two rules hold everywhere: **BACK goes back**, and **SELECT is the act** — open, pick, save.
 
-**Holding `DOWN`** for half a second steps the day, the same as `DOWN` does on Home. It works on
-the talk and in the filter, where a tap would otherwise scroll. While the app is open it
-also owns that button: the watch's music shortcut comes back when you leave.
+**Holding `DOWN`** for half a second steps the day, the same as `DOWN` does on Home before the
+congress opens. It works on the talk and in the filter, where a tap would otherwise scroll. While
+the app is open it also owns that button: the watch's music shortcut comes back when you leave.
 
 ## 1. Home
 
@@ -41,9 +41,12 @@ it is in. Below it a bar for how far the talk has run, and how long until it sta
 
 In the whole programme the headline is the talk that is on now, or the next one if none is.
 A congress is rarely that tidy: when several talks run at once the headline walks through
-them by itself, changing every ten seconds, so every current talk gets its turn. Saving a
-later talk never moves it, and the pill only says whether the headline is one of yours. With `Saved only` switched on in the filter, the headline only considers your saved
-talks, narrowed by the same day and track filters: the saved talk running now if there is
+them by itself, changing every ten seconds, so every current talk gets its turn. Once the
+congress has started, `DOWN` moves the headline on to the next running talk at once, without
+waiting for the ten seconds. Saving a later talk never moves it, and the pill only says
+whether the headline is one of yours. With `Saved only` switched on in the filter, the
+headline only considers your saved talks, narrowed by the same day and track filters: the
+saved talk running now if there is
 one, otherwise the next saved talk ahead. It does not walk between several saved talks
 running at once — that set is your own selection. With no saved talk on now or ahead it says so
 honestly — `Nothing saved yet` with `0 saved` (or the active track, when one is set),
@@ -51,9 +54,17 @@ honestly — `Nothing saved yet` with `0 saved` (or the active track, when one i
 programme, or `Nothing more saved` when they have all finished.
 
 - `UP` — **filter** (tracks, days, the `Saved only` switch and `Hide past`)
-- `DOWN` — **next day**: steps the day filter, all → D1 → D2 … → all. When a day filter is
-  set it is shown in front of the countdown, e.g. `D1 - in 14 days`; with no day filter the
-  line is just the countdown.
+- `DOWN` — **next day** before the congress opens, **next event** once it has started. The
+  strip under the countdown says which: `DOWN day` until the congress opens, `DOWN next`
+  after. Before it opens, the button steps the day filter,
+  all → D1 → D2 … → all; a day filter is shown in front of the countdown, e.g.
+  `D1 - in 14 days`, and with no day filter the line is just the countdown. Once the
+  congress has started the day filter stays where it is and the button moves the headline to
+  the next talk running now — the same file order the ten-second walk uses, wrapped round —
+  and the walk carries on from there. It stays inside the active room, track and day filters,
+  and with `Saved only` on it steps between your saved talks that are running now (that set
+  does not walk by itself). With no talk running, or only one, the press changes nothing: a
+  gap already shows the next talk ahead. After the congress has ended it does nothing either.
 - `SELECT` — **the whole programme**, as a list. The saved set is opened from the filter instead
   (§5); this button does not carry the switch
 - `BACK` — leave the app
