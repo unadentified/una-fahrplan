@@ -6,15 +6,15 @@ and it has no room for prose. The message pool is 216 bytes and already spent (5
 144 title + 12 room + 1 track + 4 credit = 216 exactly). Prose therefore cannot ride the
 wire or a message - it has to be baked, like the programme itself.
 
-Why compressed, and why per talk: the 204 abstracts are 132.0 KB raw. The app image is
+Why compressed, and why per talk: the 204 abstracts are 131.8 KB raw. The app image is
 loaded into RAM, so raw text costs RAM byte for byte: 132 KB would take the image from
 376 KB to ~508 KB of a 614,400-byte region and leave the LVGL heap ~100 KB. Deflated at
-level 9 the same text is 77.8 KB (59% of raw), leaving ~157 KB.
+level 9 the same text is 77.7 KB (59% of raw), leaving ~157 KB.
 
-Per talk, not one stream: one stream is 57.5 KB (44%), but reaching talk 200 means
-inflating the 132 KB in front of it. A stream per talk is 77.8 KB and costs a bounded
+Per talk, not one stream: one stream is 57.4 KB (44%), but reaching talk 200 means
+inflating the 132 KB in front of it. A stream per talk is 77.7 KB and costs a bounded
 inflate - the largest single abstract is 3,323 bytes, so the scratch is 4 KB at worst,
-and the common case is the 594-byte median.
+and the common case is the 593-byte median.
 
 KEYED BY GUID, NOT BY POSITION. The wire format is not touched: `kScheduleFileMax` stays
 64 KiB, `ScheduleStore` parses the same bytes as before, and there is still one parser.
@@ -48,9 +48,9 @@ from pathlib import Path
 GUID_RE = re.compile(r"GUID\s+(\d+)\s+([0-9a-fA-F]{32})")
 
 #: The deflate window the bake uses, as bits. 10 = 1 KiB of history, which is all a
-#: talk's abstract needs: the median record is 594 bytes, so almost every back-reference
-#: is within 1 KiB anyway. Measured on the committed feed: 1 KiB costs 176 bytes over
-#: 32 KiB (79,631 vs 79,455), and it lets the decoder keep a 1 KiB ring instead of a
+#: talk's abstract needs: the median record is 593 bytes, so almost every back-reference
+#: is within 1 KiB anyway. Measured on the committed feed: 1 KiB costs 174 bytes over
+#: 32 KiB (79,558 vs 79,384), and it lets the decoder keep a 1 KiB ring instead of a
 #: 32 KiB one - which on this watch is RAM, because the image is loaded into RAM.
 WINDOW_BITS = 10
 
@@ -60,8 +60,8 @@ MAX_COUNT = 0xFFFF
 
 # --- plain text -------------------------------------------------------------
 #
-# The feed's abstracts are Markdown: in the committed programme seven talks carry `**bold**`,
-# six carry `[text](url)`, two use bullets and two backticks. Baked as-is they render the
+# The feed's abstracts are Markdown: in the committed programme six talks carry `**bold**`,
+# seven carry `[text](url)`, one uses bullets and two backticks. Baked as-is they render the
 # asterisks and the parentheses on the glass, which is how "the description looks garbled"
 # started. Stripping happens HERE, at bake time, not on the watch: the watch has 216 bytes of
 # message pool and a 3,360-byte text buffer, and no reason to run a Markdown parser.

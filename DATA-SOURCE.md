@@ -4,7 +4,7 @@ The app ships a programme compiled into its binary. This document is the contrac
 which document the programme is taken from, what that document contains, what happens when it is
 absent, and how to check that any of this is still true.
 
-**Last verified against the live hosts: 2026-12-27** (endpoints, byte sizes, counts). Every figure
+**Last verified against the live hosts: 2026-12-28** (endpoints, byte sizes, counts). Every figure
 below was measured on that date unless it says otherwise. If you re-run the checks in
 [Verifying this document](#verifying-this-document) and something disagrees, this file is wrong and
 the feed is right.
@@ -12,7 +12,7 @@ the feed is right.
 | | |
 |---|---|
 | Feed in use | c3voc v2 JSON export, `schedules/fahrplan.v2.json` |
-| 40C3 document | 1,404,862 bytes, 204 events, 291 persons |
+| 40C3 document | 1,444,195 bytes, 204 events, 292 persons |
 | Congress | 40C3, 27–30 December 2026, Hamburg |
 | Read by | `bridge/fahrplan_bridge/events_json.py` |
 | Selected by | `scripts/bake-schedule.py --source events-json` (and first in `auto`) |
@@ -40,9 +40,9 @@ Case matters: `fahrplan` is lowercase, and `…/Fahrplan/…` only ever redirect
 
 ### Endpoints, measured
 
-| URL | Result on 2026-12-27 |
+| URL | Result on 2026-12-28 |
 |---|---|
-| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,404,862 B, the feed |
+| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,444,195 B, the feed |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | **404** — no pretalx export for 40C3 |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xml` | **404** |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xcal` | **404** |
@@ -99,13 +99,13 @@ Points that decide whether an import is correct:
   from the URL year — see [Traps](#traps).
 - `abstract` is present on every 40C3 event; `subtitle` is `null` on all of them.
 
-### Measured for 40C3 (2026-12-27)
+### Measured for 40C3 (2026-12-28)
 
-204 events over four days (57 / 64 / 60 / 23), 291 persons, 303 participant entries, 5 rooms
+204 events over four days (57 / 64 / 60 / 23), 292 persons, 304 participant entries, 5 rooms
 (`access`, `distribute`, `fork`, `inspect`, `modify`), 9 tracks (7 of them used by talks).
 Titles run to 132 characters: 24 exceed 92, 68 exceed 70. Two slots credit nobody (the
 Junghacker:innentag and Azubi-Tag introductions), so the wire format carries 202 `PERSON`
-records for 204 talks while 291 distinct people are credited overall.
+records for 204 talks while 292 distinct people are credited overall.
 
 ## The pretalx document (up to 39C3)
 
@@ -203,7 +203,7 @@ PY
 python3 scripts/bake-schedule.py --source events-json --check
 ```
 
-Expected for 40C3: `40c3`, 204 events, 291 persons, 5 rooms, 9 tracks, 4 days,
+Expected for 40C3: `40c3`, 204 events, 292 persons, 5 rooms, 9 tracks, 4 days,
 `Europe/Berlin`, `2026-12-27` to `2026-12-30`. A different date range means a different congress
 and this file needs updating; a different event count on the same dates means the programme
 changed and the committed schedule should be re-baked.
@@ -239,6 +239,7 @@ belong to their owners and are used descriptively.
 
 ## Changelog
 
+- **2026-12-28** — feed refreshed: three abstracts edited ("GENocideAI - a lecture performance" gained a banner for its live chatbot, "Fiat: surrender between humans and machines" was rewritten, "Der Roller, der uns versprochen wurde" was extended); one speaker added (Imogen Heap, credited on "From Ancient Holy Instruments to Doomscrolling and Slop: The Real Musical History of Computing and How to Unfuck the Internet"); 204 talks, 292 people (1,444,195 bytes).
 - **2026-12-27 (later bake)** — feed refreshed again: one talk withdrawn ("Packets? Where We're
   Going, We Don't Need Packets"), one retitled ("Sons and True Sons" → "Total Refusal - Sons and
   True Sons"), three abstracts edited (the retitled talk, "Lightning Talks - Tag 2", "An Open
