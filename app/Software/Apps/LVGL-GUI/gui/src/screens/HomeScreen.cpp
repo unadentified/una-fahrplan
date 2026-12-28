@@ -31,7 +31,7 @@ namespace {
 // available is sqrt(108^2 - (y-120)^2), so every band is sized to the width the circle
 // still allows at its deepest row of ink. roundcheck.py verifies that, not an eye.
 //
-//   y= 44  NOW pill + room badge      two filled blocks, ~146 px wide together
+//   y= 44  NOW pill + room badge      two filled blocks, 170 px wide together (x35..204)
 //   y= 76  headline, 2 lines of SemiBold 30 = 72 px (ink ends at y=131)
 //   y=144  progress bar, 150 x 8
 //   y=155  time left
@@ -46,11 +46,22 @@ namespace {
 // (descenders to 172), next ink 178..188 (descenders to 191), hints 195..205 and
 // 209..222 - the closest pair is the then-line's descender and the hint's top, three
 // blank rows apart, the same gap the two hint lines have between them.
-constexpr int32_t kPillX = 52,  kPillY = 44, kPillW = 58, kPillH = 26;
-// 84 wide, not 76: "distribute" is ten characters at ~8.3 px and the badge cut it to
-// "dist..." - the store screenshot showed it. x 110..194 still sits inside the circle
-// (half-width 88 at y 57), so nothing moves but the right edge.
-constexpr int32_t kRoomX = 114, kRoomY = 44, kRoomW = 84, kRoomH = 26;   // 4 px clear of the pill
+// The pair is centred as one row: pill + 4 px gap + room badge = 170 px (x35..204), the
+// widest row that still clears the O216 circle at y=44..70 (half-width 76.7 at y=44,
+// 87.7 at y=57; the rounded corners stay inside the chord).
+//
+// The badge is 110 wide, not 84: the widest badge the real programme can produce is
+// "distribute +4" at 109.5 px (Hack-Italic 14), and the old 84 px badge ellipsised the
+// "+N" count away completely ("Breakout +2" -> "Breakou..."). The pill pays the space
+// and still has room: 56 px holds SAVED/NEXT/NOW/DONE/NONE/EMPTY with clear padding.
+// "NO DATA" never fitted the old 58 px pill either (it rendered as "NO..."); the empty
+// state now says "EMPTY".
+constexpr int32_t kPillW = 56, kPillH = 26;
+constexpr int32_t kRoomW = 110, kRoomH = 26;
+constexpr int32_t kHeaderGap = 4;
+constexpr int32_t kPillX = 120 - (kPillW + kHeaderGap + kRoomW) / 2;
+constexpr int32_t kRoomX = kPillX + kPillW + kHeaderGap;
+constexpr int32_t kPillY = 44, kRoomY = 44;
 
 constexpr int32_t kTitleX = 20, kTitleY = 76, kTitleW = 200, kTitleH = 72;
 
@@ -95,6 +106,10 @@ constexpr int32_t kHint2Y = 206;
 // which act runs (NEXT_EVENT) and the hint follows the snapshot's FLAG_BEFORE_CONF, the
 // same fact the decision is made from - the screen never works out a date itself. Both
 // strings fit the 100 px strip, where a single "UP filter - DOWN next" line would not.
+// When the service would treat DOWN as a no-op - no programme, a gap, fewer than two
+// running talks, or a congress already over - neither string is shown and the L2 arc is
+// dark. A lit arc over a dead button is worse than no legend: the wearer presses it and
+// the glass does not move.
 constexpr const char* const kHintText   = "UP filter";
 constexpr const char* const kHintDay    = "DOWN day";
 constexpr const char* const kHintNext   = "DOWN next";
@@ -291,9 +306,15 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
 
     const bool nothingNow = (snap.flags & FLAG_NOTHING_NOW) != 0;
     const bool empty      = (snap.flags & FLAG_EMPTY) != 0;
-    // The second hint line follows the state the service decided on: before the congress
-    // opens DOWN still steps the day filter; once started it skips to the next event.
-    mDownIsDay = (snap.flags & FLAG_BEFORE_CONF) != 0;
+    // The second hint line and the L2 arc follow the SERVICE's own rule for NEXT_EVENT:
+    // before the congress opens DOWN steps the day filter; during it, DOWN skips to the
+    // next event only when there are two or more running talks to skip between. Every
+    // other state (no programme, a gap, one running talk, after the congress) is a
+    // no-op in the service, so it gets no hint and a dark arc.
+    const bool beforeConf = !empty && (snap.flags & FLAG_BEFORE_CONF) != 0;
+    const bool confOver   = !empty && (snap.flags & FLAG_CONF_OVER) != 0;
+    mDownIsDay  = beforeConf;
+    mDownActive = beforeConf || (!empty && !confOver && snap.runningNow > 1);
 
     // The pill carries the state in its COLOUR as well as its word: teal when a talk
     // is on, dark when the screen is answering a different question. A pill that is
@@ -308,7 +329,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
         // picks it up. The previous wording ("Waiting for the first sync") described the
         // push-from-phone model this app no longer has, and would send a user looking for
         // a sync that does not exist.
-        std::snprintf(mPillBuf, sizeof mPillBuf, "NO DATA");
+        std::snprintf(mPillBuf, sizeof mPillBuf, "EMPTY");
         pillColor = Palette::kSurface;
         std::snprintf(mTitleBuf, sizeof mTitleBuf, "No Fahrplan available yet");
         std::snprintf(mTimeBuf, sizeof mTimeBuf, "not published yet");
@@ -479,7 +500,7 @@ void HomeScreen::onSnapshot(const fahrplan::Message::Snapshot& snap)
     // ...AND THE WORD FLIPS WITH THE FILL, which is DetailScreen's rule and the guide's own
     // device: a state pill inverts rather than greys, black type on the light fill and white
     // on the dark one. The type was hard-coded black, so every pill that was NOT the teal
-    // "now" one - DONE, NO DATA, NEXT, SAVED - was black on the grey surface, measured at
+    // "now" one - DONE, EMPTY, NEXT, SAVED - was black on the grey surface, measured at
     // 2.82:1 against the panel's own levels: under the 4.5:1 floor, and on a state pill the
     // WORD is the state. Black on teal is 7.3:1, white on the dark fill 10.4:1 (6.0:1 as
     // the panel draws it), so both ways round clear the floor with room.
@@ -547,4 +568,12 @@ void HomeScreen::redraw()
     lv_label_set_text(mNextLabel, mNextBuf);
     lv_label_set_text(mStatusLabel, mStatusBuf);
     lv_label_set_text(mHintDay, mDownIsDay ? kHintDay : kHintNext);
+    if (mDownActive) {
+        lv_obj_clear_flag(mHintDay, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(mHintDay, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (mButtons != nullptr) {
+        mButtons->setL2(mDownActive ? SDK::LVGL::Buttons::AMBER : SDK::LVGL::Buttons::NONE);
+    }
 }

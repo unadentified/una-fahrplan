@@ -71,7 +71,7 @@ private:
     /// opening the app, nobody knows what L1, L2 will do" - the arcs are colour-coded, and a
     /// colour is not a word.
     lv_obj_t* mHintActs = nullptr;   ///< "UP filter"
-    lv_obj_t* mHintDay  = nullptr;   ///< "DOWN day" before the congress, "DOWN next" once it has started
+    lv_obj_t* mHintDay  = nullptr;   ///< "DOWN day" before the congress, "DOWN next" once it has started; hidden when DOWN is a no-op
 
     SDK::LVGL::Buttons* mButtons = nullptr;
 
@@ -89,6 +89,7 @@ private:
     uint8_t mShownDay = 0xFE;       ///< caches the day state last drawn so a status that only moves the day filter still repaints
     uint8_t mShownDayCount = 0xFE;  ///< 0xFE not 0xFF because kAllDays is 255 and an unset marker of 255 would equal the commonest real value and skip the first redraw
     bool    mDownIsDay = true;      ///< DOWN's hint: true while the snapshot says the congress has not started
+    bool    mDownActive = true;     ///< false when DOWN would be a no-op: hide the hint and darken the L2 arc
 };
 
 #endif // HOME_SCREEN_HPP
