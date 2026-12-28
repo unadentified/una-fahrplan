@@ -16,7 +16,7 @@ int ceilMinutes(int64_t seconds) {
 
 NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilter,
                        int trackFilter, int dayFilter, const UiSettings* savedSet,
-                       bool savedMode) {
+                       bool savedMode, int walkOffset) {
     NowNext out;
 
     if (schedule.talkCount() == 0) {
@@ -48,6 +48,7 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
     // window rotates in FILE order, which is stable, rather than by start time, so a
     // talk ending mid-window changes the count but not the meaning of the slot.
     int latest = -1;
+    int latestPos = -1;
     for (int i = 0; i < schedule.talkCount(); ++i) {
         const Talk& t = schedule.talk(i);
         if (!inSet(t)) continue;
@@ -58,13 +59,27 @@ NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch, int roomFilte
         ++out.runningNow;
         if (latest < 0 || t.startEpoch > schedule.talk(latest).startEpoch) {
             latest = i;
+            latestPos = out.runningNow - 1;  // its place in the file-order ring
         }
     }
 
     if (out.runningNow > 0) {
-        if (!savedMode && out.runningNow > 1) {
-            const int64_t slot64 = (nowEpoch / kCurrentWalkSeconds) % out.runningNow;
-            const int slot = static_cast<int>(slot64 < 0 ? slot64 + out.runningNow : slot64);
+        if (out.runningNow > 1) {
+            // The all-talks base slot advances with the clock; saved only does not walk, so
+            // its base is the freshest saved talk and stays there. A manual press shifts
+            // either base by walkOffset - the same file-order ring, so a press moves one
+            // talk at once and the automatic slot carries on from the shifted phase.
+            int base = 0;
+            if (savedMode) {
+                base = (latestPos < 0) ? 0 : latestPos;
+            } else {
+                const int64_t slot64 = (nowEpoch / kCurrentWalkSeconds) % out.runningNow;
+                base = static_cast<int>(slot64 < 0 ? slot64 + out.runningNow : slot64);
+            }
+            const int64_t shifted64 =
+                (static_cast<int64_t>(base) + walkOffset) % out.runningNow;
+            const int slot =
+                static_cast<int>(shifted64 < 0 ? shifted64 + out.runningNow : shifted64);
             int seen = 0;
             for (int i = 0; i < schedule.talkCount(); ++i) {
                 const Talk& t = schedule.talk(i);

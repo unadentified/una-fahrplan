@@ -112,6 +112,108 @@ TEST(nownext, saved_only_does_not_walk_between_parallel_talks) {
     EXPECT_EQ(b.current, 1);
 }
 
+// --- Home's DOWN after the congress has started: a manual step along the walk ------------
+//
+// Before the congress opens DOWN is still the day step (a SET_DAY cycle, not this walk). Once
+// it has started, a press shifts the walk's phase by one: the hero moves to the next running
+// talk at once, in the same file order the ten-second slot walks, wrapping at the end, and the
+// automatic step carries on from the shifted phase. All of it is arithmetic on nowEpoch and
+// the offset, so a fixed instant pins every step.
+
+TEST(nownext, a_manual_skip_moves_the_running_walk_one_talk_and_wraps) {
+    Schedule s = load();
+    // At 3000 the automatic walk shows A (slot 0) with B running beside it. Offset 1 puts the
+    // next running talk in file order (B) up; offset 2 is A again (two running, so it wraps).
+    NowNext auto0 = computeNowNext(s, 3000, -1, -1, -1, nullptr, false, 0);
+    EXPECT_EQ(auto0.current, 0);
+    NowNext one = computeNowNext(s, 3000, -1, -1, -1, nullptr, false, 1);
+    EXPECT_EQ(one.runningNow, 2);
+    EXPECT_EQ(one.current, 1);
+    NowNext two = computeNowNext(s, 3000, -1, -1, -1, nullptr, false, 2);
+    EXPECT_EQ(two.current, 0);
+    NowNext three = computeNowNext(s, 3000, -1, -1, -1, nullptr, false, 3);
+    EXPECT_EQ(three.current, 1);
+}
+
+TEST(nownext, after_a_manual_skip_the_automatic_walk_carries_on_from_the_new_phase) {
+    Schedule s = load();
+    // A press at 3000 puts B on screen at once (offset 1). The automatic slot still changes
+    // on its ten-second boundary, and the walk continues from the shifted phase:
+    // (301 + 1) % 2 = 0 -> A, then (302 + 1) % 2 = 1 -> B.
+    NowNext atOnce = computeNowNext(s, 3000, -1, -1, -1, nullptr, false, 1);
+    EXPECT_EQ(atOnce.current, 1);
+    NowNext tenLater = computeNowNext(s, 3010, -1, -1, -1, nullptr, false, 1);
+    EXPECT_EQ(tenLater.current, 0);
+    NowNext twentyLater = computeNowNext(s, 3020, -1, -1, -1, nullptr, false, 1);
+    EXPECT_EQ(twentyLater.current, 1);
+}
+
+TEST(nownext, a_manual_skip_stays_inside_the_active_filters) {
+    Schedule s = load();
+    // Room 0 admits only A at 3000, so there is no second candidate: every offset lands on A.
+    NowNext room0 = computeNowNext(s, 3000, 0, -1, -1, nullptr, false, 1);
+    EXPECT_EQ(room0.runningNow, 1);
+    EXPECT_EQ(room0.current, 0);
+    // Track 1 admits only B (A is track 0).
+    NowNext track1 = computeNowNext(s, 3000, -1, 1, -1, nullptr, false, 1);
+    EXPECT_EQ(track1.runningNow, 1);
+    EXPECT_EQ(track1.current, 1);
+    // Day 1 admits both A and B (both are day 1), so the skip works inside the day filter.
+    NowNext day1 = computeNowNext(s, 3000, -1, -1, 1, nullptr, false, 1);
+    EXPECT_EQ(day1.runningNow, 2);
+    EXPECT_EQ(day1.current, 1);
+    // Day 2 admits neither at 3000: no running talk for any offset to pick.
+    NowNext day2 = computeNowNext(s, 3000, -1, -1, 2, nullptr, false, 1);
+    EXPECT_EQ(day2.runningNow, 0);
+    EXPECT_EQ(day2.current, -1);
+}
+
+TEST(nownext, a_lone_running_talk_wraps_onto_itself) {
+    // At 4400 B is over and only A runs: the ring has one entry, so every offset is A.
+    Schedule s = load();
+    NowNext auto0 = computeNowNext(s, 4400, -1, -1, -1, nullptr, false, 0);
+    EXPECT_EQ(auto0.runningNow, 1);
+    EXPECT_EQ(auto0.current, 0);
+    NowNext skipped = computeNowNext(s, 4400, -1, -1, -1, nullptr, false, 1);
+    EXPECT_EQ(skipped.current, 0);
+}
+
+TEST(nownext, saved_only_keeps_its_freshest_hero_until_a_manual_skip) {
+    Schedule s = load();
+    UiSettings ui;
+    ui.setSaved(s.talk(0).guid, true);
+    ui.setSaved(s.talk(1).guid, true);
+    // No press: the saved-only hero is the freshest saved talk (B, 2500) and the clock does
+    // not walk it.
+    NowNext a = computeNowNext(s, 3000, -1, -1, -1, &ui, true, 0);
+    NowNext b = computeNowNext(s, 3010, -1, -1, -1, &ui, true, 0);
+    EXPECT_EQ(a.current, 1);
+    EXPECT_EQ(b.current, 1);
+    // One press steps off B onto the other saved talk running now (A); a second wraps to B.
+    // The clock still does not move it by itself.
+    NowNext skip1 = computeNowNext(s, 3000, -1, -1, -1, &ui, true, 1);
+    EXPECT_EQ(skip1.runningNow, 2);
+    EXPECT_EQ(skip1.current, 0);
+    NowNext skip1Later = computeNowNext(s, 3010, -1, -1, -1, &ui, true, 1);
+    EXPECT_EQ(skip1Later.current, 0);
+    NowNext skip2 = computeNowNext(s, 3000, -1, -1, -1, &ui, true, 2);
+    EXPECT_EQ(skip2.current, 1);
+}
+
+TEST(nownext, a_manual_skip_in_a_gap_or_after_the_conference_has_nothing_to_move) {
+    Schedule s = load();
+    // 5900 is the gap between A/B and C: nothing is running, so no offset can invent a
+    // current talk, and the next upcoming talk is still C.
+    NowNext gap = computeNowNext(s, 5900, -1, -1, -1, nullptr, false, 3);
+    EXPECT_EQ(gap.runningNow, 0);
+    EXPECT_EQ(gap.current, -1);
+    EXPECT_EQ(gap.next, 2);
+    // After the conference window there is nothing on either.
+    NowNext over = computeNowNext(s, 10001, -1, -1, -1, nullptr, false, 3);
+    EXPECT_EQ(over.current, -1);
+    EXPECT_TRUE(over.conferenceOver);
+}
+
 TEST(nownext, all_talks_walk_keeps_the_saved_set_as_a_label_only) {
     Schedule s = load();
     UiSettings ui;

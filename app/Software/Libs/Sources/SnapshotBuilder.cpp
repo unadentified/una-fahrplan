@@ -117,7 +117,8 @@ void buildSnapshot(const Schedule& s,
                    uint8_t trackFilter,
                    uint8_t dayFilter,
                    const UiSettings* ui,
-                   uint8_t mode) {
+                   uint8_t mode,
+                   int walkOffset) {
     using namespace fahrplan::Message;
 
     // Reset everything the caller may have set, so a reused message object cannot leak
@@ -159,7 +160,7 @@ void buildSnapshot(const Schedule& s,
     // (by guid) under the active filters. An unsaved talk must not be pulled in just
     // because it starts soonest - that is the defect the switch existed to fix.
     const bool saved = savedModeOf(mode);
-    const NowNext n = computeNowNext(s, nowEpoch, filter, track, day, ui, saved);
+    const NowNext n = computeNowNext(s, nowEpoch, filter, track, day, ui, saved, walkOffset);
 
     // How many talks the active set holds under the filters, ignoring the clock. The hero
     // needs it when current and next are both empty: a filtered day with talks says

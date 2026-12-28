@@ -59,6 +59,11 @@ private:
     void pushSnapshot(bool force);
 
     void pushListPage(uint16_t first);
+    /// Cycle the day filter All -> D1 -> ... -> All and tell every screen. Shared by the
+    /// Filter screen's own day row (SET_DAY with kNextDay) and by Home's DOWN before the
+    /// congress opens (NEXT_EVENT), so the two cannot drift apart: the rule is arithmetic
+    /// against the schedule's highest day, and it lives in one place.
+    void stepDayFilter();
     /// Save or unsave the talk at a filtered list row, addressed by the row the GUI
     /// displayed. The list's items carry no guid (the page is full at the pool ceiling),
     /// so the service resolves the row with talkIndexAt() - the same rule that built the
@@ -158,6 +163,12 @@ private:
     /// service's, like the filters, because it is what pages the list - one copy, one
     /// place to be wrong.
     uint8_t mListMode;
+
+    /// Phase of Home's parallel-talk walk, in talks: every NEXT_EVENT press while the
+    /// congress runs adds one, so the hero moves at once and the ten-second automatic walk
+    /// carries on from the shifted phase. It touches nothing but which running talk is
+    /// `current` (see computeNowNext), and a successful reload starts the walk at rest.
+    int32_t mWalkOffset;
 
     // Last status pushed, so an unchanged error is not re-sent every tick.
     uint8_t mLastStatusPushed;

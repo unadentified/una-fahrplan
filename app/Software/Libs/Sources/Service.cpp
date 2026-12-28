@@ -18,6 +18,7 @@
 
 #include "SDK/Messages/CommandMessages.hpp"   // RequestBacklightSet
 #include "SDK/Messages/MessageTypes.hpp"
+#include "NowNext.hpp"
 #include "SnapshotBuilder.hpp"
 
 #include <cstdio>
@@ -51,6 +52,12 @@ int talkIndexForGuid(const fahrplan::Schedule& s, const fahrplan::Guid& guid)
     }
     return -1;
 }
+
+/// A stored filter value as computeNowNext wants it: its "no filter" sentinel becomes -1.
+int filterIndex(uint8_t value, uint8_t all)
+{
+    return (value == all) ? -1 : static_cast<int>(value);
+}
 }  // namespace
 
 Service::Service(SDK::Kernel& kernel)
@@ -68,6 +75,7 @@ Service::Service(SDK::Kernel& kernel)
     , mRoomFilter(fahrplan::Message::kAllRooms)
     , mTrackFilter(fahrplan::Message::kAllTracks)
     , mListMode(fahrplan::Message::kListModeAll)
+    , mWalkOffset(0)
     , mLastStatusPushed(0xFF)
     , mStatusPushed(false)
 {
@@ -196,34 +204,69 @@ bool Service::handleMessage(SDK::MessageBase* msg)
         case fahrplan::Message::SET_DAY: {
             uint8_t day = static_cast<fahrplan::Message::SetDay*>(msg)->day;
             if (day == fahrplan::Message::kNextDay) {
-                // All -> D1 -> D2 ... -> all. The count is the highest day any talk
-                // carries, the same rule status uses.
-                uint8_t highest = 0;
-                const auto& s = mStore.schedule();
-                for (int i = 0; i < s.talkCount(); ++i) {
-                    const uint8_t d = s.talk(i).day;
-                    if (d > highest) {
-                        highest = d;
-                    }
-                }
-                // kAllDays is 255, so it is "past the last day" as well: the
-                // "all" test has to come first, or every press lands on all again.
-                const uint8_t nowDay = fahrplan::dayFilter();
-                if (highest == 0) {
-                    day = fahrplan::Message::kAllDays;
-                } else if (nowDay == fahrplan::Message::kAllDays) {
-                    day = 1;
-                } else if (nowDay >= highest) {
-                    day = fahrplan::Message::kAllDays;
-                } else {
-                    day = static_cast<uint8_t>(nowDay + 1);
-                }
+                // The Filter screen's own day row (and its held DOWN): the day axis is the
+                // picker's business there, and that stays true even during the congress -
+                // only HOME's DOWN changed meaning once the congress opened.
+                stepDayFilter();
+                break;
             }
             fahrplan::setDayFilter(day);
             LOG_INFO("day filter now %u\n", static_cast<unsigned>(day));
             pushSnapshot(true);
             pushStatus();
             pushTracks();
+            break;
+        }
+
+        case fahrplan::Message::NEXT_EVENT: {
+            // Home's DOWN is ONE button with a state-dependent meaning, and the SERVICE
+            // decides which one applies: it owns the clock and the schedule.
+            //
+            // Before the congress opens it is still the day step (Home's hint says
+            // "DOWN day"), the same cycle the Filter screen's day row drives. Once the
+            // congress has started it is the next event and the day filter must not move:
+            // the walk advances to the next talk running NOW in the active set, in file
+            // order - the same order the ten-second automatic walk uses - so a press moves
+            // the hero at once. Deciding here rather than in the screen also means a
+            // snapshot one tick behind the opening banner cannot make the button send the
+            // wrong command.
+            const auto& s = mStore.schedule();
+            const fahrplan::Conference& conf = s.conference();
+            const int64_t now = nowEpoch();
+            if (conf.present && now < conf.startEpoch) {
+                stepDayFilter();
+                break;
+            }
+            // After the congress is over there is nothing left to skip to; the screen
+            // already says DONE / "See you next year". Say so in the log rather than
+            // leaving a silent press, and leave the day filter where it is.
+            if (conf.present && now >= conf.endEpoch) {
+                LOG_INFO("next event: congress over, nothing to skip to\n");
+                break;
+            }
+            // Count what is on now in the ACTIVE set - the same filters and list mode the
+            // hero is drawn from. Fewer than two candidates means there is nothing to move
+            // to: a gap already shows the next upcoming talk, and a lone running talk wraps
+            // onto itself. Shift nothing in that case, so a press while a single talk runs
+            // (or in a gap) cannot move the phase of a later walk.
+            const fahrplan::NowNext n = fahrplan::computeNowNext(
+                s, now,
+                filterIndex(mRoomFilter, fahrplan::Message::kAllRooms),
+                filterIndex(mTrackFilter, fahrplan::Message::kAllTracks),
+                filterIndex(fahrplan::dayFilter(), fahrplan::Message::kAllDays),
+                &mUi, mListMode == fahrplan::Message::kListModeSaved, mWalkOffset);
+            if (n.runningNow <= 1) {
+                LOG_INFO("next event: %d running, nothing to skip to\n", n.runningNow);
+                break;
+            }
+            // One step along the walk. Every later snapshot is built with this offset,
+            // including the tick's comparison copy, so the tick sees the new current as
+            // already sent and does not push it again - and the offset survives the slot's
+            // own ten-second advance, which then carries on from the shifted phase.
+            ++mWalkOffset;
+            LOG_INFO("next event: walk offset %d (of %d running)\n",
+                     static_cast<int>(mWalkOffset), n.runningNow);
+            pushSnapshot(true);
             break;
         }
 
@@ -420,6 +463,9 @@ void Service::load(const char* why)
     if (mLastResult == fahrplan::LoadResult::Ok) {
         mHaveSchedule = true;
         mStale = false;
+        // A reloaded programme starts the parallel-talk walk at rest: an offset from the
+        // previous data means a talk index's old place, not the new schedule's.
+        mWalkOffset = 0;
         LOG_INFO("loaded %d talks (%s)\n", mStore.schedule().talkCount(), why);
         return;
     }
@@ -465,7 +511,7 @@ void Service::pushSnapshot(bool force)
         // minute for the length of the conference.
         buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                       mStore.inputTruncated(), mStale, mRev + 1, mScratch, mTrackFilter,
-                      fahrplan::dayFilter(), &mUi, mListMode);
+                      fahrplan::dayFilter(), &mUi, mListMode, mWalkOffset);
         applyUiFlags(mScratch);
         // The comparison copy must carry the same saved flag as the sent message, or a
         // saved hero makes every tick look changed and pushes a duplicate snapshot.
@@ -488,7 +534,7 @@ void Service::pushSnapshot(bool force)
     // talk indexes where they were.
     buildSnapshot(mStore.schedule(), nowEpoch(), mRoomFilter,
                   mStore.inputTruncated(), mStale, mRev, *msg, mTrackFilter,
-                  fahrplan::dayFilter(), &mUi, mListMode);
+                  fahrplan::dayFilter(), &mUi, mListMode, mWalkOffset);
     applyUiFlags(*msg);
     markNextSaved(*msg);
 
@@ -498,6 +544,38 @@ void Service::pushSnapshot(bool force)
 
     mKernel.comm.sendMessage(msg);
     mKernel.comm.releaseMessage(msg);
+}
+
+void Service::stepDayFilter()
+{
+    // All -> D1 -> D2 ... -> all. The count is the highest day any talk carries, the same
+    // rule status uses.
+    uint8_t highest = 0;
+    const auto& s = mStore.schedule();
+    for (int i = 0; i < s.talkCount(); ++i) {
+        const uint8_t d = s.talk(i).day;
+        if (d > highest) {
+            highest = d;
+        }
+    }
+    uint8_t day = fahrplan::Message::kAllDays;
+    // kAllDays is 255, so it is "past the last day" as well: the "all" test has to come
+    // first, or every press lands on all again.
+    const uint8_t nowDay = fahrplan::dayFilter();
+    if (highest == 0) {
+        day = fahrplan::Message::kAllDays;
+    } else if (nowDay == fahrplan::Message::kAllDays) {
+        day = 1;
+    } else if (nowDay >= highest) {
+        day = fahrplan::Message::kAllDays;
+    } else {
+        day = static_cast<uint8_t>(nowDay + 1);
+    }
+    fahrplan::setDayFilter(day);
+    LOG_INFO("day filter now %u\n", static_cast<unsigned>(day));
+    pushSnapshot(true);
+    pushStatus();
+    pushTracks();
 }
 
 void Service::pushListPage(uint16_t first)

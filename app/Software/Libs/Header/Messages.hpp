@@ -42,6 +42,7 @@ constexpr SDK::MessageType::Type SET_DAY        = 0x0000000D;  // filter to one 
 constexpr SDK::MessageType::Type CLEAR_SAVED    = 0x0000000E;  // forget every saved talk
 constexpr SDK::MessageType::Type SET_SAVED_AT   = 0x0000000F;  // save/unsave the talk at a list row
 constexpr SDK::MessageType::Type SET_HIDE_PAST  = 0x00000016;  // hide ended talks from the list
+constexpr SDK::MessageType::Type NEXT_EVENT     = 0x00000017;  // Home's DOWN: day step before the congress, next event after
 
 // --- Service -> GUI ---
 constexpr SDK::MessageType::Type SNAPSHOT  = 0x00000010;
@@ -428,6 +429,21 @@ struct SetDay : public SDK::MessageBase {
     SetDay() : SDK::MessageBase(SET_DAY), day(kAllDays) {}
     explicit SetDay(uint8_t d) : SDK::MessageBase(SET_DAY), day(d) {}
 };
+static_assert(sizeof(SetDay) <= 216, "SetDay exceeds the message pool");
+
+/// GUI -> Service: Home's DOWN button.
+///
+/// ONE button with a state-dependent meaning. Before the congress opens it is still the
+/// day step (Home's hint says "DOWN day"), the same cycle the Filter screen's day control
+/// drives; once the congress has started it is the next event ("DOWN next") and the day
+/// filter must NOT move. The SERVICE decides which meaning applies - it owns the clock and
+/// the schedule, so a snapshot one tick behind the opening banner cannot make Home send the
+/// command for the wrong state; the hint is drawn from the same FLAG_BEFORE_CONF the
+/// decision uses. The Filter screen keeps sending SetDay; this message is Home's alone.
+struct NextEvent : public SDK::MessageBase {
+    NextEvent() : SDK::MessageBase(NEXT_EVENT) {}
+};
+static_assert(sizeof(NextEvent) <= 216, "NextEvent exceeds the message pool");
 
 struct SetTrack : public SDK::MessageBase {
     uint8_t track;  // kAllTracks for no filter

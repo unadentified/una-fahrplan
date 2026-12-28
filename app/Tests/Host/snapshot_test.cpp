@@ -1202,3 +1202,147 @@ TEST(saved, past_saved_talks_are_counted_when_hide_past_empties_the_list) {
     EXPECT_EQ(page.total, 0);
     EXPECT_EQ(page.savedTotal, 1);
 }
+
+// ------------------------------------------------- Home's DOWN: a manual step along the walk
+//
+// After the congress has started, Home's DOWN advances the hero to the next running talk
+// without waiting for the ten-second slot. In the snapshot that is `current` (and its title,
+// room, day, progress) moving to the next talk of the same file-order ring the automatic walk
+// walks; `next` - the "then ..." line - is not the skip's business, and neither is the day
+// filter. Before the start, in a gap, or after the window there is nothing running to step
+// to, so every offset leaves the snapshot exactly as the automatic walk has it.
+
+TEST(snapshot, a_manual_skip_moves_the_current_talk_and_leaves_the_rest_alone) {
+    Schedule s = load();
+
+    Snapshot base;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, base,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 0);
+    EXPECT_EQ(base.current, 0);          // A, slot 0 at 3000
+    EXPECT_EQ(base.runningNow, 2);
+    EXPECT_STR_EQ(base.currentTitle, "Opening Keynote");
+
+    Snapshot next;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 2, next,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 1);
+    EXPECT_EQ(next.current, 1);          // B, the next talk running now in file order
+    EXPECT_STR_EQ(next.currentTitle, "Parallel Track");
+    EXPECT_STR_EQ(next.currentRoom, "Saal 2");
+    EXPECT_EQ(next.currentDay, base.currentDay);
+    EXPECT_EQ(next.runningNow, 2);
+    EXPECT_EQ(next.next, base.next);     // the then-line did not move
+    EXPECT_EQ(next.dayFilter, fahrplan::Message::kAllDays);  // and neither did the day filter
+    EXPECT_EQ(next.progressPct, 27);     // B: 500 of 1800 seconds
+
+    Snapshot wrapped;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 3, wrapped,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 2);
+    EXPECT_EQ(wrapped.current, 0);       // two running talks, so the second press wraps to A
+    EXPECT_STR_EQ(wrapped.currentTitle, "Opening Keynote");
+}
+
+TEST(snapshot, a_manual_skip_respects_the_room_track_and_day_filters) {
+    Schedule s = load();
+    // Room 0 at 3000 admits only A, so a skip has nowhere to go.
+    Snapshot room0;
+    buildSnapshot(s, 3000, 0, false, false, 1, room0,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 1);
+    EXPECT_EQ(room0.runningNow, 1);
+    EXPECT_EQ(room0.current, 0);
+    // Room 1 admits only B: still one candidate, so the skip leaves it on B.
+    Snapshot room1;
+    buildSnapshot(s, 3000, 1, false, false, 1, room1,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 1);
+    EXPECT_EQ(room1.runningNow, 1);
+    EXPECT_EQ(room1.current, 1);
+    // Both kDoc talks are track 0, so track 0 keeps the two-talk ring the skip moves on...
+    Snapshot track0;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, track0,
+                  0, fahrplan::Message::kAllDays, nullptr,
+                  fahrplan::Message::kListModeAll, 1);
+    EXPECT_EQ(track0.runningNow, 2);
+    EXPECT_EQ(track0.current, 1);
+    // ...and track 1 admits neither talk running now.
+    Snapshot track1;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, track1,
+                  1, fahrplan::Message::kAllDays, nullptr,
+                  fahrplan::Message::kListModeAll, 1);
+    EXPECT_EQ(track1.runningNow, 0);
+    EXPECT_EQ(track1.current, -1);
+    // kDoc carries no DAY records (every talk is day 0), so day 1 admits no talk: the skip
+    // cannot invent a candidate the day filter excludes, and the day it reports is the one
+    // the snapshot was built for.
+    Snapshot day1;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, day1,
+                  fahrplan::Message::kAllTracks, 1, nullptr,
+                  fahrplan::Message::kListModeAll, 1);
+    EXPECT_EQ(day1.runningNow, 0);
+    EXPECT_EQ(day1.current, -1);
+    EXPECT_EQ(day1.dayFilter, 1);
+}
+
+TEST(snapshot, a_manual_skip_walks_the_saved_set_once_asked) {
+    Schedule s = load();
+    UiSettings ui = savedTalks({0, 1});   // A and B running now, both saved
+
+    // No press: saved only keeps its freshest saved talk (B, started 2500) and the clock does
+    // not walk it.
+    Snapshot base;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, base,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  &ui, fahrplan::Message::kListModeSaved, 0);
+    EXPECT_EQ(base.current, 1);
+    EXPECT_EQ(base.runningNow, 2);
+    EXPECT_EQ(base.listMode, fahrplan::Message::kListModeSaved);
+
+    // One press steps to the other saved talk running now; a second wraps back to B.
+    Snapshot skip1;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, skip1,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  &ui, fahrplan::Message::kListModeSaved, 1);
+    EXPECT_EQ(skip1.current, 0);
+    EXPECT_STR_EQ(skip1.currentTitle, "Opening Keynote");
+    Snapshot skip2;
+    buildSnapshot(s, 3000, fahrplan::Message::kAllRooms, false, false, 1, skip2,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  &ui, fahrplan::Message::kListModeSaved, 2);
+    EXPECT_EQ(skip2.current, 1);
+    EXPECT_STR_EQ(skip2.currentTitle, "Parallel Track");
+}
+
+TEST(snapshot, a_manual_skip_before_the_start_in_a_gap_or_when_done_changes_nothing) {
+    Schedule s = load();
+    // Before the conference: nothing runs; the hero is still the first upcoming talk and the
+    // snapshot still says the congress has not started (so Home keeps the day-step hint).
+    Snapshot before;
+    buildSnapshot(s, 500, fahrplan::Message::kAllRooms, false, false, 1, before,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 2);
+    EXPECT_TRUE((before.flags & fahrplan::Message::FLAG_BEFORE_CONF) != 0);
+    EXPECT_EQ(before.current, -1);
+    EXPECT_EQ(before.next, 0);
+    EXPECT_STR_EQ(before.nextTitle, "Opening Keynote");
+
+    // A gap: nothing runs, and the next upcoming talk is already the hero.
+    Snapshot gap;
+    buildSnapshot(s, 5900, fahrplan::Message::kAllRooms, false, false, 1, gap,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 2);
+    EXPECT_EQ(gap.current, -1);
+    EXPECT_EQ(gap.next, 2);
+    EXPECT_STR_EQ(gap.nextTitle, "After The Break");
+
+    // After the window: no current and no next, for any offset.
+    Snapshot over;
+    buildSnapshot(s, 10001, fahrplan::Message::kAllRooms, false, false, 1, over,
+                  fahrplan::Message::kAllTracks, fahrplan::Message::kAllDays,
+                  nullptr, fahrplan::Message::kListModeAll, 2);
+    EXPECT_TRUE((over.flags & fahrplan::Message::FLAG_CONF_OVER) != 0);
+    EXPECT_EQ(over.current, -1);
+    EXPECT_EQ(over.next, -1);
+}

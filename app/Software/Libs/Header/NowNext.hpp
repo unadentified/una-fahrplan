@@ -56,9 +56,17 @@ struct NowNext {
 // `savedMode` chooses the SET Home walks: off is the whole programme; on restricts now/next
 // to the talks `savedSet` holds, keyed by guid. It composes with all three filters above -
 // the mode answers WHICH talks, the filters answer WHICH PART of the programme.
+//
+// `walkOffset` shifts the walk's phase so Home's DOWN can move the hero at once: the slot
+// is (nowEpoch / kCurrentWalkSeconds + walkOffset) modulo the running talks, in file
+// order, so one increment steps to the next running talk and the ten-second walk carries
+// on from the shifted phase. Saved only does not walk with the clock; there the offset
+// steps from its freshest saved talk (its unwalked hero) through the same file-order ring.
+// 0 leaves both rules exactly as they were.
 NowNext computeNowNext(const Schedule& schedule, int64_t nowEpoch,
                        int roomFilter = -1, int trackFilter = -1, int dayFilter = -1,
-                       const UiSettings* savedSet = nullptr, bool savedMode = false);
+                       const UiSettings* savedSet = nullptr, bool savedMode = false,
+                       int walkOffset = 0);
 
 // Index of the first talk (in file order, which the bridge writes in start order)
 // that has not finished by `nowEpoch`, admitted by the filter. -1 when there is
