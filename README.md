@@ -12,7 +12,7 @@ app, so the watch needs no phone and no network, and four buttons are the whole 
 | Congress | 40C3, 27–30 December 2026, Hamburg |
 | Programme | 204 talks, seven tracks, five rooms, four days |
 | Screens | six: Home, List, Talk, Filter, About, Boot |
-| Counts checked against the live feed | 2026-12-28 |
+| Counts checked against the live feed | 2026-12-29 |
 
 <details>
 <summary>Contents</summary>

@@ -4,7 +4,7 @@ The app ships a programme compiled into its binary. This document is the contrac
 which document the programme is taken from, what that document contains, what happens when it is
 absent, and how to check that any of this is still true.
 
-**Last verified against the live hosts: 2026-12-28** (endpoints, byte sizes, counts). Every figure
+**Last verified against the live hosts: 2026-12-29** (endpoints, byte sizes, counts). Every figure
 below was measured on that date unless it says otherwise. If you re-run the checks in
 [Verifying this document](#verifying-this-document) and something disagrees, this file is wrong and
 the feed is right.
@@ -12,7 +12,7 @@ the feed is right.
 | | |
 |---|---|
 | Feed in use | c3voc v2 JSON export, `schedules/fahrplan.v2.json` |
-| 40C3 document | 1,444,195 bytes, 204 events, 292 persons |
+| 40C3 document | 1,453,719 bytes, 204 events, 292 persons |
 | Congress | 40C3, 27–30 December 2026, Hamburg |
 | Read by | `bridge/fahrplan_bridge/events_json.py` |
 | Selected by | `scripts/bake-schedule.py --source events-json` (and first in `auto`) |
@@ -40,9 +40,9 @@ Case matters: `fahrplan` is lowercase, and `…/Fahrplan/…` only ever redirect
 
 ### Endpoints, measured
 
-| URL | Result on 2026-12-28 |
+| URL | Result on 2026-12-29 |
 |---|---|
-| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,444,195 B, the feed |
+| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,453,719 B, the feed |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | **404** — no pretalx export for 40C3 |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xml` | **404** |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xcal` | **404** |
@@ -99,7 +99,7 @@ Points that decide whether an import is correct:
   from the URL year — see [Traps](#traps).
 - `abstract` is present on every 40C3 event; `subtitle` is `null` on all of them.
 
-### Measured for 40C3 (2026-12-28)
+### Measured for 40C3 (2026-12-29)
 
 204 events over four days (57 / 64 / 60 / 23), 292 persons, 304 participant entries, 5 rooms
 (`access`, `distribute`, `fork`, `inspect`, `modify`), 9 tracks (7 of them used by talks).
@@ -239,6 +239,7 @@ belong to their owners and are used descriptively.
 
 ## Changelog
 
+- **2026-12-29** — feed refreshed: two abstracts edited ("Digital Rite of Passage - a framework for guiding kids into digital life" now ends its framework description with "mutual agreements", and "Two wires, 27 volts, no manual: reverse engineering the BTicino MyHOME bus" was rewritten); no talks added or withdrawn; 204 talks, 292 people (1,453,719 bytes).
 - **2026-12-28** — feed refreshed: three abstracts edited ("GENocideAI - a lecture performance" gained a banner for its live chatbot, "Fiat: surrender between humans and machines" was rewritten, "Der Roller, der uns versprochen wurde" was extended); one speaker added (Imogen Heap, credited on "From Ancient Holy Instruments to Doomscrolling and Slop: The Real Musical History of Computing and How to Unfuck the Internet"); 204 talks, 292 people (1,444,195 bytes).
 - **2026-12-27 (later bake)** — feed refreshed again: one talk withdrawn ("Packets? Where We're
   Going, We Don't Need Packets"), one retitled ("Sons and True Sons" → "Total Refusal - Sons and

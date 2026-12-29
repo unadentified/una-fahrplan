@@ -50,7 +50,7 @@ GUID_RE = re.compile(r"GUID\s+(\d+)\s+([0-9a-fA-F]{32})")
 #: The deflate window the bake uses, as bits. 10 = 1 KiB of history, which is all a
 #: talk's abstract needs: the median record is 593 bytes, so almost every back-reference
 #: is within 1 KiB anyway. Measured on the committed feed: 1 KiB costs 174 bytes over
-#: 32 KiB (79,558 vs 79,384), and it lets the decoder keep a 1 KiB ring instead of a
+#: 32 KiB (79,550 vs 79,376), and it lets the decoder keep a 1 KiB ring instead of a
 #: 32 KiB one - which on this watch is RAM, because the image is loaded into RAM.
 WINDOW_BITS = 10
 
