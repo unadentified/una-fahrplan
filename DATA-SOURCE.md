@@ -12,7 +12,7 @@ the feed is right.
 | | |
 |---|---|
 | Feed in use | c3voc v2 JSON export, `schedules/fahrplan.v2.json` |
-| 40C3 document | 1,453,719 bytes, 204 events, 292 persons |
+| 40C3 document | 1,464,569 bytes, 204 events, 292 persons |
 | Congress | 40C3, 27–30 December 2026, Hamburg |
 | Read by | `bridge/fahrplan_bridge/events_json.py` |
 | Selected by | `scripts/bake-schedule.py --source events-json` (and first in `auto`) |
@@ -42,7 +42,7 @@ Case matters: `fahrplan` is lowercase, and `…/Fahrplan/…` only ever redirect
 
 | URL | Result on 2026-12-29 |
 |---|---|
-| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,453,719 B, the feed |
+| `fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json` | **200** — 1,464,569 B, the feed |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.json` | **404** — no pretalx export for 40C3 |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xml` | **404** |
 | `fahrplan.events.ccc.de/congress/2026/fahrplan/schedule/export/schedule.xcal` | **404** |
@@ -239,6 +239,7 @@ belong to their owners and are used descriptively.
 
 ## Changelog
 
+- **2026-12-29 (later bake)** — feed refreshed again: three abstracts edited ("Bare-metal GPS: Hello, satellite! Learning signal processing in Python, all the way down to the FPGA" now places ZeSDR's GNSS coverage in the upper L-band rather than on L1, "Hello Again: Brute-Forcing Windows PINs by Exploiting Replay Protected Monotonic Counters" drops the sentence about coordinated vulnerability disclosures, and "Denial, anger and bargaining when mathematics meets the machine" has its line breaks turned into spaces); no talks added or withdrawn; 204 talks, 292 people (1,464,569 bytes).
 - **2026-12-29** — feed refreshed: two abstracts edited ("Digital Rite of Passage - a framework for guiding kids into digital life" now ends its framework description with "mutual agreements", and "Two wires, 27 volts, no manual: reverse engineering the BTicino MyHOME bus" was rewritten); no talks added or withdrawn; 204 talks, 292 people (1,453,719 bytes).
 - **2026-12-28** — feed refreshed: three abstracts edited ("GENocideAI - a lecture performance" gained a banner for its live chatbot, "Fiat: surrender between humans and machines" was rewritten, "Der Roller, der uns versprochen wurde" was extended); one speaker added (Imogen Heap, credited on "From Ancient Holy Instruments to Doomscrolling and Slop: The Real Musical History of Computing and How to Unfuck the Internet"); 204 talks, 292 people (1,444,195 bytes).
 - **2026-12-27 (later bake)** — feed refreshed again: one talk withdrawn ("Packets? Where We're
