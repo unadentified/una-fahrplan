@@ -4,7 +4,7 @@
  * programme with nothing to transfer and nothing to set up.
  *
  *   source:     https://fahrplan.events.ccc.de/congress/2026/schedules/fahrplan.v2.json
- *   bytes:      38514
+ *   bytes:      38512
  *   records:    CONF=1  DAY=204  FAHRPLAN=1  GUID=204  PERSON=202  ROOM=5  TALK=204  TRACK=7  WHEN=204
  *
  * Regenerate with:
@@ -222,7 +222,7 @@ const char fahrplan_schedule_baked[] =
     "TALK 1798626600 40 2 1 80B093 Kleines Budget, grosses Kino: Praxis-Hacks fuer unabhaengige Kinos\n"
     "TALK 1798626600 40 3 4 9D3468 Teaching a Tentacle to Flinch: Building an Artificial Nervous System from Oscillators\n"
     "TALK 1798628100 60 0 3 B8EBD5 Model Citizens Need Privacy Tools: The legal threats and defending against them.\n"
-    "TALK 1798628100 40 4 3 B4C959 Beweise aus offenen Quellen: Wie OSINT zivile Opfer und Zerstoerung in der Ukraine, Syrien und Gaza dokumentiert\n"
+    "TALK 1798628100 40 4 3 B4C959 Evidence from open sources: How OSINT documents civilian casualties and destruction in Ukraine, Syria, and Gaza\n"
     "TALK 1798629900 40 1 5 924BA6 Confidential VMs do not keep prompts confidential\n"
     "TALK 1798629900 60 2 0 40816A Emulating the baseband\n"
     "TALK 1798629900 40 3 3 2732EB Digital Rite of Passage - a framework for guiding kids into digital life\n"
@@ -1048,7 +1048,7 @@ const char fahrplan_schedule_baked[] =
     "PERSON 200 Tristan Hornetz\n"
     "PERSON 201 Lawrence Piao\n"
     "PERSON 202 Ron, Constanze Kurz\n"
-    "PERSON 203 tomate, LJ\n"
+    "PERSON 203 LJ, Lethe\n"
     ;
 
 /* sizeof - 1: the array carries a NUL from the literal, and the parser is given the
