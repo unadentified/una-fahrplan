@@ -6,7 +6,7 @@ and it has no room for prose. The message pool is 216 bytes and already spent (5
 144 title + 12 room + 1 track + 4 credit = 216 exactly). Prose therefore cannot ride the
 wire or a message - it has to be baked, like the programme itself.
 
-Why compressed, and why per talk: the 204 abstracts are 131.8 KB raw. The app image is
+Why compressed, and why per talk: the 204 abstracts are 131.9 KB raw. The app image is
 loaded into RAM, so raw text costs RAM byte for byte: 132 KB would take the image from
 376 KB to ~508 KB of a 614,400-byte region and leave the LVGL heap ~100 KB. Deflated at
 level 9 the same text is 77.7 KB (59% of raw), leaving ~157 KB.
@@ -50,7 +50,7 @@ GUID_RE = re.compile(r"GUID\s+(\d+)\s+([0-9a-fA-F]{32})")
 #: The deflate window the bake uses, as bits. 10 = 1 KiB of history, which is all a
 #: talk's abstract needs: the median record is 593 bytes, so almost every back-reference
 #: is within 1 KiB anyway. Measured on the committed feed: 1 KiB costs 174 bytes over
-#: 32 KiB (79,508 vs 79,334), and it lets the decoder keep a 1 KiB ring instead of a
+#: 32 KiB (79,539 vs 79,365), and it lets the decoder keep a 1 KiB ring instead of a
 #: 32 KiB one - which on this watch is RAM, because the image is loaded into RAM.
 WINDOW_BITS = 10
 

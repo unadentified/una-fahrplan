@@ -66,7 +66,7 @@ endpoints are [`../DATA-SOURCE.md`](../DATA-SOURCE.md); why the trade is worth m
 
 `scripts/embed-abstracts.py` compiles each talk's abstract into `AbstractData.c` too: one raw
 DEFLATE stream per talk, joined to the programme by guid at bake time so the wire format does
-not change and `kScheduleFileMax` stays 64 KiB. 131.8 KB of prose becomes 77.7 KB.
+not change and `kScheduleFileMax` stays 64 KiB. 131.9 KB of prose becomes 77.7 KB.
 
 `AbstractStore` inflates one record on demand with uzlib's `tinflate` (1.5 KB of code, a 1 KiB
 ring, both `.bss`), because the message pool is spent: 55 + 144 + 12 + 1 + 4 = 216 bytes
